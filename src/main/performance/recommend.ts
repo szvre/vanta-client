@@ -17,7 +17,8 @@ const CANDIDATES: Record<string, { slug: string; reason: string }[]> = {
     { slug: 'immediatelyfast', reason: 'Speeds up immediate-mode rendering (HUD, text, particles).' },
     { slug: 'modernfix', reason: 'Faster launch and lower memory use.' },
     { slug: 'moreculling', reason: "Skips drawing block faces, leaves and item frames you can't see." },
-    { slug: 'krypton', reason: 'Lighter network code: less work per packet on busy servers.' }
+    { slug: 'krypton', reason: 'Lighter network code: less work per packet on busy servers.' },
+    { slug: 'badoptimizations', reason: 'Caches lighting and sky work the game repeats every frame.' }
   ],
   neoforge: [
     { slug: 'sodium', reason: 'Rewrites chunk rendering (NeoForge build).' },
