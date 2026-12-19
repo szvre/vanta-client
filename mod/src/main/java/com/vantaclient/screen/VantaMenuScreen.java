@@ -235,7 +235,7 @@ public final class VantaMenuScreen extends Screen {
 		l.add(new Setting.Header("Quick setup"));
 		l.add(new Setting.Card("pLat", "Lowest latency", () -> "Unlimited FPS, no VSync, direct mouse input. Looks unchanged",
 				() -> com.vantaclient.perf.Modes.picked("latency") && com.vantaclient.perf.Modes.unlimited(minecraft), () -> com.vantaclient.perf.Modes.lowestLatency(minecraft)).tag("PvP"));
-		l.add(new Setting.Card("pHigh", "High FPS", () -> "Lowest latency plus no clouds, fewer particles, no entity shadows. Lighting and leaves unchanged",
+		l.add(new Setting.Card("pHigh", "High FPS + lowest latency", () -> "Unlimited FPS, direct mouse input, no clouds, fewer particles, no entity shadows",
 				() -> com.vantaclient.perf.Modes.picked("high") && com.vantaclient.perf.Modes.unlimited(minecraft) && com.vantaclient.perf.Modes.highLook(minecraft), () -> com.vantaclient.perf.Modes.highFps(minecraft)));
 		l.add(new Setting.Card("pSteady", "Steady FPS", () -> "Capped at " + com.vantaclient.perf.Modes.steadyCap(minecraft) + " FPS, just under your " + Math.max(60, minecraft.getWindow().getRefreshRate()) + " Hz screen: even frame times. Looks unchanged",
 				() -> com.vantaclient.perf.Modes.picked("steady") && o.framerateLimit().get() == com.vantaclient.perf.Modes.steadyCap(minecraft) && !o.enableVsync().get(), () -> com.vantaclient.perf.Modes.steady(minecraft)));
