@@ -1,0 +1,40 @@
+plugins {
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+}
+
+base { archivesName = project.archives_base_name }
+version = "${project.version}+${project.minecraft_version}"
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	mappings loom.officialMojangMappings()
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	// Bundled so the mod's own textures (logo, tab badge) load even without Fabric API installed.
+	// Fabric Loader picks the newest copy if the player also has Fabric API.
+	for (m in ['fabric-api-base', 'fabric-resource-loader-v0', 'fabric-resource-loader-v1']) {
+		include modImplementation(fabricApi.module(m, project.fabric_api_version))
+	}
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+	filesMatching("fabric.mod.json") { expand "version": version, "mcdep": "~1.21.11", "javadep": "21" }
+}
+
+tasks.withType(JavaCompile).configureEach { it.options.release = 21; it.options.encoding = 'UTF-8' }
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_21
+	targetCompatibility = JavaVersion.VERSION_21
+}
+
+// copy the finished jar where the launcher picks it up (mod/dist, bundled into the installer)
+tasks.register('dist', Copy) {
+	dependsOn remapJar
+	from remapJar.archiveFile
+	into "${projectDir}/dist"
+}
+
+// Gradle itself may run on a newer JVM (Loom 1.19 needs 25); the mod is compiled by a JDK 21 toolchain.
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }

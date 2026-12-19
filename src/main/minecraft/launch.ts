@@ -1,0 +1,477 @@
+import { spawn, type ChildProcess } from 'child_process'
+import { app } from 'electron'
+import { copyFileSync, existsSync, readdirSync, readFileSync, statSync } from 'fs'
+import { join } from 'path'
+import { constants, setPriority } from 'os'
+import type { GameSession, Instance } from '@shared/types'
+import { emit, runningTasks, Task, toast } from '../core/events'
+import { logger, redact, errorText } from '../core/log'
+import { paths } from '../core/paths'
+import { gameDir, getInstance, saveInstance } from '../instances/store'
+import { installGame } from '../loaders'
+import { resolveVersion } from './manifest'
+import { activeLibraries, clientJarPath, libraryArtifact, nativesDir, prepareLegacyAssets } from './install'
+import { buildArgs, loggingArgument, splitArgs } from './args'
+import { javaComponent, requiredJavaMajor } from './versionjson'
+import { Log4jParser } from './log4j'
+import { ensureRuntime, probeJava } from '../java/runtime'
+import { getAccounts, getSession, msaClientId } from '../auth/accounts'
+import { getSettings } from '../settings'
+import { profileJvmArgs, profileUsesHighPriority } from '../performance/profiles'
+import { setLauncherQuiet } from '../performance/quiet'
+import { ensureVantaMod, removeVantaMod } from '../vanta/mod'
+import { recommendations } from '../performance/recommend'
+import { mainWindow } from '../core/windows'
+import { planInstall, executePlan } from '../modrinth/mods'
+import { gameStarted, gameStopped } from '../network/wifimode'
+import { onGameSession, serviceUrl } from '../social'
+import { bridgeEnv } from '../bridge'
+
+const log = logger('launch')
+
+interface Running {
+  session: GameSession
+  proc?: ChildProcess
+  tail: string[]
+  stopRequested: boolean
+}
+
+const running = new Map<string, Running>()
+
+export function gameSessions(): GameSession[] {
+  return [...running.values()].map((r) => r.session)
+}
+
+function update(r: Running, patch: Partial<GameSession>): void {
+  r.session = { ...r.session, ...patch }
+  emit('game', r.session)
+  onGameSession(r.session)
+  setLauncherQuiet([...running.values()].some((x) => x.session.status === 'launching' || x.session.status === 'running'))
+}
+
+function consoleLine(instanceId: string, stream: 'out' | 'err' | 'vanta', text: string): void {
+  emit('console', { instanceId, stream, text: redact(text), time: Date.now() })
+}
+
+/** Downloads/repairs everything an instance needs. `deep` re-hashes every file. */
+export async function installInstance(id: string, deep = false): Promise<Instance> {
+  const inst = getInstance(id)
+  const task = new Task(`${deep ? 'Repairing' : 'Installing'} ${inst.name}`, { instanceId: id })
+  try {
+    const launchId = await installGame(inst.loader, inst.mcVersion, inst.loaderVersion, task, deep)
+    const fresh = getInstance(id)
+    fresh.launchId = launchId
+    if (!fresh.loaderVersion && inst.loader !== 'vanilla') {
+      fresh.loaderVersion = loaderVersionFromId(inst.loader, launchId, inst.mcVersion)
+    }
+    fresh.installed = true
+    saveInstance(fresh)
+    task.finish()
+    return fresh
+  } catch (e) {
+    task.fail(e)
+    throw e
+  }
+}
+
+function loaderVersionFromId(loader: Instance['loader'], id: string, mc: string): string | undefined {
+  if (loader === 'fabric') return /^fabric-loader-(.+)-[^-]+$/.exec(id)?.[1]
+  if (loader === 'neoforge') return id.replace(/^neoforge-/, '')
+  if (loader === 'forge') return `${mc}-${id.split('-forge-')[1] ?? ''}`
+  return undefined
+}
+
+export async function launchInstance(id: string, opts: { server?: string } = {}): Promise<void> {
+  if (running.has(id) && ['preparing', 'launching', 'running', 'stopping'].includes(running.get(id)!.session.status)) {
+    throw new Error('This instance is already running')
+  }
+  const r: Running = { session: { instanceId: id, status: 'preparing', startedAt: Date.now() }, tail: [], stopRequested: false }
+  running.set(id, r)
+  emit('game', r.session)
+  try {
+    await prepareAndSpawn(id, r, opts)
+  } catch (e) {
+    if (r.stopRequested) {
+      update(r, { status: 'exited', problem: undefined })
+      consoleLine(id, 'vanta', 'Launch stopped')
+      return
+    }
+    update(r, { status: 'crashed', problem: errorText(e) })
+    consoleLine(id, 'vanta', `Launch failed: ${errorText(e)}`)
+    log.error(`launch of ${id} failed`, e)
+    throw e
+  }
+}
+
+function checkStop(r: Running): void {
+  if (r.stopRequested) throw new Error('Launch stopped')
+}
+
+async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }): Promise<void> {
+  let inst = getInstance(id)
+  const settings = getSettings()
+
+  // 1. account (refresh before anything slow so a sign-in problem shows at once)
+  const accounts = getAccounts()
+  const accountId = accounts.activeId
+  if (!accountId) throw new Error('Add a Microsoft account first (right sidebar → Add account).')
+  consoleLine(id, 'vanta', 'Checking your Minecraft session')
+  const auth = await getSession(accountId)
+  checkStop(r)
+
+  // 2. game files
+  if (!inst.installed || !inst.launchId) inst = await installInstance(id)
+  else {
+    // quick verification pass (sizes only); downloads anything missing
+    const task = new Task(`Checking ${inst.name}`, { instanceId: id })
+    try {
+      const v = await resolveVersion(inst.launchId!, task.signal)
+      const { installVersionFiles } = await import('./install')
+      await installVersionFiles(v, task)
+      task.finish()
+    } catch (e) {
+      task.fail(e)
+      throw e
+    }
+  }
+  checkStop(r)
+  const v = await resolveVersion(inst.launchId!)
+  const gdir = gameDir(inst)
+
+  // 3. Java
+  let java: string
+  const needed = requiredJavaMajor(v)
+  const custom = inst.javaPath || settings.defaultJavaPath
+  let javaMajor = needed
+  if (custom) {
+    const info = await probeJava(custom)
+    if (!info) throw new Error(`The Java at ${custom} does not work. Pick another one in the instance settings.`)
+    if (info.major < needed) throw new Error(`Minecraft ${inst.mcVersion} needs Java ${needed}, but the chosen Java is ${info.major}.`)
+    java = custom
+    javaMajor = info.major
+  } else {
+    const task = new Task(`Preparing Java ${needed}`, { instanceId: id })
+    try {
+      java = await ensureRuntime(javaComponent(v), { signal: task.signal, onProgress: (d, t) => task.progress(d, t) })
+      task.finish()
+    } catch (e) {
+      task.fail(e)
+      throw e
+    }
+  }
+
+  checkStop(r)
+
+  // 4. Vanta in-game client (switched off: take our jar out so the game runs without it)
+  if (!inst.vantaMod) {
+    try {
+      removeVantaMod(gdir)
+    } catch (e) {
+      consoleLine(id, 'vanta', `Could not remove the Vanta client: ${errorText(e)}`)
+    }
+  }
+  if (inst.vantaMod) {
+    const res = ensureVantaMod(inst, gdir)
+    consoleLine(id, 'vanta', res.message)
+    // The Vanta menu's Mods button opens ModMenu, so Fabric instances get it (once; removing it is respected)
+    if (inst.loader === 'fabric' && !inst.modMenuOffered) {
+      try {
+        const modsDir = join(gdir, 'mods')
+        const has = existsSync(modsDir) && readdirSync(modsDir).some((f) => /^modmenu-.*\.jar(\.disabled)?$/i.test(f))
+        if (!has) {
+          const plan = await planInstall(inst.id, 'mOgUt4GM', undefined, 'mod')
+          if (!plan.problems.length && !plan.conflicts.length) {
+            await executePlan(inst.id, plan, 'mod')
+            consoleLine(id, 'vanta', 'Installed Mod Menu (opens from the Vanta menu)')
+          }
+        }
+        saveInstance({ ...getInstance(inst.id), modMenuOffered: true })
+      } catch (e) {
+        consoleLine(id, 'vanta', `Mod Menu not installed: ${errorText(e)}`)
+      }
+    }
+  }
+
+  // 4b. performance mods, like other clients ship: only once, only into a Fabric instance with no
+  // mods of its own (so nothing the player set up can conflict), and only versions made for it
+  const cur = getInstance(inst.id)
+  if (cur.loader === 'fabric' && !cur.perfModsOffered && getSettings().autoPerfMods) {
+    try {
+      const modsDir = join(gdir, 'mods')
+      const own = existsSync(modsDir) ? readdirSync(modsDir).filter((f) => /\.jar(\.disabled)?$/i.test(f) && !/^(vanta-|modmenu-|fabric-api-)/i.test(f)) : []
+      if (own.length === 0) {
+        const recs = await recommendations(inst.id)
+        const names: string[] = []
+        for (const rec of recs.filter((x) => x.available && !x.installed)) {
+          checkStop(r)
+          try {
+            const plan = await planInstall(inst.id, rec.projectId, undefined, 'mod')
+            if (plan.problems.length || plan.conflicts.length) continue
+            await executePlan(inst.id, plan, 'mod')
+            names.push(rec.title)
+          } catch (e) {
+            consoleLine(id, 'vanta', `${rec.title} not installed: ${errorText(e)}`)
+          }
+        }
+        if (names.length) consoleLine(id, 'vanta', `Added performance mods: ${names.join(', ')}`)
+      }
+      saveInstance({ ...getInstance(inst.id), perfModsOffered: true })
+    } catch (e) {
+      consoleLine(id, 'vanta', `Performance mods not added: ${errorText(e)}`)
+    }
+  }
+
+  // 5. classpath: libraries + the client jar under the launched version's name
+  const classpath: string[] = []
+  for (const lib of activeLibraries(v)) {
+    const a = libraryArtifact(lib)
+    if (a) classpath.push(a.path)
+  }
+  const launchJar = clientJarPath(inst.launchId!)
+  const rootJar = clientJarPath(v.jar ?? inst.mcVersion)
+  if (launchJar !== rootJar && (!existsSync(launchJar) || statSync(launchJar).size !== statSync(rootJar).size)) copyFileSync(rootJar, launchJar)
+  classpath.push(launchJar)
+
+  const res = inst.resolution ?? settings.defaultResolution
+  const profile = inst.performanceProfile ?? settings.performanceProfile
+  const extraJvm = [...profileJvmArgs(profile, javaMajor), ...splitArgs(settings.defaultJvmArgs), ...splitArgs(inst.jvmArgs)]
+  extraJvm.push(`-Dvanta.launcher=${app.getVersion()}`, `-Dvanta.instance=${inst.id}`, `-Dvanta.skins=${paths.skins()}`)
+  const service = serviceUrl()
+  if (service) extraJvm.push(`-Dvanta.service=${service}`)
+  const bridge = bridgeEnv()
+  if (bridge.url) extraJvm.push(`-Dvanta.bridge=${bridge.url}`)
+  if (settings.hudConfigScope === 'global') extraJvm.push(`-Dvanta.config=${join(paths.root(), 'hud-global.json')}`)
+
+  const args = buildArgs(v, {
+    versionName: inst.launchId!,
+    gameDir: gdir,
+    assetsRoot: paths.assets(),
+    gameAssets: prepareLegacyAssets(v, gdir),
+    nativesDir: nativesDir(v.id),
+    librariesDir: paths.libraries(),
+    classpath,
+    auth: { name: auth.name, uuid: auth.uuid, accessToken: auth.accessToken, xuid: auth.xuid, userType: 'msa' },
+    memoryMb: inst.memoryMb ?? settings.defaultMemoryMb,
+    extraJvm,
+    resolution: res,
+    launcherName: 'vanta-client',
+    launcherVersion: app.getVersion(),
+    loggingArg: loggingArgument(v, paths.assets()),
+    clientId: msaClientId(),
+    quickPlayServer: opts.server
+  })
+  checkStop(r)
+  if (opts.server) consoleLine(id, 'vanta', `Joining ${opts.server} when the game has loaded`)
+
+  // 6. spawn
+  update(r, { status: 'launching' })
+  consoleLine(id, 'vanta', `Starting Minecraft ${inst.mcVersion}${inst.loader !== 'vanilla' ? ` (${inst.loader} ${inst.loaderVersion ?? ''})` : ''} with ${java}`)
+  log.info(`launch ${id}: ${redact([java, ...args].join(' ')).slice(0, 4000)}`)
+  const proc = spawn(java, args, { cwd: gdir, windowsHide: false, detached: false, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, VANTA_BRIDGE_TOKEN: bridge.token } })
+  r.proc = proc
+  const startedAt = Date.now()
+
+  const parsers = { out: new Log4jParser(), err: new Log4jParser() }
+  const partial = { out: '', err: '' }
+  const onData = (stream: 'out' | 'err') => (buf: Buffer) => {
+    const lines = (partial[stream] + buf.toString('utf8')).split(/\r?\n/)
+    partial[stream] = lines.pop() ?? ''
+    for (const raw of lines) {
+      if (!raw) continue
+      for (const { text, level } of parsers[stream].push(raw)) {
+        r.tail.push(text)
+        if (r.tail.length > 600) r.tail.shift()
+        consoleLine(id, level === 'ERROR' || level === 'FATAL' || stream === 'err' ? 'err' : 'out', text)
+        const conn = /Connecting to ([^,\s]+), (\d+)/.exec(text)
+        if (conn) onGameSession(r.session, conn[2] === '25565' ? conn[1] : `${conn[1]}:${conn[2]}`)
+        if (r.session.status === 'launching' && /Sound engine started|Connecting to \S+, \d+|Vanta: title screen ready/.test(text)) {
+          update(r, { status: 'running' })
+        }
+        // Minecraft logs "Stopping!" when it starts to quit (Quit Game, window X, or Vanta's Stop)
+        if (r.session.status === 'running' && /\bStopping!$/.test(text.trim())) update(r, { status: 'stopping' })
+      }
+    }
+  }
+  proc.stdout?.on('data', onData('out'))
+  proc.stderr?.on('data', onData('err'))
+
+  proc.once('spawn', () => {
+    update(r, { pid: proc.pid, status: 'launching', startedAt })
+    if (proc.pid && getSettings().closeOnLaunch === 'keep') bringGameToFront(proc.pid)
+    if (proc.pid && profileUsesHighPriority(profile)) {
+      try {
+        setPriority(proc.pid, constants.priority.PRIORITY_ABOVE_NORMAL)
+      } catch (e) {
+        log.warn(`could not raise priority: ${errorText(e)}`)
+      }
+    }
+    if (proc.pid) gameStarted(proc.pid, inst.id)
+    const fresh = getInstance(id)
+    fresh.lastPlayed = Date.now()
+    saveInstance(fresh)
+    afterLaunchWindow()
+    // fall back to "running" after a while even if no recognisable line was printed
+    setTimeout(() => r.session.status === 'launching' && update(r, { status: 'running' }), 180000)
+  })
+
+  proc.once('error', (e) => {
+    update(r, { status: 'crashed', problem: `Could not start Java: ${e.message}` })
+  })
+
+  proc.once('exit', (code) => {
+    if (proc.pid) gameStopped(proc.pid)
+    const fresh = (() => {
+      try {
+        return getInstance(id)
+      } catch {
+        return undefined
+      }
+    })()
+    if (fresh) {
+      fresh.playTime = (fresh.playTime ?? 0) + Math.round((Date.now() - startedAt) / 1000)
+      saveInstance(fresh)
+    }
+    const crashed = !r.stopRequested && code !== 0 && code !== null
+    const diagnosis = crashed ? diagnose(r.tail, gdir, startedAt, proc.pid) : undefined
+    update(r, {
+      status: crashed ? 'crashed' : 'exited',
+      exitCode: code,
+      problem: diagnosis?.problem,
+      crashReport: diagnosis?.report
+    })
+    consoleLine(id, 'vanta', crashed ? `Minecraft crashed (exit code ${code}). ${diagnosis?.problem ?? ''}` : `Minecraft closed (exit code ${code ?? 'killed'})`)
+    restoreWindow(crashed)
+    if (crashed) toast('error', `${fresh?.name ?? 'Minecraft'} crashed`, diagnosis?.problem)
+  })
+}
+
+/**
+ * Stops an instance. While it is still preparing (downloads, Java), the launch is cancelled.
+ * A running game is asked to close its window first, which lets Minecraft save the world;
+ * if it is still running after 8 seconds (or is still loading), the process is ended.
+ */
+export function stopGame(id: string): void {
+  const r = running.get(id)
+  if (!r) return
+  r.stopRequested = true
+  if (!r.proc) {
+    for (const t of runningTasks()) if (t.snapshot().instanceId === id) t.cancel()
+    return
+  }
+  const proc = r.proc
+  if (proc.exitCode !== null || !proc.pid) return
+  if (r.session.status === 'running') update(r, { status: 'stopping' })
+  const kill = () => {
+    if (proc.exitCode !== null) return
+    if (process.platform === 'win32') spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true }).once('error', () => proc.kill())
+    else proc.kill('SIGKILL')
+  }
+  if (!['running', 'stopping'].includes(r.session.status) || process.platform !== 'win32') {
+    if (process.platform === 'win32') kill()
+    else proc.kill()
+    setTimeout(kill, 8000)
+    return
+  }
+  // graceful: close the game window like clicking X (Minecraft saves and quits)
+  const ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$p = Get-Process -Id ${proc.pid} -ErrorAction SilentlyContinue; if ($p) { [void]$p.CloseMainWindow() }`], { windowsHide: true })
+  ps.once('error', kill)
+  setTimeout(kill, 8000)
+}
+
+export function clearSession(id: string): void {
+  const r = running.get(id)
+  if (r && !['preparing', 'launching', 'running', 'stopping'].includes(r.session.status)) running.delete(id)
+}
+
+/** Explains a crash from the log tail, crash reports and JVM error logs. */
+export function diagnose(tail: string[], gdir: string, startedAt: number, pid?: number): { problem: string; report?: string } {
+  const text = tail.join('\n')
+  let report: string | undefined
+  try {
+    const dir = join(gdir, 'crash-reports')
+    if (existsSync(dir)) {
+      const newest = readdirSync(dir)
+        .map((f) => join(dir, f))
+        .filter((f) => statSync(f).mtimeMs >= startedAt - 1000)
+        .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]
+      if (newest) report = newest
+    }
+    if (!report && pid) {
+      const hs = join(gdir, `hs_err_pid${pid}.log`)
+      if (existsSync(hs)) report = hs
+    }
+  } catch {
+    /* ignore */
+  }
+  const reportText = report ? readFileSync(report, 'utf8').slice(0, 20000) : ''
+  const all = text + '\n' + reportText
+  const rules: [RegExp, string][] = [
+    [/UnsupportedClassVersionError|has been compiled by a more recent version of the Java Runtime/, 'A mod or the game needs a newer Java than the one used. Remove the custom Java path or pick a newer Java.'],
+    [/Incompatible mods found|Incompatible mod set|requires .* of .*, but only the wrong version is present|Mod resolution failed/i, 'Fabric found incompatible or missing mods. Open the console for the exact list, then fix them in Mods.'],
+    [/Missing or unsupported mandatory dependencies|ModLoadingException|Mod loading has failed|LoadingFailedException/, 'A mod failed to load (missing dependency or wrong version). Check the console or the crash report.'],
+    [/OutOfMemoryError|Could not reserve enough space for object heap/, 'Minecraft ran out of memory. Lower or raise the RAM setting (very high values can also fail on 32-bit Java).'],
+    [/EXCEPTION_ACCESS_VIOLATION|atio6axx|nvoglv64|ig\d+icd64/, 'The graphics driver crashed. Update your GPU driver; shader or rendering mods can also trigger this.'],
+    [/Failed to verify username|Invalid session|401 Unauthorized/, 'Your Minecraft session was rejected. Sign in again from the account switcher.'],
+    [/ClassNotFoundException|NoClassDefFoundError/, 'Game files are missing or a mod is for another loader version. Try Repair in the instance menu.'],
+    [/Pixel format not accelerated|GLFW error 65542|WGL: The driver does not appear to support OpenGL/, 'OpenGL is not available. Install your GPU driver (not the Windows basic display driver).']
+  ]
+  for (const [re, msg] of rules) if (re.test(all)) return { problem: msg, report }
+  return { problem: report ? 'See the crash report for details.' : 'Check the console output for the cause.', report }
+}
+
+/**
+ * Brings the game window in front of Vanta once it opens (Windows only lets the app that has
+ * focus hand it over, so Vanta does that right after the window appears). Waits up to 90 s.
+ */
+export function bringGameToFront(pid: number): void {
+  if (process.platform !== 'win32' || !pid) return
+  const ps = `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type -Namespace V -Name W -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
+'@
+for ($i = 0; $i -lt 180; $i++) {
+  $p = Get-Process -Id ${pid}
+  if (-not $p) { exit }
+  $h = $p.MainWindowHandle
+  if ($h -ne [IntPtr]::Zero) {
+    Start-Sleep -Milliseconds 400
+    [V.W]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [V.W]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+    if ([V.W]::IsIconic($h)) { [V.W]::ShowWindow($h, 9) | Out-Null }
+    [V.W]::SetForegroundWindow($h) | Out-Null
+    exit
+  }
+  Start-Sleep -Milliseconds 500
+}`
+  try {
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps], { windowsHide: true, stdio: 'ignore' })
+    child.on('error', () => {})
+    child.unref()
+  } catch {
+    // only a convenience
+  }
+}
+
+function afterLaunchWindow(): void {
+  const mode = getSettings().closeOnLaunch
+  const win = mainWindow()
+  if (!win) return
+  if (mode === 'minimize') win.minimize()
+  else if (mode === 'tray') win.hide()
+}
+
+function restoreWindow(force: boolean): void {
+  const win = mainWindow()
+  if (!win) return
+  const anyRunning = [...running.values()].some((r) => ['launching', 'running', 'stopping'].includes(r.session.status))
+  if (anyRunning && !force) return
+  if (!win.isVisible() || win.isMinimized()) {
+    if (force || getSettings().closeOnLaunch !== 'keep') {
+      win.show()
+      win.restore()
+    }
+  }
+}

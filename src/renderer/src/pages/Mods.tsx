@@ -1,0 +1,872 @@
+import { useCallback, useEffect, useMemo, useRef, useState, createElement } from 'react'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
+import { AlertTriangle, ArrowLeft, Box, Check, Download, ExternalLink, Gauge, Heart, Link2, Package, Palette, Plus, RefreshCw, Search, Sparkles, Trash2, ArrowUpCircle, Zap, Wrench, Compass, Flower2, Sword, Cog, PawPrint, Archive, Mountain, Grid2x2, Grid3x3, Camera, Minus, LayoutGrid, Type, Sun, Smile, type LucideIcon } from 'lucide-react'
+import type {
+  InstallPlan,
+  InstalledMod,
+  Instance,
+  ModrinthProject,
+  ModrinthSearchHit,
+  ModrinthSort,
+  ModrinthTeamMember,
+  ModrinthVersion
+} from '@shared/types'
+import type { ContentType } from '@shared/api'
+import { api } from '../lib/api'
+import { useStore } from '../lib/store'
+import { bytes, cls, compact, loaderLine, since } from '../lib/format'
+import { Confirm, Empty, Modal, Notice, Seg, Toggle } from '../components/ui'
+import { InstanceIcon } from '../components/InstanceIcon'
+
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  if (node.tagName === 'A') {
+    node.setAttribute('target', '_blank')
+    node.setAttribute('rel', 'noopener noreferrer')
+  }
+})
+
+function md(text: string): string {
+  return DOMPurify.sanitize(marked.parse(text ?? '', { async: false }) as string, { FORBID_TAGS: ['style', 'iframe', 'form', 'input'], FORBID_ATTR: ['style'] })
+}
+
+const CAT_ICON: Record<string, LucideIcon> = {
+  optimization: Zap,
+  utility: Wrench,
+  adventure: Compass,
+  decoration: Flower2,
+  equipment: Sword,
+  'game-mechanics': Cog,
+  mobs: PawPrint,
+  storage: Archive,
+  worldgen: Mountain,
+  '16x': Grid2x2,
+  '32x': Grid3x3,
+  'vanilla-like': Box,
+  realistic: Camera,
+  simplistic: Minus,
+  combat: Sword,
+  gui: LayoutGrid,
+  fonts: Type,
+  'semi-realistic': Sun,
+  fantasy: Sparkles,
+  cartoon: Smile,
+  potato: Gauge
+}
+
+const CATEGORIES: Record<ContentType, string[]> = {
+  mod: ['optimization', 'utility', 'adventure', 'decoration', 'equipment', 'game-mechanics', 'mobs', 'storage', 'worldgen'],
+  resourcepack: ['16x', '32x', 'vanilla-like', 'realistic', 'simplistic', 'combat', 'gui', 'fonts'],
+  shader: ['vanilla-like', 'semi-realistic', 'realistic', 'fantasy', 'cartoon', 'potato']
+}
+
+export function Mods() {
+  const { selected, instances, select, modsTab: tab, setModsTab: setTab } = useStore()
+  const modded = instances
+  const [type, setType] = useState<ContentType>('mod')
+  const [projectId, setProjectId] = useState<string>()
+
+  if (!selected) {
+    return (
+      <div className="page">
+        <Empty icon={<Box size={22} />} title="No instance selected">
+          Create an instance in the right sidebar first. Mods are installed into the selected instance.
+        </Empty>
+      </div>
+    )
+  }
+
+  return (
+    <>
+    {projectId && <ProjectView inst={selected} projectId={projectId} type={type} onBack={() => setProjectId(undefined)} />}
+    <div className="page" style={projectId ? { display: 'none' } : undefined}>
+      <div className="page-head">
+        <div className="grow">
+          <h1>Mods</h1>
+          <div className="sub">Find, install and manage content for one instance at a time.</div>
+        </div>
+        <div className="row" style={{ gap: 8 }}>
+          <InstanceIcon inst={selected} size={30} />
+          <select className="select" style={{ width: 240 }} value={selected.id} onChange={(e) => select(e.target.value)}>
+            {modded.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.name} · {loaderLine(i)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {selected.loader === 'vanilla' && type === 'mod' && (
+        <div style={{ marginBottom: 16 }}>
+          <Notice kind="warn">
+            {selected.name} is a vanilla instance, so it can't load mods. Resource packs and shaders still work. For mods, create a Fabric, Forge or NeoForge instance.
+          </Notice>
+        </div>
+      )}
+      <div className="row" style={{ marginBottom: 0 }}>
+        <div className="tabs grow" style={{ marginBottom: 18 }}>
+          <button className={cls(tab === 'browse' && 'on')} onClick={() => setTab('browse')}>
+            <Search size={14} /> Browse
+          </button>
+          <button className={cls(tab === 'installed' && 'on')} onClick={() => setTab('installed')}>
+            <Package size={14} /> Installed
+          </button>
+        </div>
+        {(
+
+          <div style={{ marginBottom: 18 }}>
+            <Seg
+              value={type}
+              onChange={setType}
+              options={[
+                { v: 'mod', label: <><Box size={13} /> Mods</> },
+                { v: 'resourcepack', label: <><Palette size={13} /> Resource packs</> },
+                { v: 'shader', label: <><Sparkles size={13} /> Shaders</> }
+              ]}
+            />
+          </div>
+        )}
+      </div>
+      {tab === 'browse' && <Browse inst={selected} type={type} open={setProjectId} />}
+      {tab === 'installed' && <Installed inst={selected} type={type} open={setProjectId} onAdd={() => setTab('browse')} />}
+    </div>
+    </>
+  )
+}
+
+function loadersFor(inst: Instance, type: ContentType): string[] | undefined {
+  if (type === 'mod') return inst.loader === 'vanilla' ? undefined : [inst.loader]
+  if (type === 'shader') return undefined
+  return undefined
+}
+
+function Browse({ inst, type, open }: { inst: Instance; type: ContentType; open: (id: string) => void }) {
+  const [q, setQ] = useState('')
+  const [sort, setSort] = useState<ModrinthSort>('relevance')
+  const [cats, setCats] = useState<string[]>([])
+  const [compatOnly, setCompatOnly] = useState(true)
+  const [hits, setHits] = useState<ModrinthSearchHit[]>([])
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(false)
+  const [err, setErr] = useState('')
+  const reqId = useRef(0)
+  const sentinel = useRef<HTMLDivElement>(null)
+  // what this instance already has, for the cards' Install buttons
+  const [have, setHave] = useState<Set<string>>(new Set())
+  const refreshHave = useCallback(() => {
+    api
+      .listContent(inst.id, type, false)
+      .then((l) => setHave(new Set(l.map((m) => m.projectId).filter((x): x is string => !!x))))
+      .catch(() => undefined)
+  }, [inst.id, type])
+  useEffect(() => refreshHave(), [refreshHave])
+
+  const base = useMemo(
+    () => ({
+      projectType: type,
+      gameVersions: compatOnly ? [inst.mcVersion] : undefined,
+      loaders: compatOnly ? loadersFor(inst, type) : undefined
+    }),
+    [type, compatOnly, inst]
+  )
+
+  // the start page: nothing typed, no filters -> the whole catalogue by downloads
+  const landing = q.trim() === '' && cats.length === 0 && sort === 'relevance'
+  const PAGE = 30
+
+  const load = useCallback(
+    async (offset: number) => {
+      const id = offset === 0 ? ++reqId.current : reqId.current
+      setLoading(true)
+      setErr('')
+      try {
+        const effectiveSort = q.trim() === '' && sort === 'relevance' ? 'downloads' : sort
+        const r = await api.search({ ...base, query: q.trim(), sort: effectiveSort, offset, limit: PAGE, categories: cats })
+        if (id !== reqId.current) return // a newer search replaced this one
+        setHits((h) => {
+          if (offset === 0) return r.hits
+          const seen = new Set(h.map((x) => x.project_id))
+          return [...h, ...r.hits.filter((x) => !seen.has(x.project_id))]
+        })
+        setTotal(r.total_hits)
+      } catch (e) {
+        if (id === reqId.current) setErr((e as Error).message)
+      } finally {
+        if (id === reqId.current) setLoading(false)
+      }
+    },
+    [base, q, sort, cats]
+  )
+
+  useEffect(() => {
+    setHits([])
+    const t = setTimeout(() => void load(0), q ? 260 : 0)
+    return () => clearTimeout(t)
+  }, [load, q])
+
+
+  // infinite scroll: load the next page when the end of the list comes into view
+  const more = hits.length > 0 && hits.length < total
+  useEffect(() => {
+    const el = sentinel.current
+    if (!el || !more || loading) return
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) void load(hits.length)
+    }, { rootMargin: '600px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [more, loading, hits.length, load])
+
+  return (
+    <div>
+      <div>
+        <div className="toolbar">
+          <div className="search grow">
+            <Search size={16} />
+            <input className="input" placeholder={`Search ${type === 'mod' ? 'mods' : type === 'shader' ? 'shaders' : 'resource packs'} on Modrinth…`} value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+          <button className={cls('btn', compatOnly && 'on-toggle')} onClick={() => setCompatOnly((c) => !c)} title="Only show things that work with this instance">
+            {compatOnly && <Check size={14} />} {compatOnly ? `Works with ${loaderLine(inst)}` : 'All versions'}
+          </button>
+          <select className="select" style={{ width: 170 }} value={sort} onChange={(e) => setSort(e.target.value as ModrinthSort)}>
+            <option value="relevance">Relevance</option>
+            <option value="downloads">Most downloaded</option>
+            <option value="follows">Most followed</option>
+            <option value="newest">Newest</option>
+            <option value="updated">Recently updated</option>
+          </select>
+        </div>
+        <div className="cat-chips">
+          <button className={cls('cat-chip', cats.length === 0 && 'on')} onClick={() => setCats([])}>
+            All
+          </button>
+          {CATEGORIES[type].map((c) => (
+            <button key={c} className={cls('cat-chip', cats.includes(c) && 'on')} onClick={() => setCats((s) => (s.includes(c) ? s.filter((x) => x !== c) : [...s, c]))}>
+              {CAT_ICON[c] && createElement(CAT_ICON[c], { size: 15 })}
+              {c.replace(/-/g, ' ')}
+            </button>
+          ))}
+        </div>
+        {err && <Notice kind="bad">{err}</Notice>}
+        <div className="row" style={{ marginBottom: 10, alignItems: 'baseline' }}>
+          <div className="section-label grow" style={{ margin: 0 }}>
+            {landing ? `Popular for ${loaderLine(inst)}` : q.trim() ? `Results for “${q.trim()}”` : 'Results'}
+          </div>
+          <div className="faint" style={{ fontSize: 12 }}>
+            {loading && hits.length === 0 ? 'Searching…' : `${total.toLocaleString()} ${type === 'mod' ? 'mods' : type === 'shader' ? 'shaders' : 'packs'}`}
+          </div>
+        </div>
+        {!loading && hits.length === 0 && !err ? (
+          <Empty icon={<Search size={20} />} title="Nothing found">
+            Try other words{compatOnly ? `, or turn off "Only ${loaderLine(inst)}"` : ''}.
+          </Empty>
+        ) : (
+          <HitGrid hits={hits.length === 0 && loading ? undefined : hits} open={open} inst={inst} type={type} have={have} onInstalled={refreshHave} />
+        )}
+        <div ref={sentinel} style={{ height: 1 }} />
+        {more && (
+          <div className="row" style={{ justifyContent: 'center', margin: '18px 0', gap: 10 }}>
+            <span className="spinner" />
+            <span className="faint">Loading more…</span>
+          </div>
+        )}
+        {!more && hits.length > PAGE && (
+          <div className="faint" style={{ textAlign: 'center', margin: '18px 0', fontSize: 12 }}>
+            That's all {total.toLocaleString()}.
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** One-click install into the current instance; asks first only when something needs a decision. */
+function QuickInstall({ inst, type, hit, installed, onInstalled }: { inst: Instance; type: ContentType; hit: ModrinthSearchHit; installed: boolean; onInstalled: () => void }) {
+  const { notify, openModal } = useStore()
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle')
+  const vanillaMod = type === 'mod' && inst.loader === 'vanilla'
+  if (installed || state === 'done') {
+    return (
+      <span className="quick-install done" title={`Installed in ${inst.name}`}>
+        <Check size={14} /> Installed
+      </span>
+    )
+  }
+  return (
+    <button
+      className="quick-install"
+      disabled={state === 'busy' || vanillaMod}
+      title={vanillaMod ? 'Vanilla instances can\'t use mods.' : `Install into ${inst.name}`}
+      onClick={async (e) => {
+        e.stopPropagation()
+        setState('busy')
+        try {
+          const plan = await api.planInstall(inst.id, hit.project_id, undefined, type)
+          if (plan.problems.length || plan.conflicts.length || plan.items.length === 0) {
+            // needs a look: show the full install dialog with the reason
+            setState('idle')
+            if (plan.items.length === 0 && !plan.problems.length && !plan.conflicts.length) {
+              setState('done')
+              return
+            }
+            openModal(<InstallDialog inst={inst} projectId={hit.project_id} type={type} title={hit.title} />)
+            return
+          }
+          await api.executeInstall(inst.id, plan, type)
+          setState('done')
+          onInstalled()
+          notify('success', `${hit.title} installed`, plan.items.length > 1 ? `Into ${inst.name}, with ${plan.items.length - 1} dependenc${plan.items.length > 2 ? 'ies' : 'y'}` : `Into ${inst.name}`)
+        } catch (err) {
+          setState('idle')
+          notify('error', `Could not install ${hit.title}`, (err as Error).message)
+        }
+      }}
+    >
+      {state === 'busy' ? <span className="spinner" /> : <Download size={14} />}
+      {state === 'busy' ? 'Installing' : 'Install'}
+    </button>
+  )
+}
+
+function HitGrid({ hits, open, inst, type, have, onInstalled }: { hits?: ModrinthSearchHit[]; open: (id: string) => void; inst: Instance; type: ContentType; have: Set<string>; onInstalled: () => void }) {
+  if (!hits) {
+    return (
+      <div className="card-grid">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="skeleton" style={{ height: 104 }} />
+        ))}
+      </div>
+    )
+  }
+  return (
+    <div className="card-grid">
+      {hits.map((h) => (
+        <div key={h.project_id} className="mod-card" onClick={() => open(h.project_id)}>
+          {h.icon_url ? <img className="mod-icon" src={h.icon_url} alt="" loading="lazy" /> : <div className="mod-icon"><Box size={22} /></div>}
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="mod-title ellipsis">{h.title}</div>
+            <div className="faint ellipsis" style={{ fontSize: 12 }}>
+              by {h.author}
+            </div>
+            <div className="mod-desc">{h.description}</div>
+            <div className="mod-stats">
+              <span>
+                <Download size={12} /> {compact(h.downloads)}
+              </span>
+              <span>
+                <Heart size={12} /> {compact(h.follows)}
+              </span>
+              <span className="ellipsis">{since(h.date_modified)}</span>
+            </div>
+          </div>
+          <QuickInstall inst={inst} type={type} hit={h} installed={have.has(h.project_id)} onInstalled={onInstalled} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- project page
+
+function ProjectView({ inst, projectId, type, onBack }: { inst: Instance; projectId: string; type: ContentType; onBack: () => void }) {
+  const { openModal, modsTick } = useStore()
+  const [p, setP] = useState<ModrinthProject>()
+  const [members, setMembers] = useState<ModrinthTeamMember[]>([])
+  const [versions, setVersions] = useState<ModrinthVersion[]>()
+  const [allVersions, setAllVersions] = useState(false)
+  const [deps, setDeps] = useState<ModrinthProject[]>([])
+  const [installed, setInstalled] = useState<InstalledMod[]>([])
+  const [tab, setTab] = useState<'about' | 'gallery' | 'versions'>('about')
+  const [err, setErr] = useState('')
+  const [zoom, setZoom] = useState<string>()
+
+  const ctype: ContentType = p?.project_type === 'resourcepack' ? 'resourcepack' : p?.project_type === 'shader' ? 'shader' : type
+
+  useEffect(() => {
+    setErr('')
+    Promise.all([api.project(projectId), api.projectMembers(projectId).catch(() => [])])
+      .then(([proj, m]) => {
+        setP(proj)
+        setMembers(m)
+      })
+      .catch((e) => setErr(e.message))
+  }, [projectId])
+
+  useEffect(() => {
+    setVersions(undefined)
+    const loaders = ctype === 'mod' && inst.loader !== 'vanilla' && !allVersions ? [inst.loader] : undefined
+    api
+      .projectVersions(projectId, loaders, allVersions ? undefined : [inst.mcVersion])
+      .then(setVersions)
+      .catch((e) => setErr(e.message))
+  }, [projectId, inst, allVersions, ctype])
+
+  useEffect(() => {
+    api.listContent(inst.id, ctype, false).then(setInstalled).catch(() => undefined)
+  }, [inst.id, ctype, modsTick])
+
+  const best = versions?.find((v) => v.game_versions.includes(inst.mcVersion) && (ctype !== 'mod' || v.loaders.includes(inst.loader)))
+  useEffect(() => {
+    const ids = (best?.dependencies ?? []).map((d) => d.project_id).filter((x): x is string => !!x)
+    if (ids.length === 0) return setDeps([])
+    api.dependencyProjects(ids).then(setDeps).catch(() => setDeps([]))
+  }, [best])
+
+  const mine = installed.find((m) => m.projectId === projectId)
+  const owner = members.find((m) => m.role === 'Owner') ?? members[0]
+
+  if (err && !p) return <div className="page"><Notice kind="bad">{err}</Notice></div>
+  if (!p) {
+    return (
+      <div className="page">
+        <div className="skeleton" style={{ height: 110, marginBottom: 16 }} />
+        <div className="skeleton" style={{ height: 400 }} />
+      </div>
+    )
+  }
+
+  const install = (versionId?: string) => openModal(<InstallDialog inst={inst} projectId={projectId} versionId={versionId} type={ctype} title={p.title} replaceFile={mine?.fileName} />)
+
+  return (
+    <div className="page">
+      <button className="btn ghost sm" onClick={onBack} style={{ marginBottom: 14 }}>
+        <ArrowLeft size={14} /> Back
+      </button>
+      <div className="row" style={{ gap: 18, alignItems: 'flex-start', marginBottom: 20 }}>
+        {p.icon_url ? <img className="mod-icon lg" src={p.icon_url} alt="" /> : <div className="mod-icon lg"><Box size={30} /></div>}
+        <div className="grow">
+          <h1 style={{ margin: 0, fontSize: 26, fontFamily: 'var(--font-display)' }}>{p.title}</h1>
+          <div className="muted" style={{ marginTop: 2 }}>
+            {owner ? <>by {owner.user.username} · </> : null}
+            {p.description}
+          </div>
+          <div className="row wrap" style={{ gap: 6, marginTop: 10 }}>
+            <span className="chip">
+              <Download size={11} /> {compact(p.downloads)}
+            </span>
+            <span className="chip">
+              <Heart size={11} /> {compact(p.followers)}
+            </span>
+            {p.categories.map((c) => (
+              <span className="chip" key={c}>
+                {c}
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="col" style={{ alignItems: 'flex-end', gap: 8 }}>
+          {mine ? (
+            <>
+              <span className="chip ok">
+                <Check size={12} /> Installed {mine.version}
+              </span>
+              {best && best.id !== mine.versionId && (
+                <button className="btn primary" onClick={() => install(best.id)}>
+                  <ArrowUpCircle size={15} /> Update to {best.version_number}
+                </button>
+              )}
+            </>
+          ) : (
+            <button className="btn primary lg" disabled={!best || (ctype === 'mod' && inst.loader === 'vanilla')} onClick={() => install()}>
+              <Download size={16} /> Install
+            </button>
+          )}
+          {!best && versions && <span className="chip warn">No version for {loaderLine(inst)}</span>}
+          {best && !mine && (
+            <span className="faint" style={{ fontSize: 12 }}>
+              {best.version_number} for {loaderLine(inst)}
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="detail-layout">
+        <div>
+          <div className="tabs">
+            <button className={cls(tab === 'about' && 'on')} onClick={() => setTab('about')}>
+              Description
+            </button>
+            <button className={cls(tab === 'gallery' && 'on')} onClick={() => setTab('gallery')} disabled={!p.gallery.length}>
+              Gallery {p.gallery.length ? `(${p.gallery.length})` : ''}
+            </button>
+            <button className={cls(tab === 'versions' && 'on')} onClick={() => setTab('versions')}>
+              Versions & changelog
+            </button>
+          </div>
+          {tab === 'about' && <div className="markdown" dangerouslySetInnerHTML={{ __html: md(p.body) }} />}
+          {tab === 'gallery' && (
+            <div className="gallery">
+              {p.gallery.map((g) => (
+                <img key={g.url} src={g.url} alt={g.title ?? ''} loading="lazy" onClick={() => setZoom(g.url)} />
+              ))}
+            </div>
+          )}
+          {tab === 'versions' && (
+            <div className="col">
+              <label className={cls('check', allVersions && 'on')} style={{ textTransform: 'none' }} onClick={() => setAllVersions((a) => !a)}>
+                <span className="box">{allVersions && <Check size={11} strokeWidth={3} />}</span>
+                Show versions for other Minecraft versions and loaders
+              </label>
+              {!versions && <div className="skeleton" style={{ height: 200 }} />}
+              {versions?.length === 0 && <div className="muted">No versions match {loaderLine(inst)}.</div>}
+              <div className="list">
+                {versions?.slice(0, 60).map((v) => {
+                  const ok = v.game_versions.includes(inst.mcVersion) && (ctype !== 'mod' || v.loaders.includes(inst.loader))
+                  return (
+                    <details key={v.id} className="list-item" style={{ display: 'block' }}>
+                      <summary className="row" style={{ cursor: 'pointer', listStyle: 'none' }}>
+                        <div className="grow">
+                          <div style={{ fontWeight: 600 }}>
+                            {v.version_number}{' '}
+                            {v.version_type !== 'release' && <span className={cls('chip', v.version_type === 'alpha' ? 'bad' : 'warn')}>{v.version_type}</span>}
+                          </div>
+                          <div className="faint ellipsis" style={{ fontSize: 12 }}>
+                            {v.loaders.join(', ')} · {v.game_versions.slice(-4).join(', ')}
+                            {v.game_versions.length > 4 ? '…' : ''} · {since(v.date_published)}
+                          </div>
+                        </div>
+                        {ok ? (
+                          <button
+                            className="btn sm"
+                            onClick={(e) => {
+                              e.preventDefault()
+                              install(v.id)
+                            }}
+                          >
+                            {mine?.versionId === v.id ? 'Reinstall' : 'Install'}
+                          </button>
+                        ) : (
+                          <span className="chip">Not for this instance</span>
+                        )}
+                      </summary>
+                      {v.changelog && <div className="markdown" style={{ marginTop: 10, fontSize: 12.5 }} dangerouslySetInnerHTML={{ __html: md(v.changelog) }} />}
+                    </details>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="col" style={{ gap: 14, position: 'sticky', top: 0 }}>
+          <div className="card">
+            <h3>Compatibility</h3>
+            <div className="kv">
+              <span className="k">Loaders</span>
+              <span>{p.loaders.join(', ')}</span>
+            </div>
+            <div className="kv">
+              <span className="k">Minecraft</span>
+              <span className="ellipsis" style={{ maxWidth: 150 }} title={p.game_versions.join(', ')}>
+                {p.game_versions.length > 3 ? `${p.game_versions[0]} – ${p.game_versions[p.game_versions.length - 1]}` : p.game_versions.join(', ')}
+              </span>
+            </div>
+            <div className="kv">
+              <span className="k">Client / server</span>
+              <span>
+                {p.client_side} / {p.server_side}
+              </span>
+            </div>
+            <div className="kv">
+              <span className="k">This instance</span>
+              <span style={{ color: best ? 'var(--ok)' : 'var(--warn)' }}>{versions ? (best ? 'Compatible' : 'No matching version') : '…'}</span>
+            </div>
+            {best && (
+              <div className="kv">
+                <span className="k">Download</span>
+                <span>{bytes(best.files.find((f) => f.primary)?.size ?? best.files[0]?.size ?? 0)}</span>
+              </div>
+            )}
+          </div>
+          {best && best.dependencies.length > 0 && (
+            <div className="card">
+              <h3>Dependencies</h3>
+              {best.dependencies
+                .filter((d) => d.dependency_type !== 'embedded')
+                .map((d, i) => {
+                  const dp = deps.find((x) => x.id === d.project_id)
+                  return (
+                    <div key={i} className="kv">
+                      <span className="ellipsis">{dp?.title ?? d.file_name ?? d.project_id ?? 'Unknown'}</span>
+                      <span className={cls('chip', d.dependency_type === 'required' ? 'accent' : d.dependency_type === 'incompatible' ? 'bad' : '')}>{d.dependency_type}</span>
+                    </div>
+                  )
+                })}
+              <div className="hint" style={{ marginTop: 8 }}>
+                Required dependencies are installed with it.
+              </div>
+            </div>
+          )}
+          <div className="card col" style={{ gap: 6 }}>
+            <h3>Links</h3>
+            <button className="btn ghost sm" style={{ justifyContent: 'flex-start' }} onClick={() => api.openExternal(`https://modrinth.com/${p.project_type}/${p.slug}`)}>
+              <ExternalLink size={13} /> Modrinth page
+            </button>
+            {p.source_url && (
+              <button className="btn ghost sm" style={{ justifyContent: 'flex-start' }} onClick={() => api.openExternal(p.source_url!)}>
+                <Link2 size={13} /> Source code
+              </button>
+            )}
+            {p.issues_url && (
+              <button className="btn ghost sm" style={{ justifyContent: 'flex-start' }} onClick={() => api.openExternal(p.issues_url!)}>
+                <AlertTriangle size={13} /> Issues
+              </button>
+            )}
+            {p.license && <div className="hint">License: {p.license.name || p.license.id}</div>}
+          </div>
+        </div>
+      </div>
+      {zoom && (
+        <div className="viewer" onClick={() => setZoom(undefined)}>
+          <div className="viewer-img">
+            <img src={zoom} alt="" />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function InstallDialog({ inst: start, projectId, versionId, type, title, replaceFile }: { inst: Instance; projectId: string; versionId?: string; type: ContentType; title: string; replaceFile?: string }) {
+  const { closeModal, notify, instances } = useStore()
+  const [targetId, setTargetId] = useState(start.id)
+  const inst = instances.find((i) => i.id === targetId) ?? start
+  const [plan, setPlan] = useState<InstallPlan>()
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    setPlan(undefined)
+    setErr('')
+    // a version picked on the Versions tab only applies to the instance it was picked for
+    const v = inst.id === start.id ? versionId : undefined
+    api.planInstall(inst.id, projectId, v, type).then(setPlan).catch((e) => setErr(e.message))
+  }, [inst.id, start.id, projectId, versionId, type])
+  const total = plan?.items.reduce((s, i) => s + i.size, 0) ?? 0
+  const blocked = !plan || plan.problems.length > 0 || plan.items.length === 0
+  return (
+    <Modal
+      title={`Install ${title}`}
+      onClose={closeModal}
+      footer={
+        <>
+          <button className="btn ghost" onClick={closeModal}>
+            Cancel
+          </button>
+          <button
+            className="btn primary"
+            disabled={blocked || busy}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                await api.executeInstall(inst.id, plan!, type, replaceFile)
+                notify('success', `${title} installed`, plan!.items.length > 1 ? `With ${plan!.items.length - 1} dependenc${plan!.items.length > 2 ? 'ies' : 'y'}` : undefined)
+                closeModal()
+              } catch (e) {
+                setErr((e as Error).message)
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            {busy ? <span className="spinner" /> : <Download size={15} />}
+            {plan?.conflicts.length ? 'Install anyway' : 'Install'}
+          </button>
+        </>
+      }
+    >
+      <div className="col" style={{ gap: 12 }}>
+        {replaceFile ? (
+          <div className="muted" style={{ fontSize: 12.5 }}>
+            Into <b style={{ color: 'var(--text)' }}>{inst.name}</b> ({loaderLine(inst)})
+          </div>
+        ) : (
+          <div className="col" style={{ gap: 6 }}>
+            <div className="section-label" style={{ margin: 0 }}>Install into</div>
+            <div className="row" style={{ gap: 10 }}>
+              <InstanceIcon inst={inst} size={30} />
+              <select className="select grow" value={targetId} onChange={(e) => setTargetId(e.target.value)} disabled={busy}>
+                {instances.map((i) => (
+                  <option key={i.id} value={i.id} disabled={type === 'mod' && i.loader === 'vanilla'}>
+                    {i.name} · {loaderLine(i)}
+                    {type === 'mod' && i.loader === 'vanilla' ? ' (vanilla: no mods)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+        {err && <Notice kind="bad">{err}</Notice>}
+        {!plan && !err && (
+          <div className="row">
+            <span className="spinner" /> <span className="muted">Checking versions and dependencies…</span>
+          </div>
+        )}
+        {plan?.problems.map((p, i) => (
+          <Notice key={i} kind="bad">
+            {p}
+          </Notice>
+        ))}
+        {plan?.conflicts.map((c, i) => (
+          <Notice key={i} kind="warn">
+            {c}
+          </Notice>
+        ))}
+        {plan && plan.items.length > 0 && (
+          <div className="list">
+            {plan.items.map((i) => (
+              <div key={i.projectId} className="list-item">
+                <div className="grow">
+                  <div style={{ fontWeight: 600 }}>{i.title}</div>
+                  <div className="faint" style={{ fontSize: 12 }}>
+                    {i.versionNumber} · {i.fileName}
+                  </div>
+                </div>
+                <span className={cls('chip', i.reason === 'dependency' && 'accent')}>{i.reason === 'dependency' ? 'required dependency' : bytes(i.size)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {plan && plan.alreadyInstalled.length > 0 && <div className="hint">Already installed: {plan.alreadyInstalled.join(', ')}</div>}
+        {plan && plan.items.length > 0 && <div className="hint">Total download {bytes(total)}. Every file is checked against Modrinth's SHA-512 hash.</div>}
+      </div>
+    </Modal>
+  )
+}
+
+// ---------------------------------------------------------------- installed
+
+function Installed({ inst, type, open, onAdd }: { inst: Instance; type: ContentType; open: (id: string) => void; onAdd: () => void }) {
+  const { modsTick, openModal, run, notify } = useStore()
+  const [list, setList] = useState<InstalledMod[]>()
+  const [checking, setChecking] = useState(false)
+  const [filter, setFilter] = useState('')
+
+  const load = useCallback(
+    async (updates: boolean) => {
+      if (updates) setChecking(true)
+      try {
+        setList(await api.listContent(inst.id, type, updates))
+      } catch (e) {
+        notify('error', 'Could not read installed content', (e as Error).message)
+        setList([])
+      } finally {
+        setChecking(false)
+      }
+    },
+    [inst.id, type, notify]
+  )
+  useEffect(() => {
+    setList(undefined)
+    void load(false)
+  }, [load, modsTick])
+
+  const nameOf = (pid: string) => list?.find((m) => m.projectId === pid)?.name ?? pid
+  const requiredBy = (pid?: string) => (pid ? (list ?? []).filter((m) => m.dependsOn?.includes(pid)).map((m) => m.name) : [])
+  const updates = (list ?? []).filter((m) => m.updateAvailable)
+  const shown = (list ?? []).filter((m) => m.name.toLowerCase().includes(filter.toLowerCase()))
+
+  return (
+    <div>
+      <div className="toolbar">
+        <div className="search grow">
+          <Search size={16} />
+          <input className="input" placeholder="Filter installed…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        </div>
+        <button className="btn primary" onClick={onAdd}>
+          <Plus size={15} /> Add {type === 'mod' ? 'mods' : type === 'shader' ? 'shaders' : 'resource packs'}
+        </button>
+        <button className="btn" disabled={checking} onClick={() => load(true)}>
+          {checking ? <span className="spinner" /> : <RefreshCw size={14} />} Check for updates
+        </button>
+        {updates.length > 0 && (
+          <button
+            className="btn primary"
+            onClick={async () => {
+              for (const m of updates) {
+                const plan = await api.planInstall(inst.id, m.projectId!, m.updateAvailable!.versionId, type)
+                await run(() => api.executeInstall(inst.id, plan, type, m.fileName))
+              }
+              notify('success', `Updated ${updates.length} item${updates.length > 1 ? 's' : ''}`)
+            }}
+          >
+            <ArrowUpCircle size={14} /> Update all ({updates.length})
+          </button>
+        )}
+        <button className="btn ghost" onClick={() => run(() => api.openFolder(type === 'mod' ? 'mods' : 'gamedir', inst.id))}>
+          Open folder
+        </button>
+      </div>
+      {!list && <div className="skeleton" style={{ height: 240 }} />}
+      {list && list.length === 0 && (
+        <Empty icon={<Package size={20} />} title={`No ${type === 'mod' ? 'mods' : type === 'shader' ? 'shaders' : 'resource packs'} installed`}>
+          Use Browse to find some on Modrinth. Files you put in the folder yourself show up here too.
+        </Empty>
+      )}
+      {list && list.length > 0 && (
+        <div className="list">
+          {shown.map((m) => {
+            const needed = requiredBy(m.projectId)
+            return (
+              <div key={m.fileName} className={cls('list-item', !m.enabled && 'disabled')}>
+                {m.iconUrl ? <img className="mod-icon sm" src={m.iconUrl} alt="" loading="lazy" /> : <div className="mod-icon sm"><Box size={16} /></div>}
+                <div className="grow" style={{ minWidth: 0, cursor: m.projectId ? 'pointer' : 'default' }} onClick={() => m.projectId && open(m.projectId)}>
+                  <div style={{ fontWeight: 600 }} className="ellipsis">
+                    {m.name}
+                  </div>
+                  <div className="faint ellipsis" style={{ fontSize: 12 }}>
+                    {m.version ?? m.fileName}
+                    {m.dependsOn?.length ? ` · needs ${m.dependsOn.map(nameOf).join(', ')}` : ''}
+                    {needed.length ? ` · required by ${needed.join(', ')}` : ''}
+                    {!m.projectId ? ' · not from Modrinth' : ''}
+                  </div>
+                </div>
+                {m.updateAvailable && (
+                  <button
+                    className="btn sm primary"
+                    onClick={async () => {
+                      const plan = await api.planInstall(inst.id, m.projectId!, m.updateAvailable!.versionId, type)
+                      await run(() => api.executeInstall(inst.id, plan, type, m.fileName), `${m.name} updated`)
+                    }}
+                  >
+                    <ArrowUpCircle size={13} /> {m.updateAvailable.versionNumber}
+                  </button>
+                )}
+                <Toggle
+                  on={m.enabled}
+                  onChange={(v) => {
+                    if (!v && needed.length) notify('info', `${needed.join(', ')} need${needed.length === 1 ? 's' : ''} ${m.name}`, 'They may not load while it is disabled.')
+                    void run(() => api.setContentEnabled(inst.id, m.fileName, v, type))
+                  }}
+                />
+                <button
+                  className="icon-btn"
+                  title="Remove"
+                  onClick={() =>
+                    openModal(
+                      <Confirm
+                        title={`Remove ${m.name}?`}
+                        body={
+                          needed.length ? (
+                            <>
+                              <b style={{ color: 'var(--warn)' }}>{needed.join(', ')}</b> require{needed.length === 1 ? 's' : ''} it and will fail to load without it.
+                            </>
+                          ) : (
+                            `${m.fileName} will be deleted from the instance.`
+                          )
+                        }
+                        confirmLabel="Remove"
+                        danger
+                        onConfirm={() => run(() => api.removeContent(inst.id, m.fileName, type))}
+                      />
+                    )
+                  }
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+

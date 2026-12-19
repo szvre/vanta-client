@@ -101,3 +101,35 @@ Version 0.1.0, in active development. Microsoft sign-in is approved for the Mine
 ## Legal
 
 *Minecraft* is a trademark of Mojang Studios. Vanta Client is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft. It follows the [Minecraft EULA and Usage Guidelines](https://aka.ms/mcusageguidelines).
+
+## Source code and licence
+
+Vanta Client is open source under the **[GNU General Public License v3.0](LICENSE)**. You can use, study, change and share it; if you share a changed version, you have to publish its source under the same licence.
+
+| Folder | What it is |
+|---|---|
+| `src/` | The launcher (Electron, TypeScript, React) |
+| `mod/` | The in-game client for Minecraft 1.21.11 (Fabric) |
+| `mod-26.3/` | Build for Minecraft 26.3 (shares `mod/` sources) |
+| `mod-bench/` | The benchmark mod used to measure performance |
+| `service/` | The friends / online service (Node) |
+| `helper/` | The Wi-Fi mode helper (PowerShell) |
+| `tests/` | Launcher tests (Vitest) |
+
+### Building from source
+
+Needs Node.js 22+, JDK 21 and (for the Gradle build of `mod/`) Java 25.
+
+```
+npm install
+copy .env.example .env
+npm run dev          # run the launcher
+npm test             # run the tests
+npm run dist         # build the Windows installer into release/
+```
+
+Build the in-game client with `./gradlew build dist` in `mod/` (and `./gradlew dist` in `mod-26.3/`); the jars go into `mod/dist/` and are bundled by `npm run dist`.
+
+If you publish your own build, register your own Azure app for Microsoft sign-in (see `docs/SETUP.md`) instead of reusing Vanta's.
+
+Vanta Client is not affiliated with Mojang or Microsoft. Minecraft is a trademark of Mojang Synergies AB.

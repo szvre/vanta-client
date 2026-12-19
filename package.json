@@ -1,0 +1,40 @@
+{
+  "name": "vanta-client",
+  "version": "0.1.1",
+  "description": "Vanta Client — Minecraft launcher and in-game client",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "dist": "electron-vite build && electron-builder --win",
+    "dist:store": "electron-vite build && node tools/build-store.cjs"
+  },
+  "author": "Vanta",
+  "license": "GPL-3.0-only",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.8.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@types/yauzl": "^3.4.0",
+    "dompurify": "^3.5.1",
+    "lucide-react": "^1.93.0",
+    "marked": "^18.4.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "skinview3d": "^3.4.2",
+    "yauzl": "^3.4.0"
+  },
+  "productName": "Vanta Client"
+}

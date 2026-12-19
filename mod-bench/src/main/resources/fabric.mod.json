@@ -1,0 +1,11 @@
+{
+	"schemaVersion": 1,
+	"id": "vantabench",
+	"version": "${version}",
+	"name": "Vanta Bench",
+	"description": "Developer frame-time benchmark. Does nothing unless started with -Dvantabench.out=<file>.",
+	"environment": "client",
+	"entrypoints": { "client": ["com.vantabench.Bench"] },
+	"mixins": ["vantabench.mixins.json"],
+	"depends": { "fabricloader": ">=0.16", "minecraft": "~1.21.11", "java": ">=21" }
+}

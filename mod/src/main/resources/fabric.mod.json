@@ -1,0 +1,19 @@
+{
+	"schemaVersion": 1,
+	"id": "vanta",
+	"version": "${version}",
+	"name": "Vanta Client",
+	"description": "The Vanta in-game client: press Right Shift for the Vanta menu and the HUD editor (FPS, ping, coordinates, keystrokes, CPS, armour, potions and more), and to move or rescale the vanilla HUD.",
+	"authors": ["Vanta"],
+	"license": "All-Rights-Reserved",
+	"icon": "assets/vanta/icon.png",
+	"environment": "client",
+	"entrypoints": { "client": ["com.vantaclient.VantaClient"] },
+	"mixins": ["vanta.mixins.json"],
+	"custom": { "modmenu": { "badges": ["library"] } },
+	"depends": {
+		"fabricloader": ">=0.16.0",
+		"minecraft": "${mcdep}",
+		"java": ">=${javadep}"
+	}
+}

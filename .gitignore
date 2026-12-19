@@ -1,0 +1,10 @@
+node_modules/
+out/
+release/
+build/
+dist/
+.gradle/
+run/
+.env
+store-identity.json
+*.log

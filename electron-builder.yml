@@ -1,0 +1,48 @@
+appId: com.vantaclient.launcher
+productName: Vanta Client
+directories:
+  output: release
+  buildResources: resources
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: resources/icon.png
+    to: icon.png
+  - from: helper
+    to: helper
+  - from: mod/dist
+    to: mod
+    filter: ["*.jar"]
+win:
+  target: [nsis]
+  icon: resources/icon.ico
+  artifactName: VantaClient-Setup-${version}.${ext}
+  requestedExecutionLevel: asInvoker
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Vanta Client
+publish: null
+# Hardening: Vanta's exe can't be used as a plain Node.js runtime or debugged through
+# environment variables or command-line switches, only loads its own (integrity-checked) app
+# archive, and encrypts cookies on disk (the Microsoft sign-in window keeps its session there).
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+# Microsoft Store package (MSIX). Build it with `npm run dist:store` (tools/build-store.cjs). The Store signs MSIX packages
+# itself, so people who install from the Store get no SmartScreen warning. identityName, publisher
+# and publisherDisplayName must be the exact values Partner Center shows under
+# Product management > Product identity once the app name is reserved.
+appx:
+  applicationId: VantaClient
+  displayName: Vanta Client
+  backgroundColor: "#0b0b10"
+  languages: [en-GB, de-DE]
+  artifactName: VantaClient-Store-${version}.${ext}

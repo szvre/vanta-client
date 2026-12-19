@@ -1,0 +1,99 @@
+// Vanta in-game client for Minecraft 26.3 (unobfuscated, Java 25).
+// The code is shared with ../mod (1.21.11): generatePortSources copies it with the 26.3 renames
+// applied (GuiGraphics -> GuiGraphicsExtractor, render* -> extract*, ...). A file placed in
+// src/main/java here replaces the shared one with the same path (for real differences).
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+base { archivesName = project.archives_base_name }
+version = "${project.version}+${project.minecraft_version}"
+
+def shared = file('../mod/src/main/java')
+def overrides = file('src/main/java')
+def generated = layout.buildDirectory.dir('generated/port')
+
+def RENAMES = [
+	[/net\.minecraft\.client\.gui\.GuiGraphics\b/, 'net.minecraft.client.gui.GuiGraphicsExtractor'],
+	[/\bGuiGraphics\b/, 'GuiGraphicsExtractor'],
+	[/\.drawString\(/, '.text('],
+	[/\.renderItemDecorations\(/, '.itemDecorations('],
+	[/\.renderItem\(/, '.item('],
+	[/\bvoid render\(GuiGraphicsExtractor (\w+), int (\w+), int (\w+), float/, 'void extractRenderState(GuiGraphicsExtractor $1, int $2, int $3, float'],
+	[/super\.render\(/, 'super.extractRenderState('],
+	[/\brenderBackground\(/, 'extractBackground('],
+	[/\brenderBlurredBackground\(/, 'extractBlurredBackground('],
+	[/\brenderTransparentBackground\(/, 'extractTransparentBackground('],
+	[/\brenderWidget\(/, 'extractWidgetRenderState('],
+	[/PlayerFaceRenderer\.draw\(/, 'PlayerFaceExtractor.extractRenderState('],
+	[/\bPlayerFaceRenderer\b/, 'PlayerFaceExtractor'],
+	[/\bGui\.getMobEffectSprite\(/, 'net.minecraft.client.gui.Hud.getMobEffectSprite('],
+	[/import net\.minecraft\.client\.gui\.Gui;/, ''],
+	// Minecraft's screen handling moved to mc.gui; the HUD's hide flag to mc.gui.hud
+	[/\b(mc|minecraft|mc\(\))\.screen\b/, '$1.gui.screen()'],
+	[/\b(mc|minecraft|mc\(\))\.setScreen\(/, '$1.gui.setScreen('],
+	[/\.getOverlay\(\)/, '.gui.overlay()'],
+	[/\.options\.hideGui = false;/, '.gui.hud.isHidden();'],
+	[/\.options\.hideGui\b/, '.gui.hud.isHidden()'],
+	[/\.getMainRenderTarget\(\)/, '.gameRenderer.mainRenderTarget()'],
+	[/\.getDayTime\(\)/, '.getOverworldClockTime()'],
+	[/WorldPresets::createFlatWorldDimensions/, 'WorldPresets::createTestWorldDimensions'],
+	[/mc\.gui\.getChat\(\)\.addMessage\(c\);/, 'if (mc.player != null) mc.player.sendSystemMessage(c);'],
+	[/minecraft\.getWindow\(\)\.getRefreshRate\(\)/, 'Math.round(minecraft.getWindow().getActiveVideoMode().getRefreshRate())'],
+	[/minecraft\.options\.rawMouseInput\(\)\.get\(\)/, 'true'],
+	[/minecraft\.options\.rawMouseInput\(\)\.set\(true\);/, ''],
+	[/, raw mouse input"/, '"'],
+	[/, raw mouse"/, '"'],
+	[/new LevelSettings\(name, GameType\.CREATIVE, false, Difficulty\.PEACEFUL, true, new GameRules\(data\.enabledFeatures\(\)\), data\)/,
+		'new LevelSettings(name, GameType.CREATIVE, new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false), true, data)'],
+]
+
+tasks.register('generatePortSources') {
+	inputs.dir shared
+	inputs.dir overrides
+	outputs.dir generated
+	doLast {
+		def out = generated.get().asFile
+		project.delete(out)
+		shared.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+			def rel = shared.toPath().relativize(f.toPath()).toString()
+			if (new File(overrides, rel).exists()) return
+			def text = f.getText('UTF-8')
+			RENAMES.each { r -> text = text.replaceAll(r[0], r[1]) }
+			def dest = new File(out, rel)
+			dest.parentFile.mkdirs()
+			dest.setText(text, 'UTF-8')
+		}
+	}
+}
+
+sourceSets {
+	main {
+		java { srcDirs = [overrides, generated] }
+		resources { srcDirs = ['../mod/src/main/resources'] }
+	}
+}
+tasks.named('compileJava') { dependsOn 'generatePortSources' }
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	// Bundled so the mod's own textures (logo, tab badge) load even without Fabric API installed.
+	for (m in ['fabric-api-base', 'fabric-resource-loader-v0', 'fabric-resource-loader-v1']) {
+		include implementation(fabricApi.module(m, project.fabric_api_version))
+	}
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+	filesMatching("fabric.mod.json") { expand "version": version, "mcdep": "~26.3", "javadep": "25" }
+}
+
+tasks.withType(JavaCompile).configureEach { it.options.release = 25; it.options.encoding = 'UTF-8'; it.options.compilerArgs += ['-Xmaxerrs', '500'] }
+
+tasks.register('dist', Copy) {
+	dependsOn 'build'
+	from(tasks.jar.archiveFile)
+	into '../mod/dist'
+}
