@@ -194,10 +194,14 @@ public final class SelfTest {
 					step = 42; wait = 10;
 				}
 				case 42 -> { shot(mc, "menu-search");
-					// pick the middle "Max FPS" card the way a click does; the screenshot must show it selected
+					// the old Extreme setup's look must be undone by Restore visuals
+					mc.options.ambientOcclusion().set(false); mc.options.mipmapLevels().set(0); mc.options.entityDistanceScaling().set(0.75); mc.options.cutoutLeaves().set(false);
+					boolean was = com.vantaclient.perf.Visuals.changed(mc);
+					com.vantaclient.perf.Visuals.restore(mc);
+					com.vantaclient.VantaClient.LOG.info("Vanta selftest: restore visuals: before changed={}, after changed={}", was, com.vantaclient.perf.Visuals.changed(mc));
+					// pick "Lowest latency" the way a click does; the screenshot must show it selected
 					mc.options.framerateLimit().set(260); mc.options.enableVsync().set(false);
-					mc.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF); mc.options.particles().set(net.minecraft.server.level.ParticleStatus.DECREASED); mc.options.entityShadows().set(false); com.vantaclient.perf.Leaves.cull(mc); // exercise the Extreme leaf code
-					com.vantaclient.config.VantaConfig.get().perfPreset = "max";
+					com.vantaclient.config.VantaConfig.get().perfPreset = "latency";
 					mc.setScreen(new VantaMenuScreen(null, VantaMenuScreen.Page.PERFORMANCE)); step = 43; wait = 30; }
 				case 43 -> { shot(mc, "menu-performance"); step = 5; wait = 5; }
 				case 5 -> {

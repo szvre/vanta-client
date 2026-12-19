@@ -17,5 +17,6 @@ public abstract class MinecraftMixin {
 		com.vantaclient.online.Social.tick((Minecraft) (Object) this);
 		com.vantaclient.hud.Stats.tick();
 		com.vantaclient.perf.Benchmark.tick((Minecraft) (Object) this);
+		com.vantaclient.perf.Visuals.tick((Minecraft) (Object) this);
 	}
 }

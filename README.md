@@ -49,7 +49,7 @@ It is not affiliated with or endorsed by Mojang Studios or Microsoft.
 
 - **Instances**: vanilla, Fabric, Forge and NeoForge, for any version. Game files come from Mojang's official servers, loaders from their official metadata, and downloads are checked against their SHA-1 hashes.
 - **Modrinth browser**: search the whole Modrinth catalogue, install mods with their dependencies, and import `.mrpack` modpacks. Mods for other loaders or versions are refused.
-- **In-game client** (Fabric 1.21.11 and 26.3): Right Shift opens the Vanta menu and a drag-and-drop HUD editor with modules like FPS, a frame-time graph, ping, coordinates, keystrokes and armour, plus a Performance page with one-click setups (Extreme FPS + lowest latency, Max FPS, Lowest latency, Steady FPS; leaf culling included) and a 30-second in-game benchmark.
+- **In-game client** (Fabric 1.21.11 and 26.3): Right Shift opens the Vanta menu and a drag-and-drop HUD editor with modules like FPS, a frame-time graph, ping, coordinates, keystrokes and armour, plus a Performance page with one-click setups that never change how the game looks (Lowest latency, Steady FPS, Restore visuals) and a 30-second in-game benchmark.
 - **Screenshots**: a gallery for every instance.
 - **Skins**: a 3D preview, saved skin presets, and applying a skin to your own account through Mojang's skin API.
 - **Friends**: add friends by Minecraft username, chat, and see who is online and what they're playing.

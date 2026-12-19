@@ -225,7 +225,7 @@ public final class VantaMenuScreen extends Screen {
 		}, i -> opt.set(vals[i]));
 	}
 
-	// ---- the one-click setups (graphics quality, render distance and shaders are never touched) ----
+	// ---- the one-click setups: frame rate, VSync and mouse input only, never anything you can see ----
 	/** The picked setup stays selected while its settings are still in place. */
 	private boolean picked(String id) { return id.equals(VantaConfig.get().perfPreset); }
 	private void pick(String id) { VantaConfig.get().perfPreset = id; VantaConfig.get().save(); minecraft.options.save(); }
@@ -233,44 +233,18 @@ public final class VantaMenuScreen extends Screen {
 	private void setUnlimited() { minecraft.options.framerateLimit().set(260); minecraft.options.enableVsync().set(false); }
 	private boolean raw() { return minecraft.options.rawMouseInput().get(); }
 	private void setRaw() { minecraft.options.rawMouseInput().set(true); }
-	private boolean light() {
-		var o = minecraft.options;
-		return o.cloudStatus().get() == net.minecraft.client.CloudStatus.OFF && o.particles().get() != net.minecraft.server.level.ParticleStatus.ALL && !o.entityShadows().get();
-	}
-	private void setLight() {
-		var o = minecraft.options;
-		o.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
-		o.particles().set(net.minecraft.server.level.ParticleStatus.DECREASED);
-		o.entityShadows().set(false);
-	}
-
-	// Extreme FPS extras (on top of Max FPS): no smooth lighting, no mipmaps, entities to 75% distance, leaf culling.
-	private boolean extreme() {
-		var o = minecraft.options;
-		return !o.ambientOcclusion().get() && o.mipmapLevels().get() == 0 && o.entityDistanceScaling().get() <= 0.75 && com.vantaclient.perf.Leaves.culled(minecraft);
-	}
-	private void setExtreme() {
-		var o = minecraft.options;
-		o.ambientOcclusion().set(false);
-		o.mipmapLevels().set(0);
-		o.entityDistanceScaling().set(0.75);
-		com.vantaclient.perf.Leaves.cull(minecraft);
-	}
-
 	private List<Setting<?>> buildPerformance() {
 		var o = minecraft.options;
 		List<Setting<?>> l = new ArrayList<>();
 		int hz = Math.max(60, minecraft.getWindow().getRefreshRate());
 		int cap = Math.max(30, Math.min(250, ((hz - 3) / 10) * 10)); // Minecraft's limit moves in steps of 10
 		l.add(new Setting.Header("Quick setup"));
-		l.add(new Setting.Card("pBoth", "Extreme FPS + lowest latency", () -> "Unlimited FPS, direct mouse input, culled see-through leaves, no smooth lighting or mipmaps, entities to 75% distance",
-				() -> picked("both") && unlimited() && light() && extreme(), () -> { setUnlimited(); setRaw(); setLight(); setExtreme(); pick("both"); }).tag("PvP"));
-		l.add(new Setting.Card("pMax", "Max FPS", () -> "Unlimited FPS, no VSync, no clouds, fewer particles, no entity shadows",
-				() -> picked("max") && unlimited() && light(), () -> { setUnlimited(); setLight(); pick("max"); }));
 		l.add(new Setting.Card("pLat", "Lowest latency", () -> "Unlimited FPS, no VSync, direct mouse input. Looks unchanged",
-				() -> picked("latency") && unlimited(), () -> { setUnlimited(); setRaw(); pick("latency"); }));
-		l.add(new Setting.Card("pSteady", "Steady FPS", () -> "Capped at " + cap + " FPS, just under your " + hz + " Hz screen: fewer dips",
+				() -> picked("latency") && unlimited(), () -> { setUnlimited(); setRaw(); pick("latency"); }).tag("PvP"));
+		l.add(new Setting.Card("pSteady", "Steady FPS", () -> "Capped at " + cap + " FPS, just under your " + hz + " Hz screen: even frame times. Looks unchanged",
 				() -> picked("steady") && o.framerateLimit().get() == cap && !o.enableVsync().get(), () -> { o.framerateLimit().set(cap); o.enableVsync().set(false); setRaw(); pick("steady"); }));
+		l.add(new Setting.Card("pRestore", "Restore visuals", () -> com.vantaclient.perf.Visuals.changed(minecraft) ? "Turns smooth lighting, mipmaps, full entity distance and see-through leaves back on" : "Nothing to restore: your game looks as intended",
+				() -> false, () -> com.vantaclient.perf.Visuals.restore(minecraft)));
 		l.add(new Setting.Header("Benchmark"));
 		l.add(new Setting.Card("bench", inWorld() ? "Run the 30-second benchmark" : "Run the 30-second benchmark (opens a test world)",
 				() -> com.vantaclient.perf.Benchmark.lastResult != null ? "Last: " + com.vantaclient.perf.Benchmark.lastResult : "Average FPS, 1% and 0.1% lows and stutters, shown in chat",
