@@ -226,6 +226,9 @@ function General({ s }: { s: S }) {
       <Row t="Performance mods for new instances" d="On first launch, a Fabric instance with no mods of its own gets Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast and ModernFix (only versions made for it). Instances with mods are never touched.">
         <Toggle on={s.autoPerfMods !== false} onChange={(v) => saveSettings({ autoPerfMods: v })} />
       </Row>
+      <Row t="Quiet background apps while playing" d="Other programs drop to below-normal priority so the game gets the CPU first. Nothing is closed; it all goes back when you stop playing. Discord, Medal, OBS, music, voice and overlay apps are left alone.">
+        <Toggle on={s.quietBackground ?? true} onChange={(v) => saveSettings({ quietBackground: v })} />
+      </Row>
       <Row t="Notifications" d="Pop-ups for finished installs, crashes and updates.">
         <Toggle on={s.notifications} onChange={(v) => saveSettings({ notifications: v })} />
       </Row>

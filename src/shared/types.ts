@@ -433,6 +433,8 @@ export interface Settings {
   bedrockHud?: BedrockHudConfig
   /** Bedrock on the high-performance GPU and at above-normal priority */
   bedrockBoost?: boolean
+  /** While playing, lower the priority of other programs (chat/clipping apps excluded). Default on. */
+  quietBackground?: boolean
   openOnStartup: boolean
   notifications: boolean
   defaultInstanceId?: string

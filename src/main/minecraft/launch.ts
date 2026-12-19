@@ -18,7 +18,7 @@ import { ensureRuntime, probeJava } from '../java/runtime'
 import { getAccounts, getSession, msaClientId } from '../auth/accounts'
 import { getSettings } from '../settings'
 import { profileJvmArgs, profileUsesHighPriority } from '../performance/profiles'
-import { setLauncherQuiet } from '../performance/quiet'
+import { setBackgroundQuiet, setLauncherQuiet } from '../performance/quiet'
 import { ensureVantaMod, removeVantaMod } from '../vanta/mod'
 import { recommendations } from '../performance/recommend'
 import { mainWindow } from '../core/windows'
@@ -47,6 +47,7 @@ function update(r: Running, patch: Partial<GameSession>): void {
   emit('game', r.session)
   onGameSession(r.session)
   setLauncherQuiet([...running.values()].some((x) => x.session.status === 'launching' || x.session.status === 'running'))
+  void setBackgroundQuiet([...running.values()].some((x) => x.session.status === 'running'), getSettings().quietBackground ?? true)
 }
 
 function consoleLine(instanceId: string, stream: 'out' | 'err' | 'vanta', text: string): void {
