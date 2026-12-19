@@ -15,23 +15,27 @@
 
 ## READ BEFORE INSTALL
 
-**[⬇ Download Vanta Client for Windows](https://github.com/leoflanagan32-cloud/vanta-client/releases/latest)** (Windows 10/11, 64-bit)
+**[⬇ Download Vanta Client for Windows](https://github.com/szvre/vanta-client/releases/latest)** (Windows 10/11, 64-bit)
 
-Vanta is a free project and its installer isn't code-signed (a signing certificate costs money), so **Windows and your browser will warn you while you install it. This is expected.** Only download Vanta from this page, never from a re-upload somewhere else.
-
-1. **Download** the `VantaClient-Setup` zip from the latest release. If your browser says the file *isn't commonly downloaded*, choose **Keep**.
+1. **Download** the `VantaClient-Setup` zip from the latest release. If your browser says the file *isn't commonly downloaded*, choose **Keep** (see below).
 2. **Unzip it** (right-click → *Extract All*) and run the `VantaClient-Setup` installer inside.
-3. **"Windows protected your PC"** (blue box): click **More info**, then **Run anyway**.
+3. If Windows shows **"Windows protected your PC"**, click **More info**, then **Run anyway** (see below).
 4. Open Vanta, click **Add account** and sign in with your Microsoft account on Microsoft's own page. You need to own Minecraft: Java Edition. Vanta never sees your password.
 5. Create an instance or import a Modrinth modpack, then press **Play**.
 
-Warnings you may see later, all normal:
+Only download Vanta from this page, never from a re-upload somewhere else.
 
-| When | What Windows shows | What to do |
+### Windows warnings: why they appear and what to do
+
+| What you see | Why it appears | What to do |
 |---|---|---|
-| Hosting a server or using a join code | *Windows Defender Firewall has blocked some features* | Allow on **Private networks** so friends can connect |
-| Setting up Wi-Fi mode (optional) | *Do you want to allow this app to make changes?* | **Yes**: the helper pauses Windows Wi-Fi scans while you play and undoes it when you stop |
-| Turning on the Bedrock FPS counter (optional) | The same admin prompt | **Yes**, then sign out of Windows and back in once |
+| Browser: *"…isn't commonly downloaded"* or *"may be harmful"* | New files that few people have downloaded yet get flagged until they build up a download history. | Open the browser's downloads list, click **⋯** next to the file and choose **Keep** (Edge/Chrome: *Keep anyway*). |
+| **"Windows protected your PC"** (blue box, Microsoft Defender SmartScreen) | The installer isn't code-signed. Signing certificates cost money and Vanta is a free project, so Windows can't show a verified publisher. It doesn't mean a virus was found. | Click **More info → Run anyway**. You only see it once per version. |
+| **"Do you want to allow this app to make changes to your device?"** the first time Vanta opens | Vanta sets up Wi-Fi mode, which pauses Windows' background Wi-Fi scans while you play to stop ping spikes. Changing that setting needs administrator rights. | Click **Yes**. Click **No** to skip it; you can set it up later in *Settings → Network*. PCs without Wi-Fi never see this. |
+| *"Windows Defender Firewall has blocked some features of this app"* | Shows when you host a server or use a join code, because other players need to connect to your PC. | Tick **Private networks** and click **Allow access**. |
+| An administrator prompt when turning on the Bedrock FPS counter | Windows only lets programs read another game's frame times with permission. | Click **Yes**, then sign out of Windows and back in once. |
+
+If your antivirus quarantines the installer, restore it from the antivirus's quarantine list and add an exception for it. Only do that for a file downloaded from this page.
 
 **Updating:** run the newer installer over the old one. Your accounts, instances and settings are kept.
 
