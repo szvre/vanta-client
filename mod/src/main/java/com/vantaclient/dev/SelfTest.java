@@ -196,7 +196,7 @@ public final class SelfTest {
 				case 42 -> { shot(mc, "menu-search");
 					// pick the middle "Max FPS" card the way a click does; the screenshot must show it selected
 					mc.options.framerateLimit().set(260); mc.options.enableVsync().set(false);
-					mc.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF); mc.options.particles().set(net.minecraft.server.level.ParticleStatus.DECREASED); mc.options.entityShadows().set(false); com.vantaclient.perf.Leaves.cull(mc);
+					mc.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF); mc.options.particles().set(net.minecraft.server.level.ParticleStatus.DECREASED); mc.options.entityShadows().set(false); com.vantaclient.perf.Leaves.cull(mc); // exercise the Extreme leaf code
 					com.vantaclient.config.VantaConfig.get().perfPreset = "max";
 					mc.setScreen(new VantaMenuScreen(null, VantaMenuScreen.Page.PERFORMANCE)); step = 43; wait = 30; }
 				case 43 -> { shot(mc, "menu-performance"); step = 5; wait = 5; }

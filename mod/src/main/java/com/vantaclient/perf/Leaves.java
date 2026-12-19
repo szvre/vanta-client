@@ -5,9 +5,8 @@ import net.minecraft.client.Minecraft;
 
 /**
  * Leaf culling for the FPS setups: faces where two leaf blocks touch are not drawn.
- * With More Culling installed this uses its "Depth" leaf culling (keeps see-through leaves,
- * drops the hidden inner faces). Without it, it falls back to Minecraft's opaque leaves,
- * which also skip every face between two leaf blocks.
+ * Leaves always stay see-through. With More Culling installed this switches on its "Depth"
+ * leaf culling, which drops the inner faces buried inside a tree and keeps the outer layers.
  */
 public final class Leaves {
 	private Leaves() {}
@@ -18,17 +17,22 @@ public final class Leaves {
 
 	/** True when the inner leaf faces are already being skipped. */
 	public static boolean culled(Minecraft mc) {
+		if (!mc.options.cutoutLeaves().get()) return false;
 		if (moreCulling()) {
 			Object cfg = config();
 			Object mode = cfg == null ? null : get(cfg, "leavesCullingMode");
 			return mode != null && !"DEFAULT".equals(((Enum<?>) mode).name());
 		}
-		return !mc.options.cutoutLeaves().get();
+		return mc.options.cutoutLeaves().get();
 	}
 
 	/** Turns leaf culling on and rebuilds the visible chunks once so it shows straight away. */
 	public static void cull(Minecraft mc) {
 		boolean changed = false;
+		if (!mc.options.cutoutLeaves().get()) { // see-through leaves (undo earlier fast leaves)
+			mc.options.cutoutLeaves().set(true);
+			changed = true;
+		}
 		if (moreCulling()) {
 			try {
 				Object cfg = config();
@@ -43,9 +47,6 @@ public final class Leaves {
 			} catch (Throwable t) {
 				com.vantaclient.VantaClient.LOG.warn("Vanta: could not switch on More Culling leaf culling: {}", t.toString());
 			}
-		} else if (mc.options.cutoutLeaves().get()) {
-			mc.options.cutoutLeaves().set(false);
-			changed = true;
 		}
 		if (changed && mc.levelRenderer != null) mc.levelRenderer.allChanged();
 	}

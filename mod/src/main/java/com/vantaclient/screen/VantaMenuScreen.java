@@ -235,29 +235,26 @@ public final class VantaMenuScreen extends Screen {
 	private void setRaw() { minecraft.options.rawMouseInput().set(true); }
 	private boolean light() {
 		var o = minecraft.options;
-		return o.cloudStatus().get() == net.minecraft.client.CloudStatus.OFF && o.particles().get() != net.minecraft.server.level.ParticleStatus.ALL && !o.entityShadows().get() && com.vantaclient.perf.Leaves.culled(minecraft);
+		return o.cloudStatus().get() == net.minecraft.client.CloudStatus.OFF && o.particles().get() != net.minecraft.server.level.ParticleStatus.ALL && !o.entityShadows().get();
 	}
 	private void setLight() {
 		var o = minecraft.options;
 		o.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
 		o.particles().set(net.minecraft.server.level.ParticleStatus.DECREASED);
 		o.entityShadows().set(false);
-		com.vantaclient.perf.Leaves.cull(minecraft);
 	}
 
-	// Measured on a server with 150 mobs: about 10% more average FPS and better 1% lows than Max FPS.
+	// Extreme FPS extras (on top of Max FPS): no smooth lighting, no mipmaps, entities to 75% distance, leaf culling.
 	private boolean extreme() {
 		var o = minecraft.options;
-		return !o.cutoutLeaves().get() && !o.ambientOcclusion().get() && o.mipmapLevels().get() == 0 && o.entityDistanceScaling().get() <= 0.75;
+		return !o.ambientOcclusion().get() && o.mipmapLevels().get() == 0 && o.entityDistanceScaling().get() <= 0.75 && com.vantaclient.perf.Leaves.culled(minecraft);
 	}
 	private void setExtreme() {
 		var o = minecraft.options;
-		boolean rebuild = o.cutoutLeaves().get();
-		o.cutoutLeaves().set(false);
 		o.ambientOcclusion().set(false);
 		o.mipmapLevels().set(0);
 		o.entityDistanceScaling().set(0.75);
-		if (rebuild && minecraft.levelRenderer != null) { var mc = minecraft; mc.levelRenderer.allChanged(); }
+		com.vantaclient.perf.Leaves.cull(minecraft);
 	}
 
 	private List<Setting<?>> buildPerformance() {
@@ -266,9 +263,9 @@ public final class VantaMenuScreen extends Screen {
 		int hz = Math.max(60, minecraft.getWindow().getRefreshRate());
 		int cap = Math.max(30, Math.min(250, ((hz - 3) / 10) * 10)); // Minecraft's limit moves in steps of 10
 		l.add(new Setting.Header("Quick setup"));
-		l.add(new Setting.Card("pBoth", "Extreme FPS + lowest latency", () -> "Unlimited FPS, direct mouse input, fast culled leaves, no smooth lighting or mipmaps, entities to 75% distance",
+		l.add(new Setting.Card("pBoth", "Extreme FPS + lowest latency", () -> "Unlimited FPS, direct mouse input, culled see-through leaves, no smooth lighting or mipmaps, entities to 75% distance",
 				() -> picked("both") && unlimited() && light() && extreme(), () -> { setUnlimited(); setRaw(); setLight(); setExtreme(); pick("both"); }).tag("PvP"));
-		l.add(new Setting.Card("pMax", "Max FPS", () -> "Unlimited FPS, no VSync, no clouds, fewer particles, no shadows, culled leaves",
+		l.add(new Setting.Card("pMax", "Max FPS", () -> "Unlimited FPS, no VSync, no clouds, fewer particles, no entity shadows",
 				() -> picked("max") && unlimited() && light(), () -> { setUnlimited(); setLight(); pick("max"); }));
 		l.add(new Setting.Card("pLat", "Lowest latency", () -> "Unlimited FPS, no VSync, direct mouse input. Looks unchanged",
 				() -> picked("latency") && unlimited(), () -> { setUnlimited(); setRaw(); pick("latency"); }));
