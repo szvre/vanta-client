@@ -36,6 +36,11 @@ public final class Visuals {
 		if (checked || mc.options == null || mc.getWindow() == null) return;
 		checked = true;
 		VantaConfig c = VantaConfig.get();
+		// the launcher's performance mode picks the in-game mode at every launch
+		String fromLauncher = System.getProperty("vanta.perfMode", "");
+		if ("both".equals(c.perfPreset) && changed(mc)) restore(mc);
+		if ("high".equals(fromLauncher)) { Modes.highFps(mc); return; }
+		if ("latency".equals(fromLauncher)) { Modes.lowestLatency(mc); return; }
 		switch (c.perfPreset) {
 			case "" -> Modes.highFps(mc);
 			case "both" -> {

@@ -234,7 +234,9 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
 
   const res = inst.resolution ?? settings.defaultResolution
   const profile = inst.performanceProfile ?? settings.performanceProfile
-  const extraJvm = [...profileJvmArgs(profile, javaMajor), ...splitArgs(settings.defaultJvmArgs), ...splitArgs(inst.jvmArgs)]
+  // the launch mode also picks the in-game Performance mode (read by the Vanta mod at start)
+  const gameMode = profile === 'competitive' || profile === 'high-fps' ? 'high' : profile === 'balanced' ? 'latency' : ''
+  const extraJvm = [...profileJvmArgs(profile, javaMajor), ...(gameMode ? [`-Dvanta.perfMode=${gameMode}`] : []), ...splitArgs(settings.defaultJvmArgs), ...splitArgs(inst.jvmArgs)]
   extraJvm.push(`-Dvanta.launcher=${app.getVersion()}`, `-Dvanta.instance=${inst.id}`, `-Dvanta.skins=${paths.skins()}`)
   const service = serviceUrl()
   if (service) extraJvm.push(`-Dvanta.service=${service}`)
