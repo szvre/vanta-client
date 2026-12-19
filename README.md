@@ -13,16 +13,27 @@
   <img src="images/launcher-home.png" width="820" alt="Vanta Client home screen">
 </p>
 
-## Download
+## READ BEFORE INSTALL
 
 **[⬇ Download Vanta Client for Windows](https://github.com/leoflanagan32-cloud/vanta-client/releases/latest)** (Windows 10/11, 64-bit)
 
-1. Download `VantaClient-Setup-0.1.0.exe` from the latest release and run it.
-2. Windows may say *"Windows protected your PC"* because the installer isn't code-signed yet. Click **More info → Run anyway**.
-3. Open Vanta, click **Add account** and sign in with your Microsoft account (you need to own Minecraft: Java Edition).
-4. Create an instance or import a Modrinth modpack, then press **Play**.
+Vanta is a free project and its installer isn't code-signed (a signing certificate costs money), so **Windows and your browser will warn you while you install it. This is expected.** Only download Vanta from this page, never from a re-upload somewhere else.
 
-Updating: run the newer installer over the old one. Your accounts, instances and settings are kept.
+1. **Download** the `VantaClient-Setup` zip from the latest release. If your browser says the file *isn't commonly downloaded*, choose **Keep**.
+2. **Unzip it** (right-click → *Extract All*) and run the `VantaClient-Setup` installer inside.
+3. **"Windows protected your PC"** (blue box): click **More info**, then **Run anyway**.
+4. Open Vanta, click **Add account** and sign in with your Microsoft account on Microsoft's own page. You need to own Minecraft: Java Edition. Vanta never sees your password.
+5. Create an instance or import a Modrinth modpack, then press **Play**.
+
+Warnings you may see later, all normal:
+
+| When | What Windows shows | What to do |
+|---|---|---|
+| Hosting a server or using a join code | *Windows Defender Firewall has blocked some features* | Allow on **Private networks** so friends can connect |
+| Setting up Wi-Fi mode (optional) | *Do you want to allow this app to make changes?* | **Yes**: the helper pauses Windows Wi-Fi scans while you play and undoes it when you stop |
+| Turning on the Bedrock FPS counter (optional) | The same admin prompt | **Yes**, then sign out of Windows and back in once |
+
+**Updating:** run the newer installer over the old one. Your accounts, instances and settings are kept.
 
 ## What it is
 
@@ -34,14 +45,14 @@ It is not affiliated with or endorsed by Mojang Studios or Microsoft.
 
 - **Instances**: vanilla, Fabric, Forge and NeoForge, for any version. Game files come from Mojang's official servers, loaders from their official metadata, and downloads are checked against their SHA-1 hashes.
 - **Modrinth browser**: search the whole Modrinth catalogue, install mods with their dependencies, and import `.mrpack` modpacks. Mods for other loaders or versions are refused.
-- **In-game client** (Fabric 1.21.11 and 26.3): Right Shift opens the Vanta menu and a drag-and-drop HUD editor with 21 modules (FPS, coordinates, keystrokes, armour and more).
+- **In-game client** (Fabric 1.21.11 and 26.3): Right Shift opens the Vanta menu and a drag-and-drop HUD editor with modules like FPS, a frame-time graph, ping, coordinates, keystrokes and armour, plus a Performance page with one-click FPS setups and a 30-second in-game benchmark.
 - **Screenshots**: a gallery for every instance.
 - **Skins**: a 3D preview, saved skin presets, and applying a skin to your own account through Mojang's skin API.
 - **Friends**: add friends by Minecraft username, chat, and see who is online and what they're playing.
 - **Servers**: host a Paper server on your PC with a dashboard, console and files. Friends join on your Wi-Fi, from anywhere with a Vanta join code, or through playit.gg like a normal server.
 - **Bedrock Edition**: launches the official Minecraft for Windows, with a Right Shift HUD overlay (FPS, CPS, keystrokes, ping and more) and an optional performance boost. Bedrock itself is never modified.
 - **Customisable**: themes, accent and card colours, interface size, Home card backgrounds (including your own picture), English and German.
-- **Performance modes** (Competitive, High FPS, Balanced) and an optional Wi-Fi helper that pauses Windows background Wi-Fi scans while the game runs.
+- **Performance modes** (Competitive, High FPS, Balanced), chosen by measured benchmarks, and an optional Wi-Fi helper that pauses Windows background Wi-Fi scans while the game runs.
 
 | Mod browser | HUD editor |
 |---|---|
