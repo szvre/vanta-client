@@ -25,6 +25,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   shortcutName: Vanta Client
+  include: installer/installer.nsh
 publish: null
 # Hardening: Vanta's exe can't be used as a plain Node.js runtime or debugged through
 # environment variables or command-line switches, only loads its own (integrity-checked) app
