@@ -43,6 +43,8 @@ def RENAMES = [
 	[/minecraft\.getWindow\(\)\.getRefreshRate\(\)/, 'Math.round(minecraft.getWindow().getActiveVideoMode().getRefreshRate())'],
 	[/minecraft\.options\.rawMouseInput\(\)\.get\(\)/, 'true'],
 	[/minecraft\.options\.rawMouseInput\(\)\.set\(true\);/, ''],
+	[/(mc\.options|\bo)\.rawMouseInput\(\)\.set\(true\);/, ''],
+	[/mc\.getWindow\(\)\.getRefreshRate\(\)/, 'Math.round(mc.getWindow().getActiveVideoMode().getRefreshRate())'],
 	[/, raw mouse input"/, '"'],
 	[/, raw mouse"/, '"'],
 	[/new LevelSettings\(name, GameType\.CREATIVE, false, Difficulty\.PEACEFUL, true, new GameRules\(data\.enabledFeatures\(\)\), data\)/,

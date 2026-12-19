@@ -28,18 +28,27 @@ public final class Visuals {
 		if (rebuild && mc.levelRenderer != null) mc.levelRenderer.allChanged();
 	}
 
-	/** Once per start: whoever picked the old Extreme setup gets its visual changes undone. */
+	/**
+	 * Once per start: Lowest latency is the default mode, the old Extreme setup's look is undone
+	 * and the old Max FPS setup becomes High FPS.
+	 */
 	public static void tick(Minecraft mc) {
-		if (checked || mc.options == null) return;
+		if (checked || mc.options == null || mc.getWindow() == null) return;
 		checked = true;
 		VantaConfig c = VantaConfig.get();
-		if ("both".equals(c.perfPreset) || "max".equals(c.perfPreset)) {
-			if ("both".equals(c.perfPreset) && changed(mc)) {
-				restore(mc);
+		switch (c.perfPreset) {
+			case "" -> Modes.lowestLatency(mc);
+			case "both" -> {
+				if (changed(mc)) restore(mc);
+				Modes.lowestLatency(mc);
 				com.vantaclient.VantaClient.LOG.info("Vanta: undid the old Extreme FPS setup's visual changes");
 			}
-			c.perfPreset = "latency";
-			c.save();
+			case "max" -> {
+				if (c.savedLook.isEmpty()) c.savedLook = "FANCY|ALL|true"; // what it was before is unknown: Minecraft's defaults
+				c.perfPreset = "high";
+				c.save();
+			}
+			default -> { }
 		}
 	}
 }

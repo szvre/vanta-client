@@ -199,6 +199,15 @@ public final class SelfTest {
 					boolean was = com.vantaclient.perf.Visuals.changed(mc);
 					com.vantaclient.perf.Visuals.restore(mc);
 					com.vantaclient.VantaClient.LOG.info("Vanta selftest: restore visuals: before changed={}, after changed={}", was, com.vantaclient.perf.Visuals.changed(mc));
+					// switching modes must really change things: High FPS turns clouds/particles/shadows off, Lowest latency puts them back
+					mc.options.cloudStatus().set(net.minecraft.client.CloudStatus.FANCY); mc.options.particles().set(net.minecraft.server.level.ParticleStatus.ALL); mc.options.entityShadows().set(true);
+					com.vantaclient.perf.Modes.highFps(mc);
+					String inHigh = mc.options.cloudStatus().get() + "/" + mc.options.particles().get() + "/" + mc.options.entityShadows().get() + "/" + mc.options.framerateLimit().get();
+					com.vantaclient.perf.Modes.steady(mc);
+					String inSteady = mc.options.cloudStatus().get() + "/" + mc.options.particles().get() + "/" + mc.options.entityShadows().get() + "/" + mc.options.framerateLimit().get();
+					com.vantaclient.perf.Modes.lowestLatency(mc);
+					String inLat = mc.options.cloudStatus().get() + "/" + mc.options.particles().get() + "/" + mc.options.entityShadows().get() + "/" + mc.options.framerateLimit().get();
+					com.vantaclient.VantaClient.LOG.info("Vanta selftest: modes: high={} steady={} latency={}", inHigh, inSteady, inLat);
 					// pick "Lowest latency" the way a click does; the screenshot must show it selected
 					mc.options.framerateLimit().set(260); mc.options.enableVsync().set(false);
 					com.vantaclient.config.VantaConfig.get().perfPreset = "latency";

@@ -227,12 +227,6 @@ public final class VantaMenuScreen extends Screen {
 
 	// ---- the one-click setups: frame rate, VSync and mouse input only, never anything you can see ----
 	/** The picked setup stays selected while its settings are still in place. */
-	private boolean picked(String id) { return id.equals(VantaConfig.get().perfPreset); }
-	private void pick(String id) { VantaConfig.get().perfPreset = id; VantaConfig.get().save(); minecraft.options.save(); }
-	private boolean unlimited() { return minecraft.options.framerateLimit().get() >= 260 && !minecraft.options.enableVsync().get(); }
-	private void setUnlimited() { minecraft.options.framerateLimit().set(260); minecraft.options.enableVsync().set(false); }
-	private boolean raw() { return minecraft.options.rawMouseInput().get(); }
-	private void setRaw() { minecraft.options.rawMouseInput().set(true); }
 	private List<Setting<?>> buildPerformance() {
 		var o = minecraft.options;
 		List<Setting<?>> l = new ArrayList<>();
@@ -240,11 +234,13 @@ public final class VantaMenuScreen extends Screen {
 		int cap = Math.max(30, Math.min(250, ((hz - 3) / 10) * 10)); // Minecraft's limit moves in steps of 10
 		l.add(new Setting.Header("Quick setup"));
 		l.add(new Setting.Card("pLat", "Lowest latency", () -> "Unlimited FPS, no VSync, direct mouse input. Looks unchanged",
-				() -> picked("latency") && unlimited(), () -> { setUnlimited(); setRaw(); pick("latency"); }).tag("PvP"));
-		l.add(new Setting.Card("pSteady", "Steady FPS", () -> "Capped at " + cap + " FPS, just under your " + hz + " Hz screen: even frame times. Looks unchanged",
-				() -> picked("steady") && o.framerateLimit().get() == cap && !o.enableVsync().get(), () -> { o.framerateLimit().set(cap); o.enableVsync().set(false); setRaw(); pick("steady"); }));
+				() -> com.vantaclient.perf.Modes.picked("latency") && com.vantaclient.perf.Modes.unlimited(minecraft), () -> com.vantaclient.perf.Modes.lowestLatency(minecraft)).tag("PvP"));
+		l.add(new Setting.Card("pHigh", "High FPS", () -> "Lowest latency plus no clouds, fewer particles, no entity shadows. Lighting and leaves unchanged",
+				() -> com.vantaclient.perf.Modes.picked("high") && com.vantaclient.perf.Modes.unlimited(minecraft) && com.vantaclient.perf.Modes.highLook(minecraft), () -> com.vantaclient.perf.Modes.highFps(minecraft)));
+		l.add(new Setting.Card("pSteady", "Steady FPS", () -> "Capped at " + com.vantaclient.perf.Modes.steadyCap(minecraft) + " FPS, just under your " + Math.max(60, minecraft.getWindow().getRefreshRate()) + " Hz screen: even frame times. Looks unchanged",
+				() -> com.vantaclient.perf.Modes.picked("steady") && o.framerateLimit().get() == com.vantaclient.perf.Modes.steadyCap(minecraft) && !o.enableVsync().get(), () -> com.vantaclient.perf.Modes.steady(minecraft)));
 		l.add(new Setting.Card("pRestore", "Restore visuals", () -> com.vantaclient.perf.Visuals.changed(minecraft) ? "Turns smooth lighting, mipmaps, full entity distance and see-through leaves back on" : "Nothing to restore: your game looks as intended",
-				() -> false, () -> com.vantaclient.perf.Visuals.restore(minecraft)));
+				() -> false, () -> { com.vantaclient.perf.Modes.leaveHigh(minecraft); com.vantaclient.perf.Visuals.restore(minecraft); com.vantaclient.config.VantaConfig.get().perfPreset = ""; com.vantaclient.perf.Modes.lowestLatency(minecraft); }));
 		l.add(new Setting.Header("Benchmark"));
 		l.add(new Setting.Card("bench", inWorld() ? "Run the 30-second benchmark" : "Run the 30-second benchmark (opens a test world)",
 				() -> com.vantaclient.perf.Benchmark.lastResult != null ? "Last: " + com.vantaclient.perf.Benchmark.lastResult : "Average FPS, 1% and 0.1% lows and stutters, shown in chat",
@@ -252,7 +248,7 @@ public final class VantaMenuScreen extends Screen {
 		l.add(new Setting.Header("Video settings"));
 		l.add(new Setting.Num("rd", "Render distance", 2, 32, 1, " chunks", () -> (float) o.renderDistance().get(), v -> o.renderDistance().set(Math.round(v))));
 		l.add(new Setting.Num("sd", "Simulation distance", 5, 32, 1, " chunks", () -> (float) o.simulationDistance().get(), v -> o.simulationDistance().set(Math.round(v))));
-		l.add(new Setting.Num("fps", "Max FPS (260 = unlimited)", 10, 260, 10, "", () -> (float) o.framerateLimit().get(), v -> o.framerateLimit().set(Math.round(v))));
+		l.add(new Setting.Num("fps", "Max FPS", 10, 260, 10, "", () -> (float) o.framerateLimit().get(), v -> o.framerateLimit().set(Math.round(v))).maxLabel("Unlimited"));
 		l.add(new Setting.Bool("vsync", "VSync", () -> o.enableVsync().get(), v -> o.enableVsync().set(v)));
 		l.add(enumOption("Graphics", o.graphicsPreset()));
 		l.add(enumOption("Particles", o.particles()));

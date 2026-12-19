@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'child_process'
+import { execFile, spawn, type ChildProcess } from 'child_process'
 import { app } from 'electron'
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join } from 'path'
@@ -264,6 +264,7 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
   if (opts.server) consoleLine(id, 'vanta', `Joining ${opts.server} when the game has loaded`)
 
   // 6. spawn
+  preferFastGpu(java)
   update(r, { status: 'launching' })
   consoleLine(id, 'vanta', `Starting Minecraft ${inst.mcVersion}${inst.loader !== 'vanilla' ? ` (${inst.loader} ${inst.loaderVersion ?? ''})` : ''} with ${java}`)
   log.info(`launch ${id}: ${redact([java, ...args].join(' ')).slice(0, 4000)}`)
@@ -474,4 +475,15 @@ function restoreWindow(force: boolean): void {
       win.restore()
     }
   }
+}
+
+/**
+ * Asks Windows to run this Java on the high-performance GPU (what Settings > Display > Graphics
+ * does). Matters on laptops with a built-in and a dedicated GPU; changes nothing on one-GPU PCs.
+ */
+function preferFastGpu(java: string): void {
+  if (process.platform !== 'win32' || !/^[A-Za-z]:\\[^"]+\.exe$/i.test(java)) return
+  execFile('reg', ['add', 'HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences', '/v', java, '/t', 'REG_SZ', '/d', 'GpuPreference=2;', '/f'], { windowsHide: true }, (err) => {
+    if (err) log.warn(`gpu preference: ${err.message}`)
+  })
 }

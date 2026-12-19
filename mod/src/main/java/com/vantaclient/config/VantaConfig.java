@@ -46,6 +46,8 @@ public final class VantaConfig {
 	public boolean showOnline = true;
 	/** The one-click performance setup last picked ("" = none). */
 	public String perfPreset = "";
+	/** Clouds|particles|shadows from before High FPS was picked ("" when High FPS is not active). */
+	public String savedLook = "";
 
 	public static VantaConfig get() { return INSTANCE; }
 
@@ -77,6 +79,7 @@ public final class VantaConfig {
 			if (o.has("panelOpacity")) panelOpacity = Math.max(0.6f, Math.min(1f, o.get("panelOpacity").getAsFloat()));
 			if (o.has("showOnline")) showOnline = o.get("showOnline").getAsBoolean();
 			if (o.has("perfPreset")) perfPreset = o.get("perfPreset").getAsString();
+			if (o.has("savedLook")) savedLook = o.get("savedLook").getAsString();
 			if (o.has("cornerLogo")) cornerLogo = o.get("cornerLogo").getAsBoolean();
 			if (o.has("hudRefresh")) hudRefresh = Math.max(4, Math.min(60, o.get("hudRefresh").getAsInt()));
 			Ui.minecraftFont = minecraftMenus;
@@ -108,6 +111,7 @@ public final class VantaConfig {
 		o.addProperty("cornerLogo", cornerLogo);
 		o.addProperty("showOnline", showOnline);
 		o.addProperty("perfPreset", perfPreset);
+		o.addProperty("savedLook", savedLook);
 		o.addProperty("hudRefresh", hudRefresh);
 		JsonObject mods = new JsonObject();
 		for (HudModule m : Hud.MODULES) mods.add(m.id, m.save());

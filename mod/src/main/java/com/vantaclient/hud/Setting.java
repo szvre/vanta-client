@@ -56,6 +56,9 @@ public abstract class Setting<T> {
 	public static final class Num extends Setting<Float> {
 		public final float min, max, step;
 		public final String unit;
+		/** Shown instead of the number at the slider's top end (e.g. "Unlimited"). */
+		public String maxLabel;
+		public Num maxLabel(String l) { maxLabel = l; return this; }
 		public Num(String key, String label, float min, float max, float step, String unit, Supplier<Float> g, Consumer<Float> s) {
 			super(key, label, g, s);
 			this.min = min; this.max = max; this.step = step; this.unit = unit;
@@ -66,6 +69,7 @@ public abstract class Setting<T> {
 		}
 		public String display() {
 			float v = get();
+			if (maxLabel != null && v >= max) return maxLabel;
 			String n = step >= 1 ? String.valueOf(Math.round(v)) : String.format("%.2f", v);
 			return n + unit;
 		}
