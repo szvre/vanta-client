@@ -37,7 +37,7 @@ public final class Visuals {
 		checked = true;
 		VantaConfig c = VantaConfig.get();
 		switch (c.perfPreset) {
-			case "" -> Modes.lowestLatency(mc);
+			case "" -> Modes.highFps(mc);
 			case "both" -> {
 				if (changed(mc)) restore(mc);
 				Modes.lowestLatency(mc);
