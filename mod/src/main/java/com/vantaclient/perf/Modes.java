@@ -22,7 +22,7 @@ public final class Modes {
 
 	public static int steadyCap(Minecraft mc) {
 		int hz = Math.max(60, mc.getWindow().getRefreshRate());
-		return Math.max(30, Math.min(250, ((hz - 3) / 10) * 10)); // the limit moves in steps of 10
+		return Math.max(30, Math.min(250, Math.round(hz / 10f) * 10)); // your refresh rate (the limit moves in steps of 10)
 	}
 
 	public static boolean highLook(Minecraft mc) {
