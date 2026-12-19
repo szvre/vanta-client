@@ -2788,6 +2788,7 @@ html[data-theme='christmas-red'] body {
 .wardrobe-bar > .btn { flex: none; white-space: nowrap; }
 
 /* while a game runs: freeze every animation (the window may still be visible behind a windowed game) */
-html.game-running *, html.game-running *::before, html.game-running *::after { animation: none !important; transition: none !important; }
+html.game-running *:not(.spinner), html.game-running *::before, html.game-running *::after { animation: none !important; transition: none !important; }
+.skin-stage canvas { display: block; margin: 0 auto; max-width: 100%; }
 .host-del { width: 44px; height: 44px; border-radius: 12px; color: var(--muted); }
 .host-del:not(:disabled):hover { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }

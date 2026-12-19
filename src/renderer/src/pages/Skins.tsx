@@ -104,7 +104,11 @@ export function Skins() {
     v.cameraLight.intensity = 0.6
     v.animation = new IdleAnimation()
     viewer.current = v
-    return () => v.dispose()
+    // follow the box so the player stays centred in narrow windows
+    const box = canvas.current.parentElement
+    const ro = box ? new ResizeObserver(() => { const w = Math.max(160, Math.floor(box.clientWidth)); v.setSize(w, 460) }) : undefined
+    if (box && ro) ro.observe(box)
+    return () => { ro?.disconnect(); v.dispose() }
   }, [])
   useEffect(() => {
     const v = viewer.current
