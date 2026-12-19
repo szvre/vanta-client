@@ -14,6 +14,7 @@ def overrides = file('src/main/java')
 def generated = layout.buildDirectory.dir('generated/port')
 
 def RENAMES = [
+	[/mc\.levelRenderer\.allChanged\(\);/, 'if (mc.level != null) mc.levelRenderer.invalidateCompiledGeometry(mc.level, mc.options, mc.gameRenderer.mainCamera(), mc.getBlockColors());'],
 	[/net\.minecraft\.client\.gui\.GuiGraphics\b/, 'net.minecraft.client.gui.GuiGraphicsExtractor'],
 	[/\bGuiGraphics\b/, 'GuiGraphicsExtractor'],
 	[/\.drawString\(/, '.text('],
