@@ -2,7 +2,7 @@ import { app } from 'electron'
 import type { GameSession, SocialChatMessage, SocialFriend, SocialState } from '@shared/types'
 import { emit, toast } from '../core/events'
 import { logger, errorText } from '../core/log'
-import { getAccounts, getSession } from '../auth/accounts'
+import { getAccounts, getSession, refreshProfile } from '../auth/accounts'
 import { getSettings } from '../settings'
 import { getInstance } from '../instances/store'
 import { bedrockRunning } from '../bedrock'
@@ -69,6 +69,8 @@ async function signIn(accountId: string): Promise<void> {
     tokenFor = accountId
     return
   }
+  // the service checks the name with Mojang, so a changed username has to be known first
+  await refreshProfile(accountId).catch(() => undefined)
   const session = await getSession(accountId)
   const { serverId } = await call<{ serverId: string }>('/v1/auth/challenge')
   const join = await fetch('https://sessionserver.mojang.com/session/minecraft/join', {
@@ -153,6 +155,11 @@ export interface P2PSignal {
   sid: string
   data: unknown
 }
+const onlineListeners: (() => void)[] = []
+/** Runs every time the connection to the service is up (again). */
+export function onSocialOnline(cb: () => void): void {
+  onlineListeners.push(cb)
+}
 const p2pListeners: ((s: P2PSignal) => void)[] = []
 export function onP2PSignal(cb: (s: P2PSignal) => void): void {
   p2pListeners.push(cb)
@@ -174,6 +181,7 @@ function onEvent(ev: string, data: unknown): void {
     const s = data as Pick<SocialState, 'me' | 'friends' | 'incoming' | 'outgoing'>
     const before = new Set(state.incoming.map((x) => x.uuid))
     publish({ connection: 'online', error: undefined, ...s, friends: sortFriends(s.friends) })
+    for (const l of onlineListeners) l()
     for (const r of s.incoming) if (!before.has(r.uuid) && state.connection === 'online') toast('info', 'Friend request', `${r.name} wants to be friends`)
   } else if (ev === 'presence') {
     const p = data as SocialFriend

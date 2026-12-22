@@ -14,6 +14,7 @@ import type {
 } from '@shared/types'
 import type { ContentType } from '@shared/api'
 import { api } from '../lib/api'
+import { FpsCheck } from '../components/FpsCheck'
 import { useStore } from '../lib/store'
 import { bytes, cls, compact, loaderLine, since } from '../lib/format'
 import { Confirm, Empty, Modal, Notice, Seg, Toggle } from '../components/ui'
@@ -80,7 +81,7 @@ export function Mods() {
     <>
     {projectId && <ProjectView inst={selected} projectId={projectId} type={type} onBack={() => setProjectId(undefined)} />}
     <div className="page" style={projectId ? { display: 'none' } : undefined}>
-      <div className="page-head">
+      <div className="page-head fit">
         <div className="grow">
           <h1>Mods</h1>
           <div className="sub">Find, install and manage content for one instance at a time.</div>
@@ -103,7 +104,7 @@ export function Mods() {
           </Notice>
         </div>
       )}
-      <div className="row" style={{ marginBottom: 0 }}>
+      <div className="row fit" style={{ marginBottom: 0 }}>
         <div className="tabs grow" style={{ marginBottom: 18 }}>
           <button className={cls(tab === 'browse' && 'on')} onClick={() => setTab('browse')}>
             <Search size={14} /> Browse
@@ -220,7 +221,7 @@ function Browse({ inst, type, open }: { inst: Instance; type: ContentType; open:
   return (
     <div>
       <div>
-        <div className="toolbar">
+        <div className="toolbar fit">
           <div className="search grow">
             <Search size={16} />
             <input className="input" placeholder={`Search ${type === 'mod' ? 'mods' : type === 'shader' ? 'shaders' : 'resource packs'} on Modrinth…`} value={q} onChange={(e) => setQ(e.target.value)} />
@@ -794,6 +795,7 @@ function Installed({ inst, type, open, onAdd }: { inst: Instance; type: ContentT
           Open folder
         </button>
       </div>
+      {type === 'mod' && list && <FpsCheck inst={inst} list={list} />}
       {!list && <div className="skeleton" style={{ height: 240 }} />}
       {list && list.length === 0 && (
         <Empty icon={<Package size={20} />} title={`No ${type === 'mod' ? 'mods' : type === 'shader' ? 'shaders' : 'resource packs'} installed`}>

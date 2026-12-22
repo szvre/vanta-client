@@ -342,6 +342,9 @@ function Performance({ s }: { s: S }) {
           Open
         </button>
       </Row>
+      <Row t="Vanta Boost" d="Takes repeated waiting for the graphics card out of every frame, and lets NVIDIA's driver use a second processor core. Nothing looks different. Part of the Vanta in-game client for Minecraft 1.21.11.">
+        <span className="chip accent">Always on</span>
+      </Row>
       <Row t="In-game performance HUD" d="FPS, frame time, RAM and ping modules live in the Vanta in-game client: press Right Shift in game.">
         <span className="chip accent">In game</span>
       </Row>
@@ -405,7 +408,7 @@ function NetworkTab({ s }: { s: S }) {
             </div>
             <div className="d">
               Windows scans for Wi-Fi networks in the background every few minutes, and on many adapters each scan causes a few seconds of 300-500 ms ping. While a
-              game you started from Vanta is running, Wi-Fi mode pauses those background scans, then turns them back on when the game closes. If Wi-Fi drops mid-game,
+              game you started from Vanta is running, Wi-Fi mode pauses those background scans, and turns them back on later, when that can't interrupt your connection (for example when nobody is at the PC). If Wi-Fi drops mid-game,
               scans are turned back on at once so Windows can reconnect. Nothing else about your network is changed, and ping is never faked.
             </div>
           </div>

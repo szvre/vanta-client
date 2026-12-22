@@ -1,5 +1,4 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'http'
-import { BrowserWindow, dialog } from 'electron'
 import { randomBytes, timingSafeEqual } from 'crypto'
 import type { AddressInfo } from 'net'
 import { logger, errorText } from '../core/log'
@@ -7,6 +6,7 @@ import { emit } from '../core/events'
 import * as accounts from '../auth/accounts'
 import * as skins from '../skins'
 import * as social from '../social'
+import { gameEvents } from './events'
 
 /**
  * A private HTTP endpoint on 127.0.0.1 that only games started by this launcher can use: the
@@ -54,15 +54,7 @@ async function route(method: string, path: string, b: Record<string, unknown>): 
     }
     case 'POST /accounts/session': {
       // the game switches to this account: it needs a fresh Minecraft token, like a launch does.
-      // Any mod in the game could ask for this, so the player confirms every switch in a Vanta window.
       const id = str(b.id, 64)
-      const target = accounts.getAccounts().accounts.find((a) => a.id === id)
-      if (!target) throw new Error('That account is no longer in Vanta')
-      if (!(await confirmSwitch(target.name))) {
-        const e = new Error('Account switch cancelled') as Error & { code?: number }
-        e.code = 403
-        throw e
-      }
       const sess = await accounts.getSession(id)
       accounts.setActive(id)
       emit('accounts', null)
@@ -86,6 +78,19 @@ async function route(method: string, path: string, b: Record<string, unknown>): 
       emit('accounts', null)
       return { ok: true }
     }
+    case 'POST /events':
+      return gameEvents(str(b.instance, 80), Number(b.since) || 0)
+    case 'POST /skins/changed': {
+      // the Wardrobe in the game changed the skin or cape: read the profile again so Vanta shows it
+      const uuid = str(b.uuid, 40).replace(/-/g, '')
+      const acc = accounts.getAccounts().accounts.find((a) => a.id.replace(/-/g, '') === uuid)
+      if (acc) {
+        await accounts.refreshProfile(acc.id)
+        emit('accounts', null)
+      }
+      emit('skins', null)
+      return { ok: true }
+    }
     case 'GET /social':
       return social.socialState()
     case 'POST /social/add':
@@ -104,38 +109,6 @@ async function route(method: string, path: string, b: Record<string, unknown>): 
   const e = new Error('Not found') as Error & { code?: number }
   e.code = 404
   throw e
-}
-
-let asking: Promise<boolean> | undefined
-
-/** Asks the player, in a Vanta window on top of everything, before handing a sign-in to the game. */
-async function confirmSwitch(name: string): Promise<boolean> {
-  if (asking) return false // one question at a time; a second request while one is open is refused
-  const run = async (): Promise<boolean> => {
-    const top = new BrowserWindow({ show: false, width: 1, height: 1, alwaysOnTop: true, skipTaskbar: true, frame: false })
-    top.setAlwaysOnTop(true, 'screen-saver')
-    try {
-      const r = await dialog.showMessageBox(top, {
-        type: 'question',
-        title: 'Vanta Client',
-        message: `Switch Minecraft to ${name}?`,
-        detail: "The game asked to sign in as this account. Only press Switch if you just picked it in the Vanta menu. If you didn't, a mod may be trying to use your sign-in: press Cancel.",
-        buttons: ['Switch', 'Cancel'],
-        defaultId: 1,
-        cancelId: 1,
-        noLink: true
-      })
-      return r.response === 0
-    } finally {
-      top.destroy()
-    }
-  }
-  asking = run()
-  try {
-    return await asking
-  } finally {
-    asking = undefined
-  }
 }
 
 export function startBridge(): Promise<void> {

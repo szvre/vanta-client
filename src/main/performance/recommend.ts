@@ -16,9 +16,9 @@ const CANDIDATES: Record<string, { slug: string; reason: string }[]> = {
     { slug: 'entityculling', reason: "Skips rendering entities and block entities you can't see." },
     { slug: 'immediatelyfast', reason: 'Speeds up immediate-mode rendering (HUD, text, particles).' },
     { slug: 'modernfix', reason: 'Faster launch and lower memory use.' },
-    { slug: 'moreculling', reason: "Skips drawing block faces, leaves and item frames you can't see." },
-    { slug: 'krypton', reason: 'Lighter network code: less work per packet on busy servers.' },
-    { slug: 'badoptimizations', reason: 'Caches lighting and sky work the game repeats every frame.' }
+    { slug: 'krypton', reason: 'Lighter network code: less work per packet on busy servers.' }
+    // measured on top of these (22 December 2026, RTX 4060): More Culling, BadOptimizations, Gnetum,
+    // Ixeris and Better Block Entities together gave no more FPS (950 and 966 on average), so they are left out
   ],
   neoforge: [
     { slug: 'sodium', reason: 'Rewrites chunk rendering (NeoForge build).' },

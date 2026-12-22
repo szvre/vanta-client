@@ -32,6 +32,19 @@ import java.util.List;
  * average FPS, 1% / 0.1% lows, frame-time spread, GC pauses, heap and CPU use to the file.
  */
 public final class Bench implements ClientModInitializer {
+	// started by another launcher (no -D options possible): the same settings from a file in the temp folder
+	static {
+		Path p = Path.of(System.getProperty("java.io.tmpdir"), "vantabench.properties");
+		if (System.getProperty("vantabench.out") == null && Files.exists(p)) {
+			try (var in = Files.newInputStream(p)) {
+				var props = new java.util.Properties();
+				props.load(in);
+				props.forEach((k, v) -> System.setProperty("vantabench." + k, String.valueOf(v)));
+			} catch (java.io.IOException e) {
+				// no benchmark then
+			}
+		}
+	}
 	public static final String OUT = System.getProperty("vantabench.out");
 	public static final boolean ON = OUT != null;
 	private static final Logger LOG = LoggerFactory.getLogger("VantaBench");
@@ -45,6 +58,11 @@ public final class Bench implements ClientModInitializer {
 	private static long[] frames = new long[200_000];
 	private static int n;
 	private static long gcCount0, gcTime0;
+	private static JsonObject result;
+	private static jdk.jfr.Recording recording;
+	private static int phaseN;
+	private static long phaseT;
+	private static long unfocused;
 	private static double cpuSum;
 	private static int cpuN;
 	private static long heapMax;
@@ -53,6 +71,40 @@ public final class Bench implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		if (ON) LOG.info("Vanta bench: armed, results go to {}", OUT);
+	}
+
+	// ---- A/B in one run: -Dvantabench.ab="none;indirect;threaded;indirect,threaded" switches Vanta Boost parts every 1.5 s
+	private static final String[] AB = System.getProperty("vantabench.ab", "").isEmpty() ? new String[0] : System.getProperty("vantabench.ab").split(";");
+	private static final String[] PARTS = System.getProperty("vantabench.parts", "indirect,threaded").split(",");
+	private static final double SEG = 1.5;
+	private static int seg = -1;
+	private static long segStart;
+	private static final double[] abTime = new double[AB.length];
+	private static final long[] abFrames = new long[AB.length];
+	private static final java.util.List<java.util.List<Double>> abMs = new java.util.ArrayList<>();
+	static { for (int i = 0; i < AB.length; i++) abMs.add(new java.util.ArrayList<>()); }
+
+	private static void ab(long now) {
+		if (AB.length == 0 || measureStart == 0) return;
+		int s = (int) ((now - measureStart) / 1e9 / SEG);
+		int which = s % AB.length;
+		if (s != seg) {
+			seg = s;
+			segStart = now;
+			List<String> on = Arrays.asList(AB[which].split(","));
+			try {
+				var m = Class.forName("com.vantaclient.perf.Boost").getMethod("set", String.class, boolean.class);
+				for (String p : PARTS) m.invoke(null, p, on.contains(p));
+			} catch (Exception e) {
+				LOG.error("Vanta bench: no Vanta Boost here: {}", e.toString());
+			}
+			return;
+		}
+		if (now - segStart < 300_000_000L) return; // let the switch settle
+		double ms = (now - lastFrame) / 1e6;
+		abTime[which] += ms;
+		abFrames[which]++;
+		abMs.get(which).add(ms);
 	}
 
 	/** Every frame (start of Minecraft.runTick). */
@@ -66,7 +118,11 @@ public final class Bench implements ClientModInitializer {
 		mc.player.setYHeadRot(yaw);
 		mc.player.setXRot(5f);
 		mc.player.xRotO = 5f;
-		if (measureStart != 0 && n < frames.length) frames[n++] = now - lastFrame;
+		ab(now);
+		if (measureStart != 0 && n < frames.length) {
+			frames[n++] = now - lastFrame;
+			if (!mc.isWindowActive()) unfocused++;
+		}
 		lastFrame = now;
 		if (measureStart != 0 && now - lastSample > 1_000_000_000L) {
 			lastSample = now;
@@ -85,7 +141,8 @@ public final class Bench implements ClientModInitializer {
 		try {
 			switch (step) {
 				case 0 -> {
-					if (mc.screen instanceof TitleScreen && mc.getOverlay() == null) { step = 1; wait = 40; }
+					// (other clients have their own title screen)
+					if (mc.screen != null && mc.level == null && mc.getOverlay() == null) { step = 1; wait = 100; }
 				}
 				case 1 -> {
 					String server = System.getProperty("vantabench.server");
@@ -107,10 +164,33 @@ public final class Bench implements ClientModInitializer {
 				case 2 -> {
 					if (mc.player != null && mc.level != null && mc.screen == null) {
 						mc.options.enableVsync().set(false);
+						int rd = Integer.getInteger("vantabench.rd", 0);
+						if (rd > 0) mc.options.renderDistance().set(rd);
 						mc.options.framerateLimit().set(260); // "Unlimited"
 						mc.options.inactivityFpsLimit().set(InactivityFpsLimit.MINIMIZED);
 						mc.options.pauseOnLostFocus = false;
 						mc.options.hideGui = false;
+						if (Boolean.getBoolean("vantabench.samegfx")) {
+							// the same picture in every client: Minecraft's own Fancy settings
+							mc.options.entityShadows().set(true);
+							mc.options.particles().set(net.minecraft.server.level.ParticleStatus.ALL);
+							mc.options.cloudStatus().set(net.minecraft.client.CloudStatus.FANCY);
+							mc.options.ambientOcclusion().set(true);
+							mc.options.cutoutLeaves().set(true);
+							mc.options.biomeBlendRadius().set(2);
+							mc.options.mipmapLevels().set(4);
+							mc.options.entityDistanceScaling().set(1.0);
+							mc.options.simulationDistance().set(12);
+							mc.options.improvedTransparency().set(false);
+							mc.options.guiScale().set(2);
+							mc.options.bobView().set(true);
+							mc.options.vignette().set(true);
+							mc.options.weatherRadius().set(10);
+							mc.options.fov().set(70);
+							mc.options.gamma().set(0.5);
+						}
+						mc.options.broadcastOptions(); // the server sends chunks for the distance it was told
+						if (Boolean.getBoolean("vantabench.window")) org.lwjgl.glfw.GLFW.glfwSetWindowSize(mc.getWindow().handle(), 1280, 720);
 						mc.player.connection.sendCommand("time set 6000");
 						mc.player.connection.sendCommand("weather clear 100000");
 						mc.player.connection.sendCommand("tp @s 0 ~ 0");
@@ -118,6 +198,8 @@ public final class Bench implements ClientModInitializer {
 						if (crowd > 0) {
 							// the same crowd every run: old ones removed, then animals that walk around and villagers that stand still
 							mc.player.connection.sendCommand("kill @e[type=!player]");
+							mc.player.connection.sendCommand("kill @e[type=item]"); // what they dropped
+							mc.player.connection.sendCommand("kill @e[type=experience_orb]");
 							for (int i = 0; i < crowd; i++) {
 								double a = i * 2.399963, d = 4 + (i % 12) * 1.5; // golden-angle spiral around you
 								String type = i % 3 == 0 ? "villager" : i % 3 == 1 ? "cow" : "sheep";
@@ -140,6 +222,9 @@ public final class Bench implements ClientModInitializer {
 						gcTime0 = gc[1];
 						measureStart = System.nanoTime();
 						lastSample = 0;
+						// a covered or hidden game is slowed down: bring it to the front, and count frames without focus
+						org.lwjgl.glfw.GLFW.glfwRestoreWindow(mc.getWindow().handle());
+						org.lwjgl.glfw.GLFW.glfwFocusWindow(mc.getWindow().handle());
 						LOG.info("Vanta bench: measuring {} s", MEASURE_S);
 						step = 4;
 					}
@@ -147,7 +232,7 @@ public final class Bench implements ClientModInitializer {
 				case 4 -> {
 					if ((System.nanoTime() - measureStart) / 1e9 >= MEASURE_S) {
 						write(mc);
-						step = 5;
+						step = Boolean.getBoolean("vantabench.phases") ? 10 : 5;
 						wait = 20;
 					}
 				}
@@ -155,6 +240,42 @@ public final class Bench implements ClientModInitializer {
 					LOG.info("Vanta bench: DONE");
 					mc.stop();
 					step = 6;
+				}
+				// more phases in the same run: a normal Java profile with the mobs, then a measurement without them
+				case 10 -> {
+					String jfr = System.getProperty("vantabench.jfr");
+					if (jfr != null) {
+						recording = new jdk.jfr.Recording(jdk.jfr.Configuration.getConfiguration("profile"));
+						recording.enable("jdk.ExecutionSample").withPeriod(java.time.Duration.ofMillis(10));
+						recording.enable("jdk.NativeMethodSample").withPeriod(java.time.Duration.ofMillis(10));
+						recording.start();
+						wait = 400;
+					}
+					step = 11;
+				}
+				case 11 -> {
+					if (recording != null) {
+						recording.dump(Path.of(System.getProperty("vantabench.jfr")));
+						recording.close();
+					}
+					mc.player.connection.sendCommand("kill @e[type=!player]");
+					mc.player.connection.sendCommand("kill @e[type=item]");
+					mc.player.connection.sendCommand("kill @e[type=experience_orb]");
+					step = 12;
+					wait = 80;
+				}
+				case 12 -> {
+					phaseN = n;
+					phaseT = System.nanoTime();
+					step = 13;
+					wait = 300;
+				}
+				case 13 -> {
+					double sec = (System.nanoTime() - phaseT) / 1e9;
+					result.addProperty("noMobsFps", (n - phaseN) / sec);
+					Files.writeString(Path.of(OUT), new GsonBuilder().setPrettyPrinting().create().toJson(result));
+					LOG.info("Vanta bench: without mobs avg {} fps", Math.round((n - phaseN) / sec));
+					step = 5;
 				}
 				default -> {}
 			}
@@ -209,6 +330,14 @@ public final class Bench implements ClientModInitializer {
 		JsonObject o = new JsonObject();
 		o.addProperty("label", System.getProperty("vantabench.label", ""));
 		o.addProperty("frames", n);
+		if (AB.length > 0) {
+			JsonObject r = new JsonObject();
+			for (int i = 0; i < AB.length; i++) {
+				double[] a = abMs.get(i).stream().mapToDouble(d -> d).sorted().toArray();
+				if (a.length > 0) r.addProperty(AB[i], String.format(java.util.Locale.ROOT, "avg %.0f fps, median %.3f ms, 1%% low %.0f", 1000.0 * abFrames[i] / abTime[i], a[a.length / 2], 1000.0 / tailMean(a, 0.01)));
+			}
+			o.add("ab", r);
+		}
 		o.addProperty("seconds", elapsed / 1e9);
 		o.addProperty("avgFps", n / (elapsed / 1e9));
 		o.addProperty("low1Fps", 1000.0 / tailMean(sorted, 0.01));
@@ -224,6 +353,22 @@ public final class Bench implements ClientModInitializer {
 		o.addProperty("processCpuPct", cpuN == 0 ? -1 : 100 * cpuSum / cpuN);
 		o.addProperty("renderDistance", mc.options.renderDistance().get());
 		o.addProperty("window", mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight());
+		o.addProperty("unfocusedFrames", unfocused);
+		o.addProperty("sections", mc.levelRenderer.getSectionStatistics());
+		o.addProperty("entities", mc.levelRenderer.getEntityStatistics());
+		mc.options.save();
+		try {
+			o.addProperty("options", Files.readString(mc.gameDirectory.toPath().resolve("options.txt")));
+		} catch (java.io.IOException e) {
+			// kept elsewhere by this client
+		}
+		net.minecraft.client.Screenshot.takeScreenshot(mc.getMainRenderTarget(), img -> {
+			try (img) {
+				img.writeToFile(Path.of(OUT.replace(".json", ".png")));
+			} catch (java.io.IOException e) {
+				LOG.warn("Vanta bench: no picture: {}", e.toString());
+			}
+		});
 		o.addProperty("java", System.getProperty("java.version"));
 		JsonArray gcs = new JsonArray();
 		ManagementFactory.getGarbageCollectorMXBeans().forEach(b -> gcs.add(b.getName()));
@@ -233,7 +378,8 @@ public final class Bench implements ClientModInitializer {
 		o.add("jvmArgs", jvm);
 		o.addProperty("mods", FabricLoader.getInstance().getAllMods().size());
 		o.addProperty("vanta", FabricLoader.getInstance().isModLoaded("vanta"));
-		Files.writeString(Path.of(OUT), new GsonBuilder().setPrettyPrinting().create().toJson(o));
+		result = o;
+		if (!Boolean.getBoolean("vantabench.phases")) Files.writeString(Path.of(OUT), new GsonBuilder().setPrettyPrinting().create().toJson(o));
 		LOG.info("Vanta bench: {} frames, avg {} fps, 1% low {} fps", n, Math.round(n / (elapsed / 1e9)), Math.round(1000.0 / tailMean(sorted, 0.01)));
 	}
 

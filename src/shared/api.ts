@@ -2,6 +2,7 @@ import type {
   Account,
   AccountsState,
   AppInfo,
+  BedrockAccount,
   BedrockGraphics,
   BedrockRunning,
   BedrockStatus,
@@ -125,6 +126,7 @@ export interface VantaApi {
   p2pStopHost(): Promise<void>
   p2pLookup(code: string): Promise<{ name: string; version: string; host: string }>
   /** connects; launches the instance straight into the server when one is given; returns the local address */
+  /** joins the server behind a code; without an instance Vanta makes one for the server's version */
   p2pJoin(code: string, instanceId?: string): Promise<string>
   p2pLeave(): Promise<void>
   hostAllowFirewall(id: string): Promise<void>
@@ -195,6 +197,8 @@ export interface VantaApi {
 
   // bedrock
   bedrockStatus(): Promise<BedrockStatus>
+  bedrockAccount(): Promise<BedrockAccount>
+  openXboxApp(): Promise<void>
   launchBedrock(edition: 'release' | 'preview'): Promise<void>
   bedrockGraphics(): Promise<BedrockGraphics | null>
   setBedrockGraphics(g: BedrockGraphics): Promise<BedrockGraphics | null>
@@ -220,4 +224,4 @@ export interface VantaApi {
   systemStats(): Promise<SystemStats>
 }
 
-export type EventName = 'task' | 'game' | 'console' | 'toast' | 'instances' | 'accounts' | 'wifi' | 'screenshots' | 'mods' | 'authProgress' | 'social' | 'socialMessage' | 'hosted' | 'hostedConsole' | 'bedrockHud' | 'p2p'
+export type EventName = 'task' | 'game' | 'console' | 'toast' | 'instances' | 'accounts' | 'wifi' | 'screenshots' | 'mods' | 'authProgress' | 'social' | 'socialMessage' | 'hosted' | 'hostedConsole' | 'bedrockHud' | 'p2p' | 'skins'

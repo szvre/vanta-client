@@ -9,7 +9,7 @@
 	"icon": "assets/vanta/icon.png",
 	"environment": "client",
 	"entrypoints": { "client": ["com.vantaclient.VantaClient"] },
-	"mixins": ["vanta.mixins.json"],
+	"mixins": ["vanta.mixins.json", "vanta.boost.mixins.json"],
 	"custom": { "modmenu": { "badges": ["library"] } },
 	"depends": {
 		"fabricloader": ">=0.16.0",

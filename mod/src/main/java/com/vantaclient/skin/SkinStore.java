@@ -188,6 +188,22 @@ public final class SkinStore {
 
 	public static PlayerSkin ownOverride() { return ownOverride; }
 
+	/** The skin your account just got in the launcher: worn here from now on. */
+	public static void setOwn(Identifier texture, boolean slim) {
+		ownOverride = PlayerSkin.insecure(new ClientAsset.ResourceTexture(texture, texture), null, null, slim ? PlayerModelType.SLIM : PlayerModelType.WIDE);
+	}
+
+	/** Another account plays now: its own skin comes from Minecraft again. */
+	public static void clearOwn() {
+		ownOverride = null;
+		Capes.clearWorn();
+	}
+
+	/** Tells the launcher this account's skin or cape changed here, so it shows the same. */
+	static void tellLauncher(java.util.UUID uuid) {
+		if (com.vantaclient.online.Bridge.available()) com.vantaclient.online.Bridge.post("/skins/changed", Map.of("uuid", uuid.toString())).exceptionally(t -> null);
+	}
+
 	/**
 	 * Keeps the skin you wear now as a saved skin (unless the same picture is already saved), so
 	 * applying another one never loses it. Reads it from Mojang's public profile.
@@ -259,7 +275,10 @@ public final class SkinStore {
 				return "Could not reach Mojang's skin service (" + e.getClass().getSimpleName() + ").";
 			}
 		}).thenApply(err -> {
-			if (err == null) mc.execute(() -> ownOverride = preview(p, slim));
+			if (err == null) {
+				mc.execute(() -> ownOverride = preview(p, slim));
+				tellLauncher(uuid);
+			}
 			return err;
 		});
 	}

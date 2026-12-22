@@ -29,9 +29,7 @@ public final class Accounts {
 	public static CompletableFuture<String> switchTo(String accountId) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level != null) return CompletableFuture.failedFuture(new IllegalStateException("Leave the world first to switch accounts."));
-		// Vanta asks the player to confirm in its own window, so the game steps aside meanwhile
-		com.vantaclient.util.Ui.minimizeGame();
-		return Bridge.post("/accounts/session", Map.of("id", accountId)).whenComplete((ok, err) -> com.vantaclient.util.Ui.restoreGame()).thenCompose(e -> {
+		return Bridge.post("/accounts/session", Map.of("id", accountId)).thenCompose(e -> {
 			JsonObject o = e.getAsJsonObject();
 			String name = o.get("name").getAsString();
 			UUID uuid = parseUuid(o.get("uuid").getAsString());
@@ -49,6 +47,7 @@ public final class Accounts {
 		MinecraftAccessor acc = (MinecraftAccessor) mc;
 		UserApiService api = Auth.userApi(mc, user.getAccessToken());
 		acc.vanta$setUser(user);
+		com.vantaclient.skin.SkinStore.clearOwn();
 		acc.vanta$setUserApiService(api);
 		acc.vanta$setUserPropertiesFuture(CompletableFuture.supplyAsync(() -> {
 			try {

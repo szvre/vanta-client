@@ -11,6 +11,8 @@ import { getSettings } from './settings'
 import * as hosting from './hosting'
 import { setMainWindow } from './core/windows'
 import { syncBedrockHud } from './bedrock/overlay'
+import { syncProfiles } from './auth/accounts'
+import { watchPresets } from './skins'
 
 const log = logger('app')
 let win: BrowserWindow | undefined
@@ -86,6 +88,8 @@ function createWindow(): void {
   syncBedrockHud()
   win.once('ready-to-show', () => liveWindow()?.show())
   win.on('closed', () => (win = undefined))
+  // coming back from minecraft.net or the Xbox app: pick up a new username, skin or cape
+  win.on('focus', () => void syncProfiles(3 * 60 * 1000))
 
   // links open in the system browser, never inside the app
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -181,6 +185,8 @@ function start(): void {
   initWifiMode()
   startSocial()
   void startBridge()
+  watchPresets()
+  void syncProfiles()
   createWindow()
   createTray()
   if (!getSettings().firstRunDone) log.info('first run')

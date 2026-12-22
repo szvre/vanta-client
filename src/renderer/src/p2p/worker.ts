@@ -12,6 +12,12 @@ const ICE: RTCConfiguration = {
 const peers = new Map<string, RTCPeerConnection>()
 const channels = new Map<string, Map<string, RTCDataChannel>>()
 
+// Chromium closes a data channel whose send queue passes 16 MB (a world loading over a slow
+// upload can do that), so the launcher stops reading from Minecraft while the queue is long.
+const HIGH = 2 * 1024 * 1024
+const LOW = 512 * 1024
+const paused = new Set<string>()
+
 function send(m: Msg): void {
   window.vanta.p2pSend(m)
 }
@@ -32,6 +38,10 @@ function gathered(pc: RTCPeerConnection): Promise<void> {
 
 function wire(sid: string, ch: RTCDataChannel): void {
   ch.binaryType = 'arraybuffer'
+  ch.bufferedAmountLowThreshold = LOW
+  ch.onbufferedamountlow = () => {
+    if (paused.delete(`${sid}/${ch.label}`)) send({ t: 'resume', sid, ch: ch.label })
+  }
   const map = channels.get(sid) ?? new Map<string, RTCDataChannel>()
   channels.set(sid, map)
   map.set(ch.label, ch)
@@ -39,6 +49,7 @@ function wire(sid: string, ch: RTCDataChannel): void {
   ch.onmessage = (e) => send({ t: 'data', sid, ch: ch.label, b: new Uint8Array(e.data as ArrayBuffer) })
   ch.onclose = () => {
     map.delete(ch.label)
+    paused.delete(`${sid}/${ch.label}`)
     send({ t: 'close', sid, ch: ch.label })
   }
 }
@@ -92,7 +103,13 @@ export function startP2PWorker(): void {
         }
         case 'data': {
           const ch = channels.get(m.sid)?.get(m.ch!)
-          if (ch && ch.readyState === 'open') ch.send(m.b as Uint8Array<ArrayBuffer>)
+          if (!ch || ch.readyState !== 'open') break
+          ch.send(m.b as Uint8Array<ArrayBuffer>)
+          const key = `${m.sid}/${m.ch}`
+          if (ch.bufferedAmount > HIGH && !paused.has(key)) {
+            paused.add(key)
+            send({ t: 'pause', sid: m.sid, ch: m.ch })
+          }
           break
         }
         case 'close':

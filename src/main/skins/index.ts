@@ -1,14 +1,44 @@
 import { nativeImage } from 'electron'
 import { randomUUID } from 'crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, watch, writeFileSync } from 'fs'
 import { join } from 'path'
 import type { SkinPreset } from '@shared/types'
 import { paths } from '../core/paths'
 import { request, HttpError } from '../core/http'
 import { getSession, refreshProfile } from '../auth/accounts'
 import { gameDir, listInstances } from '../instances/store'
+import { emit } from '../core/events'
+import { pushToGames } from '../bridge/events'
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+/** Re-reads the account after a change here and shows it in Vanta and in running games at once. */
+async function changed(accountId: string) {
+  const a = await refreshProfile(accountId)
+  emit('accounts', null)
+  pushToGames({ type: 'skin', uuid: a.id, name: a.name, skinUrl: a.skinUrl, slim: a.skinVariant === 'slim', capeUrl: a.capes?.find((c) => c.active)?.url })
+  return a
+}
+
+let watching = false
+/** The game's Wardrobe saves into the same folder: both sides show the same list. */
+export function watchPresets(): void {
+  if (watching) return
+  watching = true
+  let t: ReturnType<typeof setTimeout> | undefined
+  try {
+    watch(paths.skins(), (_e, file) => {
+      if (file && String(file) !== 'presets.json') return
+      clearTimeout(t)
+      t = setTimeout(() => {
+        emit('skins', null)
+        pushToGames({ type: 'presets' })
+      }, 250)
+    }).on('error', () => undefined)
+  } catch {
+    /* only live updates are lost */
+  }
+}
+
 const presetsFile = () => join(paths.skins(), 'presets.json')
 
 function readPresets(): SkinPreset[] {
@@ -20,7 +50,9 @@ function readPresets(): SkinPreset[] {
 }
 
 function writePresets(list: SkinPreset[]): void {
-  writeFileSync(presetsFile(), JSON.stringify(list, null, 2))
+  // whole file at once: the game may be reading it
+  writeFileSync(`${presetsFile()}.tmp`, JSON.stringify(list, null, 2))
+  renameSync(`${presetsFile()}.tmp`, presetsFile())
 }
 
 export function listPresets(): SkinPreset[] {
@@ -115,7 +147,7 @@ export async function applySkin(accountId: string, presetId: string) {
     if (res.status === 429) throw new Error('Minecraft limits how often you can change skins. Wait a minute and try again.')
     throw new Error(`Minecraft refused the skin (HTTP ${res.status})${body ? `: ${body.slice(0, 160)}` : ''}`)
   }
-  return refreshProfile(accountId)
+  return changed(accountId)
 }
 
 export async function resetSkin(accountId: string) {
@@ -126,7 +158,7 @@ export async function resetSkin(accountId: string) {
     retries: 0
   })
   if (!res.ok) throw new Error(`Could not reset the skin (HTTP ${res.status})`)
-  return refreshProfile(accountId)
+  return changed(accountId)
 }
 
 /** Shows one of the account's official capes (or hides capes with null). */
@@ -139,7 +171,7 @@ export async function setOfficialCape(accountId: string, capeId: string | null) 
     retries: 0
   })
   if (!res.ok) throw new Error(`Could not change the cape (HTTP ${res.status})`)
-  return refreshProfile(accountId)
+  return changed(accountId)
 }
 
 /** Saves the account's current skin as a local preset (so it can be restored later). */

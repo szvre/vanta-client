@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { SkinViewer, IdleAnimation, WalkingAnimation } from 'skinview3d'
 import { Check, CloudUpload, Plus, RotateCw, Trash2, UserPlus, X } from 'lucide-react'
 import type { SkinPreset } from '@shared/types'
-import { api } from '../lib/api'
+import { api, on } from '../lib/api'
 import { useStore } from '../lib/store'
 import { cls } from '../lib/format'
 import { Confirm, Modal, Notice, Seg } from '../components/ui'
@@ -49,6 +49,8 @@ export function Skins() {
   }
   useEffect(() => {
     void reload()
+    // skins added, removed or worn in the game's Wardrobe show here at once
+    return on('skins', () => void reload())
   }, [])
 
   // the account's skin and its official cape pictures
@@ -213,7 +215,7 @@ export function Skins() {
 
         <div className="col" style={{ gap: 14 }}>
           {!account && (
-            <div className="card row">
+            <div className="card row fit">
               <span className="muted grow">Sign in with Microsoft to apply skins and capes to your account. You can still save and preview skins.</span>
               <button className="btn" onClick={() => openModal(<SignIn />)}>
                 <UserPlus size={14} /> Sign in

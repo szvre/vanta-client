@@ -79,7 +79,7 @@ VantaClient/
 
 **Wi-Fi mode** (the existing optimiser, see below).
 
-## Wi-Fi mode (ported from the original standalone Wi-Fi fix)
+## Wi-Fi mode
 
 What the existing optimiser does (checked 2026-12-16): Windows' WLAN AutoConfig runs background scans that cause 3-5 s bursts of 300-500 ms ping on many adapters. While a Minecraft client runs, it runs `netsh wlan set autoconfig enabled=no interface=<wifi>`. If Wi-Fi drops it turns autoconfig back on so Windows reconnects, then off again. When Minecraft closes it turns autoconfig back on. That needs admin. It is installed as a SYSTEM scheduled task ("Minecraft Wi-Fi auto mode") that polls every 3 s and matches Java clients by command line. It does not touch any other network setting. The Realtek driver power-save registry tweaks were a separate, one-off, adapter-specific fix. They are **not** part of Wi-Fi mode, and Vanta does not touch them.
 

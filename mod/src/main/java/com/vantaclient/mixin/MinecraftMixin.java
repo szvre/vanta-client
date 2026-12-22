@@ -7,11 +7,19 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Client tick hook; only drives the developer self-test (inactive unless -Dvanta.selftest=screens). */
+/** Client tick and frame hooks: online, HUD measurements, performance, and the developer self-test. */
 @Mixin(Minecraft.class)
 public abstract class MinecraftMixin {
+	@Inject(method = "runTick", at = @At("HEAD"))
+	private void vanta$frame(boolean advance, CallbackInfo ci) {
+		Minecraft mc = (Minecraft) (Object) this;
+		if (mc.level != null && !mc.isPaused()) com.vantaclient.perf.Freezes.frame(mc);
+		else com.vantaclient.perf.Freezes.pause();
+	}
+
 	@Inject(method = "tick", at = @At("TAIL"))
 	private void vanta$tick(CallbackInfo ci) {
+		com.vantaclient.perf.DriverBoost.tick();
 		if (SelfTest.ACTIVE) SelfTest.tick((Minecraft) (Object) this);
 		com.vantaclient.online.VantaOnline.tick((Minecraft) (Object) this);
 		com.vantaclient.online.Social.tick((Minecraft) (Object) this);

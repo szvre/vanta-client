@@ -4,7 +4,7 @@ import type { Account, AccountsState } from '@shared/types'
 import { paths } from '../core/paths'
 import { emit } from '../core/events'
 import { logger } from '../core/log'
-import { AuthError, getProfile, minecraftLogin, pollDeviceCode, refreshMs, startDeviceCode, type McProfile, type McSession } from './microsoft'
+import { AuthError, getProfile, minecraftLogin, xboxIdentity, pollDeviceCode, refreshMs, startDeviceCode, type McProfile, type McSession } from './microsoft'
 import { getSettings } from '../settings'
 import { cancelWindowSignIn, forgetMicrosoftAccounts, signInWithWindow } from './window'
 
@@ -17,6 +17,7 @@ interface StoredAccount {
   mcAccessToken?: string
   mcExpiresAt?: number
   xuid?: string
+  gamertag?: string
   profile?: McProfile
   needsReauth?: boolean
 }
@@ -175,7 +176,7 @@ function upsert(refreshToken: string, mc: McSession): StoredAccount {
     msRefreshToken: refreshToken,
     mcAccessToken: mc.accessToken,
     mcExpiresAt: mc.expiresAt,
-    xuid: mc.xuid,
+    ...(mc.xuid ? { xuid: mc.xuid } : {}),
     profile: mc.profile
   }
   if (existing) Object.assign(existing, acc, { needsReauth: false })
@@ -205,7 +206,7 @@ export async function getSession(id: string): Promise<{ uuid: string; name: stri
         msRefreshToken: ms.refreshToken,
         mcAccessToken: mc.accessToken,
         mcExpiresAt: mc.expiresAt,
-        xuid: mc.xuid,
+        ...(mc.xuid ? { xuid: mc.xuid } : {}),
         profile: mc.profile,
         needsReauth: false
       })
@@ -219,6 +220,46 @@ export async function getSession(id: string): Promise<{ uuid: string; name: stri
     }
   }
   return { uuid: a.id, name: a.name, accessToken: a.mcAccessToken!, xuid: a.xuid }
+}
+
+let lastSync = 0
+let syncing: Promise<void> | undefined
+
+/**
+ * Brings every account's name, skin and capes up to date with Microsoft (a changed username
+ * shows without signing in again). Runs when Vanta opens and when its window gets focus.
+ */
+export function syncProfiles(maxAgeMs = 0): Promise<void> {
+  if (syncing) return syncing
+  if (Date.now() - lastSync < maxAgeMs) return Promise.resolve()
+  lastSync = Date.now()
+  syncing = (async () => {
+    const before = JSON.stringify(getAccounts())
+    for (const a of [...load().accounts]) {
+      if (a.needsReauth) continue
+      await refreshProfile(a.id).catch((e) => log.warn(`could not update ${a.name}: ${e instanceof Error ? e.message : e}`))
+    }
+    if (JSON.stringify(getAccounts()) !== before) {
+      log.info('account names, skins or capes changed: updated')
+      emit('accounts', null)
+    }
+  })().finally(() => (syncing = undefined))
+  return syncing
+}
+
+/** The Xbox side of an account (gamertag and XUID), to compare with the account Bedrock uses. */
+export async function xboxOf(id: string): Promise<{ xuid?: string; gamertag?: string }> {
+  const a = load().accounts.find((x) => x.id === id)
+  if (!a) return {}
+  if (a.xuid && a.gamertag) return { xuid: a.xuid, gamertag: a.gamertag }
+  const clientId = msaClientId()
+  if (!clientId || a.needsReauth) return {}
+  const ms = await refreshMs(clientId, a.msRefreshToken)
+  a.msRefreshToken = ms.refreshToken
+  save()
+  Object.assign(a, await xboxIdentity(ms.accessToken))
+  save()
+  return { xuid: a.xuid, gamertag: a.gamertag }
 }
 
 /** Re-reads the profile (after a skin or cape change). */

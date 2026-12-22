@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Gamepad2, Play, RefreshCw, ShoppingBag, Square, Image as ImageIcon } from 'lucide-react'
-import type { BedrockGraphics, BedrockRunning, BedrockStatus } from '@shared/types'
+import type { BedrockAccount, BedrockGraphics, BedrockRunning, BedrockStatus } from '@shared/types'
 import { api } from '../lib/api'
 import { useStore } from '../lib/store'
-import { Notice, Slider, Toggle } from '../components/ui'
+import { Modal, Notice, Slider, Toggle } from '../components/ui'
 
 let lastStatus: BedrockStatus | undefined
 
 export function Bedrock() {
-  const { run, go, settings, saveSettings } = useStore()
+  const { run, go, settings, saveSettings, accounts, openModal } = useStore()
+  const [acc, setAcc] = useState<BedrockAccount>()
+  const readAcc = useCallback(() => api.bedrockAccount().then(setAcc).catch(() => undefined), [])
+  // again when you come back from the Xbox app or pick another account in Vanta
+  useEffect(() => {
+    void readAcc()
+    window.addEventListener('focus', readAcc)
+    return () => window.removeEventListener('focus', readAcc)
+  }, [readAcc, accounts.activeId])
   const [st, setStRaw] = useState<BedrockStatus | undefined>(lastStatus)
   const setSt = (v: BedrockStatus | undefined | ((s: BedrockStatus | undefined) => BedrockStatus | undefined)) =>
     setStRaw((cur) => {
@@ -47,6 +55,17 @@ export function Bedrock() {
     }
   }, [check])
   const isRunning = state === 'running' || state === 'stopping'
+
+  const start = () => {
+    setState('starting')
+    void run(() => api.launchBedrock(st?.edition ?? 'release')).catch(() => void check())
+  }
+  const play = async () => {
+    const a = await api.bedrockAccount().catch(() => undefined)
+    setAcc(a)
+    if (a?.same === false) openModal(<OtherAccount acc={a} onPlay={start} />)
+    else start()
+  }
 
   const set = (patch: Partial<BedrockGraphics>) => setDraft((d) => ({ ...d, ...patch }))
 
@@ -102,10 +121,7 @@ export function Bedrock() {
             ) : (
               <button
                 className="play-btn"
-                onClick={() => {
-                  setState('starting')
-                  void run(() => api.launchBedrock(st.edition ?? 'release')).catch(() => void check())
-                }}
+                onClick={() => void play()}
               >
                 <Play size={18} fill="currentColor" /> PLAY
               </button>
@@ -127,6 +143,21 @@ export function Bedrock() {
       {st && (
         <div style={{ marginTop: 14 }}>
           <Notice>{st.platformNote} The Wi-Fi mode setting "Any Minecraft client" also covers Bedrock.</Notice>
+        </div>
+      )}
+      {st?.installed && acc?.gamertag && (
+        <div className="card row" style={{ marginTop: 14, gap: 14 }}>
+          <div className="grow">
+            <b>Plays as {acc.gamertag}</b>
+            <div className="hint">
+              {acc.same === true
+                ? `The same Microsoft account as ${acc.vantaName} in Vanta.`
+                : acc.same === false
+                  ? `Vanta is signed in as ${acc.vantaName}${acc.vantaGamertag ? ` (${acc.vantaGamertag} on Xbox)` : ''}. Bedrock uses the Xbox account Windows is signed in to, which only the Xbox app can change.`
+                  : 'Bedrock uses the Xbox account Windows is signed in to.'}
+            </div>
+          </div>
+          {acc.same === true ? <span className="chip ok">Same account</span> : <button className="btn" onClick={() => run(() => api.openXboxApp())}>Change in Xbox app</button>}
         </div>
       )}
       {st?.installed && settings && (
@@ -225,5 +256,28 @@ export function Bedrock() {
         </div>
       )}
     </div>
+  )
+}
+
+/** Before Play when Bedrock would open as someone else than the account picked in Vanta. */
+function OtherAccount({ acc, onPlay }: { acc: BedrockAccount; onPlay: () => void }) {
+  const { closeModal, run } = useStore()
+  return (
+    <Modal
+      title={`Bedrock will open as ${acc.gamertag}`}
+      onClose={closeModal}
+      footer={
+        <>
+          <button className="btn ghost" onClick={() => (closeModal(), onPlay())}>
+            Play as {acc.gamertag}
+          </button>
+          <button className="btn primary" onClick={() => (closeModal(), void run(() => api.openXboxApp()))}>
+            Open Xbox app
+          </button>
+        </>
+      }
+    >
+      Vanta is signed in as {acc.vantaName}. To play Bedrock as {acc.vantaGamertag ?? acc.vantaName} too, click your picture in the Xbox app, sign out, and sign in with that Microsoft account. Then press Play again.
+    </Modal>
   )
 }

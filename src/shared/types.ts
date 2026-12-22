@@ -349,6 +349,15 @@ export interface BedrockStatus {
   platformNote: string
 }
 
+/** Who Bedrock plays as (the PC's Xbox sign-in), next to the account picked in Vanta. */
+export interface BedrockAccount {
+  gamertag?: string
+  vantaName?: string
+  vantaGamertag?: string
+  /** unknown when one of the two could not be read */
+  same?: boolean
+}
+
 export interface BedrockGraphics {
   renderDistance?: number
   vsync?: boolean

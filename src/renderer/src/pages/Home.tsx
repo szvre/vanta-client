@@ -90,7 +90,7 @@ export function Home() {
           icon={<VantaMark size={26} />}
           title="Welcome to Vanta Client"
           action={
-            <div className="row">
+            <div className="row" style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
               <button className="btn primary" onClick={() => openModal(<CreateInstance />)}>
                 <Plus size={15} /> Create your first instance
               </button>
@@ -246,6 +246,7 @@ export function Home() {
         </div>
       )}
 
+      <div className="tiles-box">
       <div className="tiles">
         <Tile
           icon={<Plus size={22} />}
@@ -283,6 +284,7 @@ export function Home() {
           onClick={() => go('bedrock')}
         />
       </div>
+      </div>
 
       <Servers inst={selected} />
       <div className="home-stack">
@@ -315,9 +317,9 @@ function Tile({ icon, color, title, sub, onClick, disabled }: { icon: React.Reac
   return (
     <button className={cls('tile', color)} onClick={onClick} disabled={disabled}>
       <span className="tile-icon">{icon}</span>
-      <span className="col" style={{ gap: 2, minWidth: 0, alignItems: 'flex-start' }}>
+      <span className="tile-text">
         <span className="tile-title">{title}</span>
-        <span className="tile-sub ellipsis">{sub}</span>
+        <span className="tile-sub">{sub}</span>
       </span>
     </button>
   )

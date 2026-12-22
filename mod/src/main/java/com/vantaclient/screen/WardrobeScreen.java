@@ -5,6 +5,7 @@ import com.vantaclient.skin.Capes;
 import com.vantaclient.skin.SkinStore;
 import com.vantaclient.util.Heads;
 import com.vantaclient.util.Ui;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.screens.Screen;
@@ -115,6 +116,16 @@ public final class WardrobeScreen extends Screen {
 		listW = pw - previewW - 20;
 		listH = ph - (listY - py) - 40;
 		if (official == null) loadOfficial();
+	}
+
+	/** The saved skins changed in the launcher: show the new list if the Wardrobe is open. */
+	public static void presetsChanged() {
+		Minecraft mc = Minecraft.getInstance();
+		if (!(mc.screen instanceof WardrobeScreen w) || w.busy) return;
+		String picked = w.selected >= 0 && w.selected < w.presets.size() ? w.presets.get(w.selected).id() : null;
+		w.presets = SkinStore.list();
+		w.selected = -1;
+		for (int i = 0; i < w.presets.size(); i++) if (w.presets.get(i).id().equals(picked)) w.selected = i;
 	}
 
 	private void loadOfficial() {

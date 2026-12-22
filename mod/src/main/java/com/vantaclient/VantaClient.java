@@ -22,6 +22,7 @@ public final class VantaClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		com.vantaclient.hud.Hud.captureDefaults();
 		VantaConfig.get().load();
+		com.vantaclient.online.LauncherLink.start();
 		LOG.info("Vanta Client in-game client loaded (launcher {}). Press Right Shift in game.", LAUNCHER_VERSION == null ? "not detected" : LAUNCHER_VERSION);
 	}
 

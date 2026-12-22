@@ -51,12 +51,13 @@ It is not affiliated with or endorsed by Mojang Studios or Microsoft.
 - **Modrinth browser**: search the whole Modrinth catalogue, install mods with their dependencies, and import `.mrpack` modpacks. Mods for other loaders or versions are refused.
 - **In-game client** (Fabric 1.21.11 and 26.3): Right Shift opens the Vanta menu and a drag-and-drop HUD editor with modules like FPS, a frame-time graph, ping, coordinates, keystrokes and armour, plus a Performance page with one-click setups that never change how the game looks (Lowest latency, Steady FPS, Restore visuals) and a 30-second in-game benchmark.
 - **Screenshots**: a gallery for every instance.
-- **Skins**: a 3D preview, saved skin presets, and applying a skin to your own account through Mojang's skin API.
+- **Skins**: a 3D preview, saved skin presets, and applying a skin to your own account through Mojang's skin API. The launcher and the open game show the same skins.
 - **Friends**: add friends by Minecraft username, chat, and see who is online and what they're playing.
 - **Servers**: host a Paper server on your PC with a dashboard, console and files. Friends join on your Wi-Fi, from anywhere with a Vanta join code, or through playit.gg like a normal server.
 - **Bedrock Edition**: launches the official Minecraft for Windows, with a Right Shift HUD overlay (FPS, CPS, keystrokes, ping and more) and an optional performance boost. Bedrock itself is never modified.
 - **Customisable**: themes, accent and card colours, interface size, Home card backgrounds (including your own picture), English and German.
-- **Performance modes** (Competitive, High FPS, Balanced), chosen by measured benchmarks, and an optional Wi-Fi helper that pauses Windows background Wi-Fi scans while the game runs.
+- **Vanta Boost** (1.21.11, on by itself): takes repeated waiting for the graphics card out of every frame, and lets NVIDIA's driver use a second processor core. Nothing looks different. On our test PC (i5-12400F, RTX 4060, 1280x720, a server with 80 mobs around, one run each) a plain Vanta instance went from 900 to 1767 FPS. Yours will differ, and big mod packs gain less.
+- **Performance modes** (Competitive, High FPS, Balanced), chosen by measured benchmarks, a list of the mods that cost you the most FPS, and an optional Wi-Fi helper that pauses Windows background Wi-Fi scans while the game runs.
 
 | Mod browser | HUD editor |
 |---|---|
@@ -96,7 +97,7 @@ Security:
 
 ## Status
 
-Version 0.1.0, in active development. Microsoft sign-in is approved for the Minecraft services APIs. Every loader is tested by booting it to the title screen: vanilla 1.21.11, Fabric 1.21.11 and 26.3, NeoForge 1.21.1 and Forge 1.20.1.
+Version 0.2.0, in active development. Microsoft sign-in is approved for the Minecraft services APIs. Every loader is tested by booting it to the title screen: vanilla 1.21.11, Fabric 1.21.11 and 26.3, NeoForge 1.21.1 and Forge 1.20.1.
 
 ## Legal
 

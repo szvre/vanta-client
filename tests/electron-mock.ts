@@ -23,6 +23,7 @@ export const electronMock = {
     encryptString: (s: string) => Buffer.from('enc:' + Buffer.from(s).toString('base64')),
     decryptString: (b: Buffer) => Buffer.from(b.toString().slice(4), 'base64').toString()
   },
+  powerMonitor: { getSystemIdleTime: () => 0 },
   nativeImage: {},
   clipboard: {},
   ClipboardItem: class {}

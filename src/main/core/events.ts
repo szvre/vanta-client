@@ -20,6 +20,7 @@ export interface EventMap {
   hostedConsole: { id: string; line: string }
   bedrockHud: { editing: boolean }
   p2p: P2PState
+  skins: null
 }
 
 export function emit<K extends keyof EventMap>(name: K, payload: EventMap[K]): void {

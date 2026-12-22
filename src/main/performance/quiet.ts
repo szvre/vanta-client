@@ -4,13 +4,24 @@ import { logger } from '../core/log'
 
 const log = logger('quiet')
 let quiet = false
+let wanted = false
+let tunnel = false
+
+/** While players are connected through a join code, their game traffic runs through Vanta. */
+export function setTunnelActive(on: boolean): void {
+  if (on === tunnel) return
+  tunnel = on
+  setLauncherQuiet(wanted)
+}
 
 /**
  * While Minecraft runs, Vanta's own processes (main, window, GPU, helpers) drop to below-normal
  * Windows priority, so the launcher never competes with the game for CPU time. They go back to
  * normal when the last game closes. Downloads and installs (before launching) keep full priority.
  */
-export function setLauncherQuiet(on: boolean): void {
+export function setLauncherQuiet(want: boolean): void {
+  wanted = want
+  const on = want && !tunnel
   if (on === quiet) return
   quiet = on
   const level = on ? constants.priority.PRIORITY_BELOW_NORMAL : constants.priority.PRIORITY_NORMAL

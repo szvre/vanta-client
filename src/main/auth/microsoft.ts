@@ -222,6 +222,22 @@ export async function minecraftLogin(msAccessToken: string): Promise<McSession> 
   }
 }
 
+/** Who this Microsoft account is on Xbox Live (what Bedrock shows): XUID and gamertag. */
+export async function xboxIdentity(msAccessToken: string): Promise<{ xuid?: string; gamertag?: string }> {
+  const xbl = await postJson<{ Token: string }>('https://user.auth.xboxlive.com/user/authenticate', {
+    Properties: { AuthMethod: 'RPS', SiteName: 'user.auth.xboxlive.com', RpsTicket: `d=${msAccessToken}` },
+    RelyingParty: 'http://auth.xboxlive.com',
+    TokenType: 'JWT'
+  })
+  const xsts = await postJson<{ DisplayClaims: { xui: { xid?: string; gtg?: string }[] } }>('https://xsts.auth.xboxlive.com/xsts/authorize', {
+    Properties: { SandboxId: 'RETAIL', UserTokens: [xbl.Token] },
+    RelyingParty: 'http://xboxlive.com',
+    TokenType: 'JWT'
+  })
+  const x = xsts.DisplayClaims.xui[0]
+  return { ...(x?.xid ? { xuid: x.xid } : {}), ...(x?.gtg ? { gamertag: x.gtg } : {}) }
+}
+
 export async function getProfile(mcAccessToken: string): Promise<McProfile | undefined> {
   const res = await request('https://api.minecraftservices.com/minecraft/profile', { headers: { Authorization: `Bearer ${mcAccessToken}` }, retries: 1 })
   if (res.status === 404) return undefined

@@ -45,7 +45,7 @@ beforeAll(async () => {
 afterAll(() => helper?.kill())
 
 describe.skipIf(!java)('Wi-Fi mode lifecycle (dry run)', () => {
-  it('turns scans off for a Vanta game and back on when it closes', async () => {
+  it('turns scans off for a Vanta game, and back on afterwards only when it is asked to', async () => {
     const wifi = await import('../src/main/network/wifimode')
     const src = join(state, 'Sleep.java')
     writeFileSync(src, 'public class Sleep { public static void main(String[] a) throws Exception { Thread.sleep(Long.parseLong(a[0])); } }')
@@ -66,8 +66,12 @@ describe.skipIf(!java)('Wi-Fi mode lifecycle (dry run)', () => {
     wifi.gameStopped(game.pid!)
     expect(await waitFor(/Game closed: 'Vitest instance'/)).toBe(true)
     if (hasWifi) {
-      const after = log().split("Game closed: 'Vitest instance'").pop() ?? ''
-      expect(/scans ON/.test(after) || (await waitFor(/No game running: Wi-Fi background scans ON/))).toBe(true)
+      // turning them on cuts the connection for a few seconds, so that waits until the PC is idle
+      expect(await waitFor(/No game running: scans stay OFF for now/)).toBe(true)
+      await new Promise((r) => setTimeout(r, 4000))
+      expect(log().split("Game closed: 'Vitest instance'").pop()).not.toMatch(/scans ON/)
+      writeFileSync(join(state, 'inbox', 'restore.json'), JSON.stringify({ idle: true }))
+      expect(await waitFor(/The PC is idle: Wi-Fi scans ON/)).toBe(true)
     }
     expect(existsSync(join(state, 'inbox', `session-${game.pid}.json`))).toBe(false)
   }, 60000)

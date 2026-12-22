@@ -2086,7 +2086,6 @@ textarea.input {
   max-width: 100%;
 }
 @media (max-width: 980px) {
-  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-grid { grid-template-columns: 1fr; }
 }
 .server-list {
@@ -2226,6 +2225,19 @@ textarea.input {
 .tile-icon { width: 52px; height: 52px; border-radius: 13px; }
 .tile-title { font-size: 15.5px; }
 .tile-sub { font-size: 12.5px; }
+/* the tiles follow the width they really have (window size and interface size), not the screen's */
+.tiles-box { container-type: inline-size; }
+.tile { min-width: 0; overflow: hidden; }
+.tile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.tile-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.3; }
+@container (max-width: 860px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 400px) {
+  .tile { padding: 12px; gap: 10px; }
+  .tile-icon { width: 40px; height: 40px; }
+}
 .servers-card { margin-top: 16px; }
 .server-row { padding: 10px 14px; gap: 16px; }
 .server-icon { width: 56px; height: 56px; border-radius: 10px; }
@@ -2252,8 +2264,9 @@ textarea.input {
 .nav-label {
   font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.01em;
-  line-height: 1;
+  letter-spacing: -0.01em;
+  max-width: 100%;
+  line-height: 1.15;
   white-space: nowrap;
 }
 .nav-btn.active::before { left: -7px; top: 14px; bottom: 14px; }
@@ -2520,6 +2533,8 @@ textarea.input {
 .host-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; }
 @media (max-width: 1100px) { .host-grid { grid-template-columns: 1fr; } }
 .addr-row { display: grid; grid-template-columns: 170px 1fr auto; align-items: center; gap: 10px; padding: 6px 0; }
+.addr-text { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; user-select: text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.addr-text.join-code { text-align: left; color: var(--accent); }
 .addr-row code { font-family: var(--mono); font-size: 13px; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 10px; user-select: text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-initial { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 12px; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border); }
@@ -2792,3 +2807,15 @@ html.game-running *:not(.spinner), html.game-running *::before, html.game-runnin
 .skin-stage canvas { display: block; margin: 0 auto; max-width: 100%; }
 .host-del { width: 44px; height: 44px; border-radius: 12px; color: var(--muted); }
 .host-del:not(:disabled):hover { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+
+/* ---------------------------------------------------------------- heavy mods (Mods > Installed) */
+.fps-check { margin-bottom: 14px; padding: 14px 16px; }
+.fps-check > .row > svg { color: var(--accent); flex: none; }
+.fps-rows { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.fps-rows .hint { margin-left: 6px; }
+
+/* rows that go onto a second line in a small window instead of squeezing or overlapping */
+.fit { flex-wrap: wrap; }
+.fit > .grow { min-width: min(260px, 100%); }
+.fit > .tabs { min-width: max-content; }
+.toolbar > .search.grow { min-width: 220px; }

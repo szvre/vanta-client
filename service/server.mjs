@@ -279,6 +279,8 @@ const routes = {
     const name = String(b.name ?? 'Server').slice(0, 48)
     const version = String(b.version ?? '').slice(0, 24)
     let code = [...p2pHosts].find(([, h]) => h.uuid === uuid)?.[0]
+    // a host coming back after a restart keeps its code, unless someone else has it now
+    if (!code && /^[A-HJ-NP-Z2-9]{6}$/.test(String(b.code ?? '')) && !p2pHosts.has(b.code)) code = b.code
     if (!code) {
       do code = Array.from(randomBytes(6), (x) => CODE_CHARS[x % CODE_CHARS.length]).join('')
       while (p2pHosts.has(code))

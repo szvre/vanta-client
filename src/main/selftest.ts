@@ -12,6 +12,7 @@
  */
 import { app } from 'electron'
 import { bridgeEnv, startBridge } from './bridge'
+import { gameListens, pushToGames } from './bridge/events'
 import { startSocial } from './social'
 import { spawn } from 'child_process'
 import { appendFileSync, existsSync, readdirSync, rmSync } from 'fs'
@@ -171,7 +172,10 @@ async function bench(name: string) {
   const modsDir = join(gdir, 'mods')
   // the benchmark mod (and nothing else of ours) is added for the run
   for (const f of readdirSync(modsDir)) if (/^vantabench-.*\.jar$/.test(f)) rmSync(join(modsDir, f))
-  copyFileSync(env['VANTA_BENCH_JAR']!, join(modsDir, 'vantabench-bench.jar'))
+  // VANTA_BENCH_JOIN=<address>: no benchmark; the open game is asked to join that server, the way "Join" in the launcher does
+  const joinTo = env['VANTA_BENCH_JOIN']
+  if (joinTo) await startBridge()
+  else copyFileSync(env['VANTA_BENCH_JAR']!, join(modsDir, 'vantabench-bench.jar'))
   if (env['VANTA_BENCH_VANTA'] === 'off') removeVantaMod(gdir)
   else say(ensureVantaMod({ ...inst, vantaMod: true }, gdir).message)
   const classpath: string[] = []
@@ -182,6 +186,7 @@ async function bench(name: string) {
   const launchJar = clientJarPath(inst.launchId!)
   if (!existsSync(launchJar)) copyFileSync(clientJarPath(v.jar ?? v.id), launchJar)
   classpath.push(launchJar)
+  if (env['VANTA_BENCH_CP']) classpath.push(...env['VANTA_BENCH_CP'].split(';').filter(Boolean))
   const profile = (env['VANTA_BENCH_PROFILE'] ?? 'none') as PerformanceProfileId | 'none'
   const javaMajor = v.javaVersion?.majorVersion ?? 21
   const extra = [
@@ -194,6 +199,7 @@ async function bench(name: string) {
     ...(env['VANTA_BENCH_SERVER'] ? [`-Dvantabench.server=${env['VANTA_BENCH_SERVER']}`] : []),
     ...(env['VANTA_BENCH_JVM'] ? env['VANTA_BENCH_JVM'].split(' ').filter(Boolean) : []),
     ...(env['VANTA_BENCH_ENTITIES'] ? [`-Dvantabench.entities=${env['VANTA_BENCH_ENTITIES']}`] : []),
+    ...(joinTo ? [`-Dvanta.instance=${inst.id}`, `-Dvanta.bridge=${bridgeEnv().url}`] : []),
     `-Dvanta.launcher=${app.getVersion()}`
   ]
   const args = buildArgs(v, {
@@ -210,10 +216,11 @@ async function bench(name: string) {
     resolution: { width: 1600, height: 900, fullscreen: false },
     launcherName: 'vanta-client',
     launcherVersion: app.getVersion(),
-    loggingArg: loggingArgument(v, paths.assets())
+    loggingArg: loggingArgument(v, paths.assets()),
+    quickPlayServer: env['VANTA_BENCH_QUICKPLAY'] || undefined
   })
   say(`bench ${name}: vanta ${env['VANTA_BENCH_VANTA'] ?? 'on'}, profile ${profile}, hud ${env['VANTA_BENCH_HUD'] ?? '(as saved)'}`)
-  const proc = spawn(java, args, { cwd: gdir, stdio: ['ignore', 'pipe', 'pipe'] })
+  const proc = spawn(java, args, { cwd: gdir, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, VANTA_BRIDGE_TOKEN: bridgeEnv().token } })
   if (profile !== 'none' && proc.pid && profileUsesHighPriority(profile)) {
     try {
       setPriority(proc.pid, constants.priority.PRIORITY_ABOVE_NORMAL)
@@ -230,6 +237,14 @@ async function bench(name: string) {
       buf = lines.pop() ?? ''
       for (const l of lines) {
         if (/Vanta bench|Exception in|FATAL|crash/i.test(l)) say(`  game: ${l.slice(0, 220)}`)
+        if (joinTo && /Sound engine started/.test(l)) {
+          setTimeout(() => {
+            say(`  game at the title screen, listening: ${gameListens(inst.id)}; asking it to join ${joinTo}`)
+            pushToGames({ type: 'join', instance: inst.id, address: joinTo, name: 'Join test' })
+          }, 9000)
+        }
+        if (joinTo && /asked to join|Connecting to|disconnected with|Couldn't connect/.test(l)) say(`  game: ${l.slice(0, 200)}`)
+        if (joinTo && /Loaded \d+ advancements|\[CHAT\]/.test(l)) { say(`  in the world: ${l.slice(0, 160)}`); clearTimeout(timer); resolve('DONE') }
         if (/Vanta bench: DONE/.test(l)) { clearTimeout(timer); resolve('DONE') }
       }
     }

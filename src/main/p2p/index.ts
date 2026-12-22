@@ -3,9 +3,11 @@ import { createServer, connect, type Server, type Socket } from 'net'
 import { randomUUID } from 'crypto'
 import { join as pathJoin } from 'path'
 import type { P2PState } from '@shared/types'
-import { emit } from '../core/events'
+import { emit, toast } from '../core/events'
 import { logger, errorText } from '../core/log'
-import { p2pCall, onP2PSignal } from '../social'
+import { p2pCall, onP2PSignal, onSocialOnline } from '../social'
+import { pingServer } from '../servers'
+import { setTunnelActive } from '../performance/quiet'
 
 /**
  * Join codes, like Essential's world hosting: anyone with Vanta can join a server hosted on
@@ -29,6 +31,7 @@ type Msg =
   | { t: 'chopen'; sid: string; ch: string }
   | { t: 'data'; sid: string; ch: string; b: Uint8Array }
   | { t: 'close'; sid: string; ch: string }
+  | { t: 'pause' | 'resume'; sid: string; ch: string }
   | { t: 'peer'; sid: string; state: string }
   | { t: 'end'; sid: string }
 
@@ -48,14 +51,21 @@ interface Joined {
   localPort: number
   sockets: Map<string, Socket>
   pending: Map<string, Buffer[]>
+  /** channels waiting for the connection to the host */
+  waiting: Set<string>
   state: string
   n: number
+  dialing?: Promise<boolean>
 }
 let joined: Joined | undefined
+
+/** This launcher joined its own server: Minecraft connects straight to it. */
+let ownJoin = false
 
 let state: P2PState = { hosting: undefined, joined: undefined, players: 0 }
 function publish(patch: Partial<P2PState>): void {
   state = { ...state, ...patch }
+  setTunnelActive(!!joined || hostSockets.size > 0)
   emit('p2p', state)
 }
 export function p2pState(): P2PState {
@@ -136,11 +146,24 @@ async function fromWorker(m: Msg): Promise<void> {
       sock?.end()
       break
     }
+    case 'pause':
+    case 'resume': {
+      const sock = joined?.sid === m.sid ? joined.sockets.get(m.ch) : hostSockets.get(m.sid)?.get(m.ch)
+      if (m.t === 'pause') sock?.pause()
+      else sock?.resume()
+      break
+    }
     case 'peer':
       if (joined?.sid === m.sid) {
-        joined.state = m.state
-        publish({ joined: { ...state.joined!, state: m.state } })
-      }
+        const j = joined
+        const was = j.state
+        j.state = m.state
+        log.info(`join ${j.code}: connection ${m.state}`)
+        publish({ joined: { ...state.joined!, state: m.state === 'connected' ? 'connected' : 'connecting' } })
+        if (m.state === 'connected') openWaiting(j)
+        // the direct connection dropped (router, Wi-Fi, the host's launcher): connect again by itself
+        else if ((m.state === 'failed' || m.state === 'closed') && was !== 'connecting') redial(j)
+      } else if (hostSockets.has(m.sid) || m.state === 'connected' || m.state === 'failed') log.info(`guest connection ${m.sid.slice(0, 8)}: ${m.state}`)
       if (m.state === 'failed' || m.state === 'closed') {
         for (const s of hostSockets.get(m.sid)?.values() ?? []) s.destroy()
         hostSockets.delete(m.sid)
@@ -174,6 +197,7 @@ onP2PSignal((ev) => {
 export async function startHosting(port: number, name: string, version: string): Promise<string> {
   const r = await p2pCall<{ code: string }>('/v1/p2p/host', { name, version })
   hosting = { code: r.code, port, name, version }
+  log.info(`hosting "${name}" (${version}, port ${port}) with code ${r.code}`)
   await ensureWorker()
   publish({ hosting: { code: r.code, name, version } })
   return r.code
@@ -191,6 +215,21 @@ export async function stopHosting(): Promise<void> {
   await p2pCall('/v1/p2p/unhost', {}).catch(() => undefined)
 }
 
+// The service keeps codes in memory only, so after it restarts or the connection drops, the host
+// registers again (with the same code when the service allows it).
+onSocialOnline(() => {
+  const h = hosting
+  if (!h) return
+  void p2pCall<{ code: string }>('/v1/p2p/host', { name: h.name, version: h.version, code: h.code })
+    .then((r) => {
+      if (hosting !== h) return
+      if (r.code !== h.code) log.info(`the join code changed to ${r.code}`)
+      h.code = r.code
+      publish({ hosting: { code: r.code, name: h.name, version: h.version } })
+    })
+    .catch((e) => log.warn(`could not renew the join code: ${errorText(e)}`))
+})
+
 export function isHostingPort(port: number): boolean {
   return hosting?.port === port
 }
@@ -205,29 +244,79 @@ function cleanCode(code: string): string {
   return String(code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)
 }
 
-/** Connects to the host behind a code; returns a local address ("127.0.0.1:port") for the game. */
+/** Opens a data channel for every Minecraft connection that came in before the host was reachable. */
+function openWaiting(j: Joined): void {
+  for (const ch of j.waiting) toWorker({ t: 'newch', sid: j.sid, ch })
+  j.waiting.clear()
+}
+
+/** One or more attempts at a direct connection to the host. Resolves true once connected. */
+function dial(j: Joined, tries: number): Promise<boolean> {
+  j.dialing ??= (async () => {
+    for (let n = 1; n <= tries && joined === j; n++) {
+      toWorker({ t: 'end', sid: j.sid })
+      j.sid = randomUUID()
+      j.state = 'connecting'
+      log.info(`join ${j.code}: connecting to the host (try ${n})`)
+      toWorker({ t: 'join', sid: j.sid })
+      for (let i = 0; i < 48 && joined === j; i++) {
+        await new Promise((r) => setTimeout(r, 250))
+        if ((j.state as string) === 'connected') return true
+        if (j.state === 'failed') break
+      }
+    }
+    return false
+  })().finally(() => (j.dialing = undefined))
+  return j.dialing
+}
+
+function redial(j: Joined): void {
+  if (joined !== j || j.dialing) return
+  for (const s of j.sockets.values()) s.destroy() // Minecraft shows its own "disconnected" screen
+  void dial(j, 4).then((ok) => {
+    if (joined !== j) return
+    log.info(`join ${j.code}: ${ok ? 'connected again' : 'could not reconnect'}`)
+    if (ok) return
+    void leave()
+    toast('error', 'Lost the connection to the host', 'Enter the code again to rejoin.')
+  })
+}
+
+/**
+ * Connects to the host behind a code and makes sure their Minecraft server answers through the
+ * connection. Returns a local address ("127.0.0.1:port") for the game.
+ */
 export async function join(code: string): Promise<string> {
   await leave()
   const c = cleanCode(code)
+  // your own server: there is nothing to connect, Minecraft can go straight to it
+  if (hosting?.code === c) {
+    const address = `127.0.0.1:${hosting.port}`
+    ownJoin = true
+    publish({ joined: { code: c, address, state: 'connected' } })
+    return address
+  }
   await lookup(c)
   await ensureWorker()
-  const sid = randomUUID()
-  const j: Joined = { sid, code: c, server: createServer(), localPort: 0, sockets: new Map(), pending: new Map(), state: 'connecting', n: 0 }
+  const j: Joined = { sid: randomUUID(), code: c, server: createServer(), localPort: 0, sockets: new Map(), pending: new Map(), waiting: new Set(), state: 'connecting', n: 0 }
   joined = j
   j.server.on('connection', (sock) => {
     const ch = `c${++j.n}`
     sock.setNoDelay(true)
     j.sockets.set(ch, sock)
     j.pending.set(ch, [])
-    toWorker({ t: 'newch', sid, ch })
+    if (j.state === 'connected') toWorker({ t: 'newch', sid: j.sid, ch })
+    else j.waiting.add(ch)
     sock.on('data', (b: Buffer) => {
       const pend = j.pending.get(ch)
       if (pend) pend.push(b)
-      else toWorker({ t: 'data', sid, ch, b })
+      else toWorker({ t: 'data', sid: j.sid, ch, b })
     })
     sock.on('close', () => {
       j.sockets.delete(ch)
-      toWorker({ t: 'close', sid, ch })
+      j.pending.delete(ch)
+      j.waiting.delete(ch)
+      toWorker({ t: 'close', sid: j.sid, ch })
     })
     sock.on('error', () => sock.destroy())
   })
@@ -237,22 +326,32 @@ export async function join(code: string): Promise<string> {
   })
   const addr = j.server.address()
   j.localPort = typeof addr === 'object' && addr ? addr.port : 0
-  publish({ joined: { code: c, address: `127.0.0.1:${j.localPort}`, state: 'connecting' } })
-  toWorker({ t: 'join', sid })
-  // wait for the direct connection (or give a clear error)
-  for (let i = 0; i < 60; i++) {
-    await new Promise((r) => setTimeout(r, 250))
+  const address = `127.0.0.1:${j.localPort}`
+  publish({ joined: { code: c, address, state: 'connecting' } })
+  if (!(await dial(j, 3))) {
     if (joined !== j) throw new Error('Cancelled')
-    if (j.state === 'connected') return `127.0.0.1:${j.localPort}`
-    if (j.state === 'failed') break
+    await leave()
+    throw new Error(
+      "Couldn't make a direct connection to the host. Both networks need to allow peer-to-peer (most home Wi-Fi does; some school, work or mobile networks block it). The host can turn on a playit.gg address for you instead."
+    )
   }
-  await leave()
-  throw new Error(
-    "Couldn't make a direct connection to the host. Both networks need to allow peer-to-peer (most home Wi-Fi does; some school, work or mobile networks block it). The host can also open their port instead."
-  )
+  // "connected" so far only means the two launchers found each other: ask the server itself
+  let st = await pingServer(address, 6000)
+  if (!st.online) st = await pingServer(address, 6000)
+  if (joined !== j) throw new Error('Cancelled')
+  if (!st.online) {
+    await leave()
+    throw new Error("Reached your friend's PC, but their Minecraft server didn't answer. Ask them to check that it is running, then try again.")
+  }
+  log.info(`join ${c}: server answers (${st.version ?? 'unknown version'}) at ${address}`)
+  return address
 }
 
 export async function leave(): Promise<void> {
+  if (ownJoin) {
+    ownJoin = false
+    publish({ joined: undefined })
+  }
   const j = joined
   if (!j) return
   joined = undefined

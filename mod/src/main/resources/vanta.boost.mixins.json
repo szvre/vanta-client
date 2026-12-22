@@ -1,0 +1,8 @@
+{
+	"required": false,
+	"minVersion": "0.8",
+	"package": "com.vantaclient.mixin.boost",
+	"compatibilityLevel": "JAVA_21",
+	"client": ["FlipFrameMixin", "HealthIndicatorsMixin", "IdentifierMixin", "RingBufferMixin", "SodiumDrawMixin", "SodiumNvidiaMixin", "SodiumStackMixin", "XaeroMapMixin"],
+	"injectors": { "defaultRequire": 0 }
+}

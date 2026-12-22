@@ -5,7 +5,16 @@ plugins {
 base { archivesName = project.archives_base_name }
 version = "${project.version}+${project.minecraft_version}"
 
+repositories {
+	exclusiveContent {
+		forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+		filter { includeGroup 'maven.modrinth' }
+	}
+}
+
 dependencies {
+	// only to compile Vanta Boost against Sodium's classes; Vanta runs without Sodium too
+	modCompileOnly "maven.modrinth:sodium:${project.sodium_version}"
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	mappings loom.officialMojangMappings()
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"

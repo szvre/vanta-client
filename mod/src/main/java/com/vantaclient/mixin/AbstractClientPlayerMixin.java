@@ -23,6 +23,7 @@ public abstract class AbstractClientPlayerMixin {
 		// a skin just applied in the Wardrobe shows right away (Mojang's copy loads next start)
 		PlayerSkin own = com.vantaclient.skin.SkinStore.ownOverride();
 		if (own != null) s = new PlayerSkin(own.body(), s.cape(), s.elytra(), own.model(), s.secure());
+		if (com.vantaclient.skin.Capes.officialChanged()) s = new PlayerSkin(s.body(), com.vantaclient.skin.Capes.officialNow(), s.elytra(), s.model(), s.secure());
 		ClientAsset.Texture cape = VantaClient.localCape();
 		if (cape != null) s = new PlayerSkin(s.body(), cape, s.elytra(), s.model(), s.secure());
 		cir.setReturnValue(s);

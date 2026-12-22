@@ -7,6 +7,7 @@ import type { WifiModeStatus } from '@shared/types'
 import { resourcePath, paths } from '../core/paths'
 import { emit, toast } from '../core/events'
 import { logger, errorText } from '../core/log'
+import { powerMonitor } from 'electron'
 import { getSettings, onSettingsChange, updateSettings } from '../settings'
 
 const run = promisify(execFile)
@@ -19,7 +20,7 @@ export const STATE_DIR = process.env['VANTA_NETWORK_DIR'] ?? join(programData, '
 const INBOX = join(STATE_DIR, 'inbox')
 const HELPER_SCRIPT = process.env['VANTA_HELPER_SCRIPT'] ?? join(programFiles, 'VantaClient', 'NetworkHelper', 'vanta-network-helper.ps1')
 const LEGACY_SCRIPT = join(programFiles, 'MinecraftWifiMode', 'minecraft-wifi-auto.ps1')
-export const BUNDLED_HELPER_VERSION = '1.1.0'
+export const BUNDLED_HELPER_VERSION = '1.2.0'
 
 interface HelperStatus {
   version?: string
@@ -137,6 +138,8 @@ export function gameStopped(pid: number): void {
 }
 
 export function pushConfig(): void {
+  // a test profile (own data folder) must not change the real helper's settings
+  if (process.env['VANTA_DATA_DIR'] && !process.env['VANTA_NETWORK_DIR']) return
   const s = getSettings().wifiMode
   writeInbox('config.json', { enabled: s.enabled, scope: s.scope })
 }
@@ -224,6 +227,14 @@ export function initWifiMode(): void {
       setTimeout(() => emit('wifi', null), 3500)
     }
   })
+  // After a game the helper leaves Wi-Fi scanning off, because turning it on cuts the connection for
+  // about 4 seconds. Nobody at the PC for 10 minutes is a good moment for it.
+  setInterval(() => {
+    if (process.env['VANTA_DATA_DIR'] && !process.env['VANTA_NETWORK_DIR']) return
+    if (powerMonitor.getSystemIdleTime() < 600) return
+    const st = readHelperStatus()
+    if (st?.version === BUNDLED_HELPER_VERSION && st.scansOff && !st.tracked?.length) writeInbox('restore.json', { idle: true })
+  }, 60_000).unref()
   // keep the helper's copy of the settings current
   if (helperInstalled()) pushConfig()
   // Wi-Fi mode comes with Vanta: the first time it opens (and once after an update that brings a
@@ -233,6 +244,7 @@ export function initWifiMode(): void {
 }
 
 async function autoSetup(): Promise<void> {
+  if (process.env['VANTA_DATA_DIR']) return // a test profile must not install anything on the PC
   const s = getSettings()
   if (process.platform !== 'win32' || !s.wifiMode.enabled || s.wifiHelperAutoAsked === BUNDLED_HELPER_VERSION) return
   const st = readHelperStatus()

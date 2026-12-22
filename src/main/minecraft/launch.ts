@@ -15,7 +15,7 @@ import { buildArgs, loggingArgument, splitArgs } from './args'
 import { javaComponent, requiredJavaMajor } from './versionjson'
 import { Log4jParser } from './log4j'
 import { ensureRuntime, probeJava } from '../java/runtime'
-import { getAccounts, getSession, msaClientId } from '../auth/accounts'
+import { getAccounts, getSession, msaClientId, refreshProfile } from '../auth/accounts'
 import { getSettings } from '../settings'
 import { profileJvmArgs, profileUsesHighPriority } from '../performance/profiles'
 import { setBackgroundQuiet, setLauncherQuiet } from '../performance/quiet'
@@ -26,6 +26,7 @@ import { planInstall, executePlan } from '../modrinth/mods'
 import { gameStarted, gameStopped } from '../network/wifimode'
 import { onGameSession, serviceUrl } from '../social'
 import { bridgeEnv } from '../bridge'
+import { gameListens, pushToGames } from '../bridge/events'
 
 const log = logger('launch')
 
@@ -34,6 +35,8 @@ interface Running {
   proc?: ChildProcess
   tail: string[]
   stopRequested: boolean
+  /** a server this game was asked to join, until it is in (or could not get in) */
+  joining?: { address: string; name: string; connecting: boolean; pushed: boolean }
 }
 
 const running = new Map<string, Running>()
@@ -82,11 +85,20 @@ function loaderVersionFromId(loader: Instance['loader'], id: string, mc: string)
   return undefined
 }
 
-export async function launchInstance(id: string, opts: { server?: string } = {}): Promise<void> {
+export async function launchInstance(id: string, opts: { server?: string; serverName?: string } = {}): Promise<void> {
+  // the game is already open: join from there instead of starting a second one
+  const open = running.get(id)
+  if (opts.server && open && open.session.status === 'running') {
+    if (!gameListens(id)) throw new Error(`Minecraft is already open. In the game, go to Multiplayer > Direct Connection and join ${opts.server}`)
+    open.joining = { address: opts.server, name: opts.serverName ?? opts.server, connecting: false, pushed: true }
+    pushToGames({ type: 'join', instance: id, address: opts.server, name: opts.serverName ?? 'Server' })
+    if (open.proc?.pid) bringGameToFront(open.proc.pid)
+    return
+  }
   if (running.has(id) && ['preparing', 'launching', 'running', 'stopping'].includes(running.get(id)!.session.status)) {
     throw new Error('This instance is already running')
   }
-  const r: Running = { session: { instanceId: id, status: 'preparing', startedAt: Date.now() }, tail: [], stopRequested: false }
+  const r: Running = { session: { instanceId: id, status: 'preparing', startedAt: Date.now() }, tail: [], stopRequested: false, joining: opts.server ? { address: opts.server, name: opts.serverName ?? opts.server, connecting: false, pushed: false } : undefined }
   running.set(id, r)
   emit('game', r.session)
   try {
@@ -104,6 +116,37 @@ export async function launchInstance(id: string, opts: { server?: string } = {})
   }
 }
 
+/**
+ * Watches the game's log while it joins a server Vanta sent it to: says so when it could not get
+ * in, and asks the game again (through the Vanta mod) if it reached the title screen without joining.
+ */
+function followJoin(id: string, r: Running, line: string): void {
+  const j = r.joining
+  if (!j) return
+  if (/Connecting to \S+, \d+/.test(line)) j.connecting = true
+  const refused = /Couldn't connect to server|disconnected with reason: (.+)$/.exec(line)
+  if (j.connecting && refused) {
+    r.joining = undefined
+    const why = (refused[1] ?? 'The server did not answer.').trim()
+    toast('error', `Couldn't join ${j.name}`, /outdated|incompatible/i.test(why) ? `${why}. Use an instance with the server's Minecraft version.` : why)
+    return
+  }
+  if (j.connecting && /Loaded \d+ advancements|\[CHAT\]/.test(line)) {
+    r.joining = undefined
+    log.info(`${id} is in ${j.name}`)
+    return
+  }
+  if (!j.connecting && !j.pushed && /Sound engine started|Vanta: title screen ready/.test(line)) {
+    j.pushed = true
+    setTimeout(() => {
+      if (r.joining !== j || j.connecting || r.session.status !== 'running') return
+      log.info(`${id} did not start joining ${j.name} by itself: asking it to`)
+      if (gameListens(id)) pushToGames({ type: 'join', instance: id, address: j.address, name: j.name })
+      else toast('info', 'Minecraft is open but not in the server', `Go to Multiplayer > Direct Connection and join ${j.address}`)
+    }, 12000)
+  }
+}
+
 function checkStop(r: Running): void {
   if (r.stopRequested) throw new Error('Launch stopped')
 }
@@ -117,6 +160,9 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
   const accountId = accounts.activeId
   if (!accountId) throw new Error('Add a Microsoft account first (right sidebar → Add account).')
   consoleLine(id, 'vanta', 'Checking your Minecraft session')
+  // the newest username and skin (a few seconds at most; the saved ones when Mojang is slow)
+  await getSession(accountId)
+  await Promise.race([refreshProfile(accountId).then(() => emit('accounts', null)).catch(() => undefined), new Promise((res) => setTimeout(res, 4000))])
   const auth = await getSession(accountId)
   checkStop(r)
 
@@ -288,6 +334,7 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
         consoleLine(id, level === 'ERROR' || level === 'FATAL' || stream === 'err' ? 'err' : 'out', text)
         const conn = /Connecting to ([^,\s]+), (\d+)/.exec(text)
         if (conn) onGameSession(r.session, conn[2] === '25565' ? conn[1] : `${conn[1]}:${conn[2]}`)
+        if (r.joining) followJoin(id, r, text)
         if (r.session.status === 'launching' && /Sound engine started|Connecting to \S+, \d+|Vanta: title screen ready/.test(text)) {
           update(r, { status: 'running' })
         }

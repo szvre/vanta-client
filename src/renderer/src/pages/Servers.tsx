@@ -102,7 +102,7 @@ function JoinBox() {
   const java = instances.filter((i) => i.loader !== undefined)
   const match = found ? java.filter((i) => i.mcVersion === found.version) : []
   useEffect(() => {
-    if (found) setInst((cur) => cur ?? match.find((i) => i.id === selectedId)?.id ?? match[0]?.id ?? java[0]?.id)
+    if (found) setInst(match.find((i) => i.id === selectedId)?.id ?? match[0]?.id ?? '')
   }, [found])
   const look = async () => {
     setBusy(true)
@@ -144,18 +144,19 @@ function JoinBox() {
             <b>{found.name}</b> <span className="muted">by {found.host} · Minecraft {found.version}</span>
           </span>
           <select className="select" style={{ width: 220 }} value={inst} onChange={(e) => setInst(e.target.value)}>
-            {java.map((i) => (
+            {match.map((i) => (
               <option key={i.id} value={i.id}>
-                {i.name} ({i.mcVersion}){i.mcVersion !== found.version ? ' – other version' : ''}
+                {i.name} ({i.mcVersion})
               </option>
             ))}
+            {match.length === 0 && <option value="">New instance ({found.version})</option>}
           </select>
           <button
             className="btn primary"
-            disabled={!inst || busy}
+            disabled={busy}
             onClick={async () => {
               setBusy(true)
-              await run(() => api.p2pJoin(code, inst!), 'Connected. Minecraft is starting…')
+              await run(() => api.p2pJoin(code, inst || undefined), 'The server answers. Minecraft takes you in…')
               setBusy(false)
             }}
           >
@@ -167,7 +168,8 @@ function JoinBox() {
         <div className="row join-found">
           <span className={cls('dot', p2p.joined.state === 'connected' && 'on')} />
           <span className="grow">
-            {p2p.joined.state === 'connected' ? 'Connected to' : 'Connecting to'} <b>{p2p.joined.code}</b>
+            {p2p.joined.state === 'connected' ? 'Connection open to' : 'Connecting to'} <b>{p2p.joined.code}</b>
+            {p2p.joined.state === 'connected' && <span className="hint"> · in Minecraft: {p2p.joined.address}</span>}
           </span>
           <button className="btn sm" onClick={() => run(() => api.p2pLeave())}>
             Disconnect
@@ -366,7 +368,7 @@ function InviteCard({ server, st, reload, copy }: { server: HostedServer; st: Ho
         <span className="invite-n">1</span>
         <div className="grow">
           <div className="invite-t">Friends on your Wi-Fi</div>
-          <AddressRow value={st.lanAddress ?? 'Start the server first'} onCopy={copy} disabled={!st.lanAddress} />
+          {st.lanAddress ? <AddressRow value={st.lanAddress} onCopy={copy} /> : <div className="hint">You get an address when the server is running.</div>}
         </div>
       </div>
       <div className="invite-step">
@@ -392,7 +394,7 @@ function InviteCard({ server, st, reload, copy }: { server: HostedServer; st: Ho
           ) : p2p?.hosting ? (
             <>
               <div className="addr-row">
-                <code className="join-code">{p2p.hosting.code}</code>
+                <span className="addr-text join-code">{p2p.hosting.code}</span>
                 <button className="icon-btn" title="Copy" onClick={() => copy(p2p.hosting!.code)}>
                   <Copy size={14} />
                 </button>
@@ -496,7 +498,7 @@ function InviteCard({ server, st, reload, copy }: { server: HostedServer; st: Ho
 function AddressRow({ value, onCopy, disabled }: { value: string; onCopy: (v: string) => void; disabled?: boolean }) {
   return (
     <div className="addr-row">
-      <code className={cls(disabled && 'faint')}>{value}</code>
+      <span className={cls('addr-text', disabled && 'faint')}>{value}</span>
       <button className="icon-btn" disabled={disabled} title="Copy" onClick={() => onCopy(value)}>
         <Copy size={14} />
       </button>

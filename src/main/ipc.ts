@@ -24,6 +24,7 @@ import * as skins from './skins'
 import * as shots from './screenshots'
 import * as wifi from './network/wifimode'
 import * as bedrock from './bedrock'
+import { bedrockAccount, openXboxApp } from './bedrock/account'
 import * as servers from './servers'
 import * as hosting from './hosting'
 import * as p2p from './p2p'
@@ -251,8 +252,13 @@ const handlers: VantaApi = {
   p2pStopHost: () => p2p.stopHosting(),
   p2pLookup: (code) => p2p.lookup(String(code)),
   async p2pJoin(code, instanceId) {
+    const host = await p2p.lookup(String(code))
     const address = await p2p.join(String(code))
-    if (instanceId) await launchInstance(String(instanceId), { server: address })
+    // no instance with the server's version: make one (Fabric, with the usual performance mods)
+    let id = instanceId ? String(instanceId) : ''
+    if (!id) id = store.createInstanceRecord({ name: `Minecraft ${host.version}`, mcVersion: host.version, loader: 'fabric' }).id
+    emit('instances', null)
+    await launchInstance(id, { server: address, serverName: host.name })
     return address
   },
   p2pLeave: () => p2p.leave(),
@@ -419,6 +425,8 @@ const handlers: VantaApi = {
   },
 
   bedrockStatus: () => bedrock.bedrockStatus(),
+  bedrockAccount: () => bedrockAccount(),
+  openXboxApp: () => openXboxApp(),
   launchBedrock: (e) => bedrock.launchBedrock(e),
   async bedrockGraphics() {
     return bedrock.readGraphics() ?? null

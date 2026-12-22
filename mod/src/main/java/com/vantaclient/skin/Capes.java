@@ -54,13 +54,17 @@ public final class Capes {
 	/** Shows an official cape (null hides your cape). Returns null on success or an error message. */
 	public static CompletableFuture<String> setOfficial(String capeId) {
 		String token = Minecraft.getInstance().getUser().getAccessToken();
+		java.util.UUID uuid = Minecraft.getInstance().getUser().getProfileId();
 		HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(PROFILE + "/capes/active")).timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer " + token);
 		HttpRequest req = capeId == null ? b.DELETE().build()
 				: b.header("Content-Type", "application/json").PUT(HttpRequest.BodyPublishers.ofString("{\"capeId\":\"" + capeId.replaceAll("[^A-Za-z0-9-]", "") + "\"}")).build();
 		return HTTP.sendAsync(req, HttpResponse.BodyHandlers.ofString()).handle((r, t) -> {
 			if (t != null) return "Could not reach Mojang's profile service.";
 			int s = r.statusCode();
-			if (s == 200 || s == 204) return null;
+			if (s == 200 || s == 204) {
+				SkinStore.tellLauncher(uuid);
+				return null;
+			}
 			if (s == 401) return "Your sign-in has expired. Start the game from the Vanta launcher again.";
 			if (s == 429) return "Mojang says too many changes. Wait a minute and try again.";
 			return "Mojang answered HTTP " + s + ".";
@@ -74,6 +78,11 @@ public final class Capes {
 	public static void officialWorn(net.minecraft.resources.Identifier tex) {
 		officialNow = tex == null ? null : new net.minecraft.core.ClientAsset.ResourceTexture(tex, tex);
 		officialChanged = true;
+	}
+
+	static void clearWorn() {
+		officialNow = null;
+		officialChanged = false;
 	}
 
 	public static boolean officialChanged() { return officialChanged; }

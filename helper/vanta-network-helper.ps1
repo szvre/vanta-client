@@ -8,7 +8,11 @@
 #   On many adapters each scan causes 3-5 s bursts of 300-500 ms ping. While a Minecraft client
 #   launched by Vanta is running, the helper turns background scanning off on the Wi-Fi adapter(s)
 #   (netsh wlan set autoconfig enabled=no). If Wi-Fi drops, scanning is turned back on so Windows
-#   can reconnect, then off again. When the game closes, scanning goes back on.
+#   can reconnect, then off again.
+#   Turning scanning back ON makes many adapters reconnect, which cuts the internet for about 4 s
+#   (measured 22 December 2026). So since 1.2.0 it stays off after the game closes and only goes back
+#   on when that hurts nobody: Wi-Fi dropped anyway, the launcher says the PC is idle or asks for it
+#   (restore.json), Wi-Fi mode is switched off, or 3 hours after the last game.
 #   Since 1.1.0 it also sets Windows' "Wireless Adapter Settings > Power Saving Mode" (power plan)
 #   to Maximum Performance while the game runs, so any Wi-Fi adapter stops dozing between packets,
 #   and puts the old values back when the game closes (saved in power-restore.json, so a crash or
@@ -32,7 +36,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$HelperVersion = '1.1.0'
+$HelperVersion = '1.2.0'
+$HoldHours = 3           # after the last game: longest time scanning stays off (see below)
 $inbox = Join-Path $StateDir 'inbox'
 $statusFile = Join-Path $StateDir 'status.json'
 $logFile = Join-Path $StateDir 'helper.log'
@@ -127,6 +132,7 @@ function Get-AnyClientRunning {
 $config = @{ enabled = $true; scope = 'vanta' }
 $tracked = @{}          # pid -> instance name
 $scansOff = $false
+$holdUntil = $null       # no game any more, scans still off until then
 $suspended = $false     # "restore now" pressed: stay on until a new game session arrives
 $lastEvent = ''
 $lastStatus = ''
@@ -151,8 +157,10 @@ function Read-Inbox {
             elseif ($f.Name -eq 'restore.json') {
                 Remove-Item $f.FullName -Force
                 $script:suspended = $true
+                if ($json.idle -and $null -eq $holdUntil) { continue }   # only meant for the time after a game
+                $script:holdUntil = $null
                 if ($scansOff) { Set-Scans $true; $script:scansOff = $false }
-                Write-Log 'Restore requested from Vanta: Wi-Fi scans ON (until the next game starts)'
+                Write-Log $(if ($json.idle) { 'The PC is idle: Wi-Fi scans ON' } else { 'Restore requested from Vanta: Wi-Fi scans ON (until the next game starts)' })
             }
             elseif ($f.Name -match '^session-(\d{1,7})\.json$') {
                 $procId = [int]$Matches[1]
@@ -236,13 +244,20 @@ try {
             Update-Tracked
             $game = ($tracked.Count -gt 0) -or ($config.scope -eq 'any' -and (Get-AnyClientRunning))
             $wantOff = $config.enabled -and $game -and -not $suspended
+            if ($wantOff) { $holdUntil = $null }
             if ($wantOff -and -not $scansOff) {
                 if (Test-WifiUp) { Set-Scans $false; $scansOff = $true; Enter-WifiPerformance; Write-Log 'Minecraft running: Wi-Fi background scans OFF' }
             }
             elseif (-not $wantOff -and $scansOff) {
-                Set-Scans $true; $scansOff = $false
                 Exit-WifiPerformance
-                Write-Log $(if (-not $config.enabled) { 'Wi-Fi mode disabled: scans ON' } else { 'No game running: Wi-Fi background scans ON' })
+                if ($config.enabled -and $null -eq $holdUntil) {
+                    $holdUntil = (Get-Date).AddHours($HoldHours)
+                    Write-Log 'No game running: scans stay OFF for now (turning them on would cut the connection for a few seconds)'
+                }
+                if (-not $config.enabled -or (Get-Date) -ge $holdUntil -or -not (Test-WifiUp)) {
+                    Set-Scans $true; $scansOff = $false; $holdUntil = $null
+                    Write-Log $(if (-not $config.enabled) { 'Wi-Fi mode disabled: scans ON' } else { 'No game running: Wi-Fi background scans ON' })
+                }
             }
             elseif ($scansOff -and -not (Test-WifiUp)) {
                 Write-Log 'Wi-Fi dropped during game: scans ON so Windows can reconnect'
