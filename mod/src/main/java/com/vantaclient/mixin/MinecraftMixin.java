@@ -17,11 +17,15 @@ public abstract class MinecraftMixin {
 		else com.vantaclient.perf.Freezes.pause();
 	}
 
+	@Inject(method = "destroy", at = @At("HEAD"), require = 0) // 26.3 has no driver part and another name for it
+	private void vanta$closing(CallbackInfo ci) { com.vantaclient.perf.DriverBoost.ended(); }
+
 	@Inject(method = "tick", at = @At("TAIL"))
 	private void vanta$tick(CallbackInfo ci) {
 		com.vantaclient.util.TitleBar.tick();
 		com.vantaclient.perf.DriverBoost.tick();
 		if (SelfTest.ACTIVE) SelfTest.tick((Minecraft) (Object) this);
+		if (com.vantaclient.dev.StressTest.ACTIVE) com.vantaclient.dev.StressTest.tick((Minecraft) (Object) this);
 		if (com.vantaclient.dev.MenuTest.ACTIVE) com.vantaclient.dev.MenuTest.tick((Minecraft) (Object) this);
 		com.vantaclient.online.VantaOnline.tick((Minecraft) (Object) this);
 		com.vantaclient.online.Social.tick((Minecraft) (Object) this);

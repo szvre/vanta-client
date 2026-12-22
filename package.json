@@ -1,6 +1,6 @@
 {
   "name": "vanta-client",
-  "version": "0.4.0",
+  "version": "0.2.0",
   "description": "Vanta Client — Minecraft launcher and in-game client",
   "main": "out/main/index.js",
   "scripts": {
@@ -18,6 +18,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.156.0",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.8.0",
     "electron-builder": "^26.18.0",
@@ -34,6 +35,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "skinview3d": "^3.4.2",
+    "three": "^0.156.0",
     "yauzl": "^3.4.0"
   },
   "productName": "Vanta Client"

@@ -1,4 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { fitMods } from './modrinth/fit'
+import { aimSources } from './instances/aim'
 import { execFile } from 'child_process'
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { extname, join } from 'path'
@@ -188,6 +190,9 @@ const handlers: VantaApi = {
     return (await probeJava(path)) ?? null
   },
 
+  async aimSources() {
+    return aimSources()
+  },
   async listInstances() {
     return store.listInstances()
   },
@@ -300,7 +305,10 @@ const handlers: VantaApi = {
   projectVersions: (id, loaders, gv) => mr.projectVersions(id, loaders, gv),
   dependencyProjects: (ids) => mr.projects(ids),
   planInstall: (instanceId, projectId, versionId, type) => mods.planInstall(instanceId, projectId, versionId, type),
-  executeInstall: (instanceId, plan, type, replaceFile) => mods.executePlan(instanceId, plan, type, replaceFile),
+  async executeInstall(instanceId, plan, type, replaceFile) {
+    await mods.executePlan(instanceId, plan, type, replaceFile)
+    if (!type || type === 'mod') await fitMods(instanceId, (line) => toast('info', 'Mods', line))
+  },
   listContent: (instanceId, type, checkUpdates) => mods.listInstalled(instanceId, type, checkUpdates),
   async setContentEnabled(instanceId, fileName, enabled, type) {
     mods.setEnabled(instanceId, fileName, enabled, type)

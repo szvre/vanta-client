@@ -525,11 +525,11 @@ function AccountsTab({ s }: { s: S }) {
   const [svc, setSvc] = useState(s.serviceUrl ?? '')
   const [advanced, setAdvanced] = useState(!info?.msaConfigured)
   const conn =
-    social.connection === 'online' ? 'Connected' : social.connection === 'connecting' ? 'Connecting…' : social.connection === 'unconfigured' ? 'Not set up' : social.connection === 'no-account' ? 'Needs an account' : social.error ?? 'Offline'
+    social.connection === 'online' ? 'Connected' : social.connection === 'connecting' ? 'Connecting…' : social.connection === 'unconfigured' ? 'Not set up' : social.connection === 'no-account' ? 'Needs an account' : 'Offline'
   return (
     <>
       <div className="section-label" style={{ marginTop: 4 }}>Friends and online</div>
-      <Row t="Vanta online service" d={<>Powers friends, chat and the Vanta logo in the tab list.</>}>
+      <Row t="Vanta online service" d={<>Powers friends, chat and the Vanta logo in the tab list.{social.connection !== 'online' && social.error && <span className="warn-text"> {social.error}</span>}</>}>
         <span className={cls('chip', social.connection === 'online' ? 'ok' : 'warn')}>{conn}</span>
       </Row>
       <Row t="Share the server I'm on with friends" d="Friends see which server you joined next to your status. Turn off to only show the game.">
@@ -548,13 +548,10 @@ function AccountsTab({ s }: { s: S }) {
         ) : (
           <div className="list">
             {accounts.accounts.map((a) => (
-              <div key={a.id} className="list-item">
+              <div key={a.id} className="list-item acc-item">
                 <SkinHead skinUrl={a.skinUrl} size={30} />
                 <div className="grow">
-                  <div style={{ fontWeight: 600 }}>{a.name}</div>
-                  <div className="faint mono" style={{ fontSize: 11 }}>
-                    {a.id}
-                  </div>
+                  <div className="ellipsis" style={{ fontWeight: 600 }}>{a.name}</div>
                 </div>
                 {a.needsReauth ? <span className="chip warn">Sign in again</span> : <span className="chip ok">Signed in</span>}
                 {a.id === accounts.activeId ? (

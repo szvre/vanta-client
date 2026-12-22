@@ -475,7 +475,7 @@ public final class MainMenu {
 				{"image", "Screenshots", (Runnable) this::photos}, {"languages", "Language", (Runnable) this::language}, {"person-standing", "Accessibility", (Runnable) this::access}, {"power", "Quit game", (Runnable) this::quit}};
 		int step = 66, len = (dock.length - 1) * step + 80, space = x - 40;
 		int dw = rail ? 80 : len, dh = rail ? len : 80;
-		int dx = rail ? W - Math.round(space * 0.54f) - 40 : cx - dw / 2, dy = rail ? 512 - up - dh / 2 : H - 136; // at the side: between the middle of the buttons and that of the player
+		int dx = rail ? W - Math.round(space * 0.54f) - 40 : cx - dw / 2, dy = rail ? 543 - up - dh / 2 : H - 136; // at the side: from the player's head to the feet
 		decor.add(g -> {
 			round(g, dx, dy, dw, dh, 20, 0xCC0B0D16);
 			ring(g, dx, dy, dw, dh, 20, 0x1FFFFFFF);
@@ -483,10 +483,10 @@ public final class MainMenu {
 		});
 		for (int i = 0; i < dock.length; i++) {
 			String ic = (String) dock[i][0];
-			boolean first = i == 0, off = i == dock.length - 1;
+			boolean off = i == dock.length - 1;
 			tip(add(dx + 10 + (rail ? 0 : i * step), dy + 10 + (rail ? i * step : 0), 60, 60, (String) dock[i][1], (g, xx, yy, w, h, hv) -> {
-				if (first || hv > 0.02f) round(g, xx, yy, w, h, 16, first ? Ui.alpha(Ui.accent(), Math.round(0x38 + 0x40 * hv)) : off ? Ui.alpha(0xFFF87171, Math.round(0x40 * hv)) : Ui.alpha(0xFFFFFFFF, Math.round(28 * hv)));
-				icon(g, ic, xx + 30, yy + 30, 26, first ? light() : Ui.mix(0xFFC5C8D8, off ? 0xFFFFA0A0 : 0xFFFFFFFF, hv));
+				if (hv > 0.02f) round(g, xx, yy, w, h, 16, off ? Ui.alpha(0xFFF87171, Math.round(0x40 * hv)) : Ui.alpha(0xFFFFFFFF, Math.round(28 * hv)));
+				icon(g, ic, xx + 30, yy + 30, 26, Ui.mix(0xFFC5C8D8, off ? 0xFFFFA0A0 : 0xFFFFFFFF, hv));
 			}, (Runnable) dock[i][2]));
 		}
 		// your player on the left, in the middle of the space beside the buttons

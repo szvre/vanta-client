@@ -52,12 +52,13 @@ It is not affiliated with or endorsed by Mojang Studios or Microsoft.
 - **In-game client** (Fabric 1.21.11 and 26.3): Right Shift opens the Vanta menu and a drag-and-drop HUD editor with modules like FPS, a frame-time graph, ping, coordinates, keystrokes and armour (as a list, or in hotbar boxes next to your hotbar), plus a Performance page with one-click setups that never change how the game looks (Lowest latency, Steady FPS, Restore visuals) and a 30-second in-game benchmark.
 - **Main menu**: eight designs plus Minecraft's original one, picked from pictures in the launcher (*Settings → Main menu*); a running game changes at once. Or hide every Vanta button so all menus look like plain Minecraft. The Windows title bar can be black (default), white or your own colour.
 - **Crosshair editor**: shape, size, gap, colour (white by default, black, inverted, your own or rainbow) and an optional outline, or draw one pixel by pixel. Crosshairs can be shared as a code.
-- **Speed mods by default**: new Fabric, NeoForge and Forge instances get Sodium (Embeddium on Forge) and the other optimisation mods that exist for their version. Remove or switch one off and Vanta leaves it that way.
+- **Speed mods by default**: new Fabric, NeoForge and Forge instances get Sodium (Embeddium on Forge) and the other optimisation mods that exist for their version. Remove or switch one off and Vanta leaves it that way. If a mod you add needs another version of one of them (Voxy and Nvidium need an older Sodium), Vanta swaps it; if they can't run together (VulkanMod and Sodium), Vanta's one is switched off until yours is gone.
 - **Screenshots**: a gallery for every instance.
 - **Skins**: a 3D preview, saved skin presets, and applying a skin to your own account through Mojang's skin API. The launcher and the open game show the same skins.
 - **Accounts**: switch, add or remove Microsoft accounts in the launcher, or from the account button in the game's main menu.
 - **Friends**: add friends by Minecraft username, chat, and see who is online and what they're playing.
 - **Servers**: host a Paper server on your PC with a dashboard, console and files. Friends join on your Wi-Fi, from anywhere with a Vanta join code, or through playit.gg like a normal server.
+- **Aim trainer**: a 3D trainer in the launcher with seven orb movements, using your own Minecraft sensitivity and field of view.
 - **Bedrock Edition**: launches the official Minecraft for Windows, with a Right Shift HUD overlay (FPS, CPS, keystrokes, ping and more) that shows only while you are playing, and an optional performance boost. Bedrock itself is never modified.
 - **Customisable**: themes, accent and card colours, interface size, Home card backgrounds (including your own picture), English and German.
 - **Vanta Boost** (1.21.11, on by itself): takes repeated waiting for the graphics card out of every frame, and lets NVIDIA's driver use a second processor core. Nothing looks different. On our test PC (i5-12400F, RTX 4060, 1280x720, a server with 80 mobs around, one run each) a plain Vanta instance went from 900 to 1767 FPS. Yours will differ, and big mod packs gain less.
@@ -101,7 +102,7 @@ Security:
 
 ## Status
 
-Version 0.4.0, in active development. Microsoft sign-in is approved for the Minecraft services APIs. Every loader is tested by booting it to the title screen: vanilla 1.21.11, Fabric 1.21.11 and 26.3, NeoForge 1.21.1 and Forge 1.20.1.
+Version 0.2.0, in active development. Microsoft sign-in is approved for the Minecraft services APIs. Every loader is tested by booting it to the title screen: vanilla 1.21.11, Fabric 1.21.11 and 26.3, NeoForge 1.21.1 and Forge 1.20.1.
 
 ## Legal
 

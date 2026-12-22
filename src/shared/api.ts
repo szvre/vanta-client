@@ -1,6 +1,7 @@
 import type {
   Account,
   AccountsState,
+  AimSource,
   AppInfo,
   BedrockAccount,
   BedrockGraphics,
@@ -85,6 +86,7 @@ export interface VantaApi {
 
   // instances
   listInstances(): Promise<Instance[]>
+  aimSources(): Promise<AimSource[]>
   createInstance(req: CreateInstanceRequest): Promise<Instance>
   updateInstance(id: string, patch: Partial<Instance>): Promise<Instance>
   setInstanceIcon(id: string, file: string): Promise<Instance>

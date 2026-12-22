@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import {
+import { Crosshair,
   Box,
   Camera,
   ChevronDown,
@@ -88,6 +88,7 @@ const NAV: { page: Page; label: string; icon: typeof Home }[] = [
   { page: 'screenshots', label: 'Screenshots', icon: ImageIcon },
   { page: 'friends', label: 'Friends', icon: Users },
   { page: 'servers', label: 'Servers', icon: ServerIcon },
+  { page: 'aim', label: 'Aim', icon: Crosshair },
   { page: 'bedrock', label: 'Bedrock', icon: Gamepad2 }
 ]
 

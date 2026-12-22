@@ -11,6 +11,7 @@ import { Mods } from './pages/Mods'
 import { Skins } from './pages/Skins'
 import { Screenshots } from './pages/Screenshots'
 import { Bedrock } from './pages/Bedrock'
+import { Aim } from './pages/Aim'
 import { Friends } from './pages/Friends'
 import { Servers } from './pages/Servers'
 import { BedrockOverlay } from './overlay/BedrockOverlay'
@@ -28,6 +29,7 @@ function Main() {
       {page === 'friends' && <Friends />}
       {page === 'servers' && <Servers />}
       {page === 'bedrock' && <Bedrock />}
+      {page === 'aim' && <Aim />}
       {page === 'settings' && <Settings />}
     </main>
   )

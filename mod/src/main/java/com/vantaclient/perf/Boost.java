@@ -17,7 +17,9 @@ public final class Boost {
 	private Boost() {}
 
 	private static final boolean OFF = Boolean.getBoolean("vanta.boost.off");
-	public static boolean fence = !OFF;
+	/** VulkanMod draws without OpenGL: a plain OpenGL call would end the game there. */
+	public static final boolean OPENGL = !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("vulkanmod");
+	public static boolean fence = !OFF && OPENGL;
 	private static boolean stack = !OFF;
 	private static boolean names = !OFF, looks = !OFF, maps = !OFF, writer = !OFF, sprites = !OFF;
 
@@ -30,7 +32,7 @@ public final class Boost {
 			case "writer" -> writer = on;
 			case "sprites" -> sprites = on;
 			case "indirect" -> IndirectDraws.enabled = on && IndirectDraws.ready();
-			case "fence" -> fence = on;
+			case "fence" -> fence = on && OPENGL;
 			case "stack" -> stack = on;
 			default -> { }
 		}

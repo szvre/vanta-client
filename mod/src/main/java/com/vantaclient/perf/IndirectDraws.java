@@ -1,6 +1,7 @@
 package com.vantaclient.perf;
 
 import com.vantaclient.VantaClient;
+import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL15C;
 import org.lwjgl.opengl.GL30C;
 import org.lwjgl.opengl.GL32C;
@@ -86,7 +87,9 @@ public final class IndirectDraws {
 		used = 0;
 		long f = fences[part];
 		if (f != 0) {
-			GL32C.glClientWaitSync(f, GL32C.GL_SYNC_FLUSH_COMMANDS_BIT, 1_000_000_000L);
+			// never write over a list the GPU still has to read, however long it takes
+			int r = GL32C.glClientWaitSync(f, GL32C.GL_SYNC_FLUSH_COMMANDS_BIT, 1_000_000_000L);
+			if (r == GL32C.GL_TIMEOUT_EXPIRED || r == GL32C.GL_WAIT_FAILED) GL11C.glFinish();
 			GL32C.glDeleteSync(f);
 			fences[part] = 0;
 		}

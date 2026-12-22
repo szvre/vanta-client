@@ -21,6 +21,7 @@ import { profileJvmArgs, profileUsesHighPriority } from '../performance/profiles
 import { setBackgroundQuiet, setLauncherQuiet } from '../performance/quiet'
 import { ensureVantaMod, removeVantaMod } from '../vanta/mod'
 import { ensureDefaultMods } from '../performance/defaults'
+import { fitMods } from '../modrinth/fit'
 import { firstStartOptions } from '../instances/firststart'
 import { mainWindow } from '../core/windows'
 import { gameStarted, gameStopped } from '../network/wifimode'
@@ -72,6 +73,7 @@ export async function installInstance(id: string, deep = false): Promise<Instanc
     saveInstance(fresh)
     task.finish()
     await ensureDefaultMods(id, (line) => consoleLine(id, 'vanta', line))
+    await fitMods(id, (line) => consoleLine(id, 'vanta', line))
     return getInstance(id)
   } catch (e) {
     task.fail(e)
@@ -227,6 +229,8 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
 
   // 4b. Mod Menu and the speed mods (new instances already have them; this catches older ones)
   await ensureDefaultMods(inst.id, (line) => consoleLine(id, 'vanta', line), () => checkStop(r))
+  // 4c. versions of mods that would keep the game from starting
+  await fitMods(inst.id, (line) => consoleLine(id, 'vanta', line))
 
   // 5. classpath: libraries + the client jar under the launched version's name
   const classpath: string[] = []

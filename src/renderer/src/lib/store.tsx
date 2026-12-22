@@ -4,7 +4,7 @@ import { THEMES, christmasSeason } from '@shared/types'
 import { api, on } from './api'
 import { setLanguage } from './i18n'
 
-export type Page = 'home' | 'mods' | 'skins' | 'screenshots' | 'friends' | 'servers' | 'bedrock' | 'settings'
+export type Page = 'home' | 'mods' | 'skins' | 'screenshots' | 'friends' | 'servers' | 'bedrock' | 'aim' | 'settings'
 
 interface Toast extends ToastMessage {
   id: number

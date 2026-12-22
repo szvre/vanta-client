@@ -12,6 +12,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class FlipFrameMixin {
 	@Inject(method = "flipFrame", at = @At("RETURN"))
 	private static void vanta$endFrame(CallbackInfo ci) {
+		if (!com.vantaclient.perf.Boost.OPENGL) return;
 		FrameFence.endFrame();
+		com.vantaclient.perf.DriverAnswers.nextFrame();
 	}
 }

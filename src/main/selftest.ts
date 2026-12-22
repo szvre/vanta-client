@@ -36,6 +36,7 @@ import * as mods from './modrinth/mods'
 import * as mr from './modrinth/api'
 import { installModrinthPack } from './modrinth/mrpack'
 import { ensureVantaMod, removeVantaMod, vantaSupported } from './vanta/mod'
+import { fitMods } from './modrinth/fit'
 import { ensureDefaultMods } from './performance/defaults'
 import { firstStartOptions } from './instances/firststart'
 import { deleteInstance, saveInstance } from './instances/store'
@@ -50,7 +51,7 @@ function say(m: string): void {
 }
 
 async function install(loader: Loader, mc: string, lv?: string) {
-  const name = `selftest ${loader} ${mc}`
+  const name = process.env['VANTA_SELFTEST_INSTANCE'] ?? `selftest ${loader} ${mc}`
   const existing = listInstances().find((i) => i.name === name)
   const inst = existing ?? createInstanceRecord({ name, mcVersion: mc, loader, loaderVersion: lv, vantaMod: true })
   const t0 = Date.now()
@@ -93,7 +94,7 @@ async function boot(loader: Loader, mc: string, ingame = false) {
     auth: { name: process.env['VANTA_SELFTEST_NAME'] ?? 'VantaSelfTest', uuid: '00000000000000000000000000000000', accessToken: '0', userType: 'msa' },
     memoryMb: 3072,
     extraJvm: ingame
-      ? [`-Dvanta.selftest=${process.env['VANTA_SELFTEST_MODE'] ?? 'screens'}`, ...(process.env['VANTA_SELFTEST_SERVER'] ? [`-Dvanta.selftest.server=${process.env['VANTA_SELFTEST_SERVER']}`] : []), `-Dvanta.launcher=${app.getVersion()}`, `-Dvanta.skins=${paths.skins()}`, `-Dvanta.menu=${menuFile()}`, ...(bridge.url ? [`-Dvanta.bridge=${bridge.url}`] : [])]
+      ? [`-Dvanta.selftest=${process.env['VANTA_SELFTEST_MODE'] ?? 'screens'}`, ...(process.env['VANTA_SELFTEST_SERVER'] ? [`-Dvanta.selftest.server=${process.env['VANTA_SELFTEST_SERVER']}`] : []), ...((process.env['VANTA_SELFTEST_JVM'] ?? '').split(' ').filter(Boolean)), `-Dvanta.launcher=${app.getVersion()}`, `-Dvanta.skins=${paths.skins()}`, `-Dvanta.menu=${menuFile()}`, ...(bridge.url ? [`-Dvanta.bridge=${bridge.url}`] : [])]
       : ['-Dvanta.selftest=true'],
     resolution: process.env['VANTA_SELFTEST_MODE'] === 'menus' ? { width: 1920, height: 1080, fullscreen: false } : { width: 960, height: 540, fullscreen: false },
     launcherName: 'vanta-client',
@@ -174,6 +175,34 @@ async function defaults(loader: Loader, mc: string) {
     check('an older instance without mods gets them', (await names(fresh.id)).length >= 3)
   }
   await deleteInstance(fresh.id)
+  return ok
+}
+
+/** Adds a mod the way a player does and looks at what became of the others:  --selftest=fit:voxy,nvidium */
+async function fit(projects: string[]) {
+  let ok = true
+  for (const p of projects) {
+    const name = `compat ${p}`
+    for (const old of listInstances().filter((i) => i.name === name)) await deleteInstance(old.id)
+    const inst = createInstanceRecord({ name, mcVersion: '1.21.11', loader: 'fabric', vantaMod: true })
+    await installInstance(inst.id)
+    const show = async () => (await mods.listInstalled(inst.id, 'mod')).map((m) => m.fileName).join(', ')
+    say(`${p} before: ${await show()}`)
+    const plan = await mods.planInstall(inst.id, p, undefined, 'mod')
+    say(`  plan problems=${JSON.stringify(plan.problems)} conflicts=${JSON.stringify(plan.conflicts)}`)
+    await mods.executePlan(inst.id, plan, 'mod')
+    const said: string[] = []
+    await fitMods(inst.id, (l) => { said.push(l); say(`  ${l}`) })
+    say(`${p} after: ${await show()}`)
+    const after = said.length
+    await fitMods(inst.id, (l) => { said.push(l); say(`  second time: ${l}`) })
+    if (said.length !== after) ok = false
+    if (process.env['VANTA_FIT_REMOVE']) {
+      mods.removeContent(inst.id, plan.items[0].fileName, 'mod')
+      await fitMods(inst.id, (l) => say(`  removed again: ${l}`))
+      say(`${p} removed: ${await show()}`)
+    }
+  }
   return ok
 }
 
@@ -312,6 +341,7 @@ export async function runSelftest(spec: string, dataDir: string, outFile?: strin
     else if (kind === 'install') ok = !!(await install(a as Loader, b, c)).installed
     else if (kind === 'boot') ok = await boot(a as Loader, b)
     else if (kind === 'defaults') ok = await defaults(a as Loader, b)
+    else if (kind === 'fit') ok = await fit(a.split(','))
     else if (kind === 'modrinth') ok = await modrinth()
     else if (kind === 'bench') ok = await bench(a)
     else if (kind === 'mrpack') {

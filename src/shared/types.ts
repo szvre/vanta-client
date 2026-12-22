@@ -40,6 +40,8 @@ export interface Instance {
   perfModsOffered?: boolean
   /** speed mods (Modrinth project ids) that were added or already there: never added a second time */
   defaultMods?: string[]
+  /** mods Vanta switched off because another one can't run with them: file name -> id of that other mod */
+  setAside?: Record<string, string>
   /** when to look again for speed mods that had no version for this Minecraft yet */
   defaultModsNext?: number
   /** version id that is launched (e.g. fabric-loader-0.20.1-1.21.11), set by the installer */
@@ -518,6 +520,17 @@ export const DEFAULT_SETTINGS: Settings = {
   heroGrid: true,
   firstRunDone: false,
   settingsVersion: 2
+}
+
+/** Mouse and view settings of one instance, for the aim trainer. */
+export interface AimSource {
+  instanceId: string
+  name: string
+  /** 0-1 as in options.txt; 0.5 is "100%" in the game */
+  sensitivity: number
+  fov: number
+  invert: boolean
+  raw: boolean
 }
 
 export interface AppInfo {

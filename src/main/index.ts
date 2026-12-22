@@ -179,7 +179,7 @@ function start(): void {
       }
     })
   })
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'clipboard-sanitized-write'))
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'clipboard-sanitized-write' || permission === 'pointerLock' || permission === 'fullscreen')) // the last two: aim trainer
 
   registerIpc()
   writeMenuDesign()
