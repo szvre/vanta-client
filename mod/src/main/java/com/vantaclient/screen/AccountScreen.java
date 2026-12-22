@@ -1,5 +1,6 @@
 package com.vantaclient.screen;
 
+import com.vantaclient.util.Keys;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.vantaclient.VantaClient;
@@ -170,7 +171,7 @@ public final class AccountScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(net.minecraft.client.input.KeyEvent ev) {
-		if (ev.key() == 344) { onClose(); return true; }
+		if (Keys.of(ev) == 344) { onClose(); return true; }
 		return super.keyPressed(ev);
 	}
 

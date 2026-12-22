@@ -196,12 +196,16 @@ export function useContextMenu() {
 
 function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState({ x, y })
+  // the interface size setting zooms the page: the mouse and the window are measured in real pixels,
+  // the menu's own position in zoomed ones
+  const zoom = Number(document.documentElement.style.zoom) || 1
+  const [pos, setPos] = useState({ x: x / zoom, y: y / zoom })
   useLayoutEffect(() => {
-    const r = ref.current?.getBoundingClientRect()
+    const r = ref.current
     if (!r) return
-    setPos({ x: Math.min(x, window.innerWidth - r.width - 8), y: Math.min(y, window.innerHeight - r.height - 8) })
-  }, [x, y])
+    const max = (win: number, own: number) => Math.max(8, win / zoom - own - 8)
+    setPos({ x: Math.min(x / zoom, max(window.innerWidth, r.offsetWidth)), y: Math.min(y / zoom, max(window.innerHeight, r.offsetHeight)) })
+  }, [x, y, zoom])
   return (
     <div className="ctx" ref={ref} style={{ left: pos.x, top: pos.y }} onMouseDown={(e) => e.stopPropagation()}>
       {items.map((it, i) =>

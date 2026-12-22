@@ -25,7 +25,7 @@ public final class TitleLayout {
 	/** Essential draws its own avatar and side menu in the same places; Vanta stays out of its way. */
 	public static boolean enabled() {
 		FabricLoader fl = FabricLoader.getInstance();
-		return VantaConfig.get().titleScreen && !fl.isModLoaded("essential") && !fl.isModLoaded("essential-container");
+		return VantaConfig.get().titleScreen && !VantaConfig.get().hideClient && !fl.isModLoaded("essential") && !fl.isModLoaded("essential-container");
 	}
 
 	/** Your skin as other players see it, with a just-applied skin and your Vanta cape on top. */

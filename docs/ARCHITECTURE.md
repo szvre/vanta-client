@@ -97,6 +97,10 @@ Vanta integration:
 - HUD framework: `HudModule` (id, settings, `render(ctx, x, y, scale)`, `measure()`), `HudLayout` (anchor + offset as a fraction of the screen, scale, colours, background, border, shadow), JSON config at `<gamedir>/config/vanta/hud.json`, or a global path passed by the launcher with `-Dvanta.config=`.
 - Vanilla HUD: boss bar, scoreboard sidebar, action bar, hotbar and title get offset, scale and opacity through a pose push in mixins around the vanilla render calls. Elements are only listed once that is implemented.
 
+- Keys and mouse buttons: only through `util/Keys`. Minecraft 26.x (SDL) numbers them differently from 1.21.x (GLFW).
+- Self-test: `VANTA_SELFTEST_MODE=menus npx electron . --selftest=ingame:fabric:<version>` presses every menu button, sends Right Shift and clicks through Minecraft's own input handlers, saves pictures, and fails on any `PROBLEM` line.
+- Benchmarks (`mod-bench/`): `-Dvantabench.ab` switches Boost parts within one run, `-Dvantabench.slow=<ms>` records what the render thread did in every slow frame, `-Dvantabench.soak=<s>` runs a long session (new terrain, Nether, rejoin) and writes ping, FPS and memory every 10 s.
+
 ## Security rules
 
 - Every download comes from an official host (Mojang `*.mojang.com` / `*.minecraft.net`, `maven.fabricmc.net`, `meta.fabricmc.net`, `maven.minecraftforge.net`, `maven.neoforged.net`, Modrinth `cdn.modrinth.com`) and is checked against its SHA-1 or SHA-512 where one exists.

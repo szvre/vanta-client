@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
-const EVENTS = new Set(['task', 'game', 'console', 'toast', 'instances', 'accounts', 'wifi', 'screenshots', 'mods', 'authProgress', 'social', 'socialMessage', 'hosted', 'hostedConsole', 'bedrockHud', 'p2p', 'skins'])
+const EVENTS = new Set(['task', 'game', 'console', 'toast', 'instances', 'accounts', 'wifi', 'screenshots', 'mods', 'authProgress', 'social', 'socialMessage', 'hosted', 'hostedConsole', 'bedrockHud', 'bedrockKeys', 'p2p', 'skins'])
 
 /**
  * The only bridge between the UI and the launcher. The UI cannot touch Node or the file system;

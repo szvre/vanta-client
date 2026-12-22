@@ -1703,7 +1703,7 @@ textarea.input {
 /* ============ settings ============ */
 .settings-layout {
   display: grid;
-  grid-template-columns: 190px 1fr;
+  grid-template-columns: 190px minmax(0, 1fr);
   gap: 28px;
   align-items: start;
 }
@@ -2575,15 +2575,21 @@ html.overlay-mode, html.overlay-mode body, html.overlay-mode #root { background:
 .bo-root { position: fixed; inset: 0; font-family: var(--font); color: #fff; user-select: none; --bo-accent: var(--accent, #8b8cf8); }
 .bo-root.editing { background: rgba(4, 4, 8, 0.45); }
 .bo-root.layout { background: rgba(4, 4, 8, 0.2); }
-.bo-mod { position: absolute; padding: 5px 10px; font-size: 15px; font-weight: 650; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); white-space: nowrap; }
-.bo-mod.plain { padding: 2px 4px; }
+.bo-mod { position: absolute; padding: 0.33em 0.66em; line-height: 1.35; font-variant-numeric: tabular-nums; font-weight: 650; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); white-space: nowrap; }
+.bo-mod.plain { padding: 0.13em 0.27em; }
+.bo-guide { position: absolute; background: var(--bo-accent); opacity: 0.8; }
+.bo-guide.v { left: 50%; top: 0; bottom: 0; width: 1px; }
+.bo-guide.h { top: 50%; left: 0; right: 0; height: 1px; }
+.bo-seg { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: #0a0a0e; border: 1px solid #2a2a33; }
+.bo-seg button { border: 0; background: none; color: #a4a4af; font: inherit; font-weight: 600; padding: calc(6px * var(--ui)) calc(12px * var(--ui)); border-radius: 7px; cursor: pointer; }
+.bo-seg button.on { background: var(--bo-accent); color: #0b0b10; }
 .bo-root.layout .bo-mod { cursor: grab; outline: 1.5px dashed color-mix(in srgb, var(--bo-accent) 80%, transparent); outline-offset: 2px; }
-.ks-grid { display: grid; grid-template-columns: repeat(3, 36px); gap: 4px; }
-.ks-row { grid-column: 1 / -1; display: flex; gap: 4px; }
-.ks { height: 36px; flex: 1; display: grid; place-items: center; border-radius: 6px; background: rgba(255, 255, 255, 0.1); font-size: 12px; transition: background 60ms; }
-.ks.wide { height: 16px; }
+.ks-grid { display: grid; grid-template-columns: repeat(3, 2.4em); gap: 0.27em; text-align: center; }
+.ks-row { grid-column: 1 / -1; display: flex; gap: 0.27em; }
+.ks { height: 3em; flex: 1; display: grid; place-items: center; border-radius: 0.5em; background: rgba(255, 255, 255, 0.1); font-size: 0.8em; transition: background 60ms; }
+.ks.wide { height: 1.35em; }
 .ks.on { background: rgba(255, 255, 255, 0.88); color: #0b0b10; text-shadow: none; }
-.bo-layoutbar { position: absolute; left: 50%; top: calc(18px * var(--ui)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: calc(10px * var(--ui)) calc(14px * var(--ui)); border-radius: 12px; background: rgba(15, 15, 20, 0.96); border: 1px solid #2a2a33; font-size: calc(14px * var(--ui)); }
+.bo-layoutbar { position: absolute; left: 50%; bottom: calc(18px * var(--ui)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: calc(10px * var(--ui)) calc(14px * var(--ui)); border-radius: 12px; background: rgba(15, 15, 20, 0.96); border: 1px solid #2a2a33; font-size: calc(14px * var(--ui)); }
 .bo-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(calc(940px * var(--ui)), 92vw); height: min(calc(600px * var(--ui)), 88vh); display: flex; border-radius: calc(16px * var(--ui)); background: rgba(13, 13, 18, 0.97); border: 1px solid #262630; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); overflow: hidden; font-size: calc(14px * var(--ui)); }
 .bo-side { width: calc(210px * var(--ui)); flex: none; display: flex; flex-direction: column; gap: calc(6px * var(--ui)); padding: calc(18px * var(--ui)) calc(12px * var(--ui)); background: rgba(255, 255, 255, 0.025); border-right: 1px solid #22222b; }
 .bo-brand { display: flex; align-items: center; gap: 8px; padding: 0 6px calc(14px * var(--ui)); }
@@ -2819,3 +2825,33 @@ html.game-running *:not(.spinner), html.game-running *::before, html.game-runnin
 .fit > .grow { min-width: min(260px, 100%); }
 .fit > .tabs { min-width: max-content; }
 .toolbar > .search.grow { min-width: 220px; }
+
+/* narrow window for the chosen interface size (set by fitWidth): the side panel gives way to the page */
+:root.narrow .app { grid-template-columns: 76px 1fr 244px; }
+:root.narrow.sidebar-icons .app { grid-template-columns: 60px 1fr 244px; }
+:root.narrow .page { padding: 20px 20px 32px; }
+:root.narrow .hero.hero-big { padding: 24px 24px 22px; min-height: 240px; }
+:root.narrow .hero.hero-big h1 { font-size: 34px; }
+:root.narrow .hero.hero-big .play-btn { height: 46px; padding: 0 26px; }
+:root.narrower .app { grid-template-columns: 64px 1fr 206px; }
+:root.narrower.sidebar-icons .app { grid-template-columns: 56px 1fr 206px; }
+:root.narrower .page { padding: 14px 14px 26px; }
+:root.narrower .hero.hero-big { padding: 18px; min-height: 200px; }
+:root.narrower .hero.hero-big h1 { font-size: 27px; }
+:root.narrower .side-block { padding: 12px 10px 8px; }
+:root.narrow .settings-layout { grid-template-columns: 150px minmax(0, 1fr); gap: 16px; }
+:root.narrower .settings-layout { grid-template-columns: 1fr; }
+:root.narrower .settings-nav { flex-direction: row; flex-wrap: wrap; position: static; }
+:root.narrower .nav-label { display: none; }
+:root.narrower .inst-play { font-size: 0; gap: 0; padding: 0 9px; }
+
+/* low window: all nine buttons of the left bar stay visible */
+:root.low .nav { padding: 6px 0; gap: 2px; }
+:root.low .nav-btn { height: 50px; gap: 3px; }
+:root.lower .nav-btn { height: 40px; }
+:root.lower .nav-label { display: none; }
+:root.narrower .nav-btn { width: 52px; }
+/* a control that doesn't fit beside its text goes below it */
+.setting { flex-wrap: wrap; }
+.setting .txt { flex: 1 1 200px; }
+.setting .ctl { max-width: 100%; }

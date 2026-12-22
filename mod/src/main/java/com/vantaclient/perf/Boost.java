@@ -19,7 +19,7 @@ public final class Boost {
 	private static final boolean OFF = Boolean.getBoolean("vanta.boost.off");
 	public static boolean fence = !OFF;
 	private static boolean stack = !OFF;
-	private static boolean names = !OFF, looks = !OFF, maps = !OFF;
+	private static boolean names = !OFF, looks = !OFF, maps = !OFF, writer = !OFF, sprites = !OFF;
 
 	/** Switches one part on or off (for the developer benchmark). */
 	public static void set(String part, boolean on) {
@@ -27,6 +27,8 @@ public final class Boost {
 			case "names" -> names = on;
 			case "looks" -> looks = on;
 			case "maps" -> maps = on;
+			case "writer" -> writer = on;
+			case "sprites" -> sprites = on;
 			case "indirect" -> IndirectDraws.enabled = on && IndirectDraws.ready();
 			case "fence" -> fence = on;
 			case "stack" -> stack = on;
@@ -98,8 +100,9 @@ public final class Boost {
 		LOOK[i] = yes;
 	}
 
-	// ---------------- Xaero's World Map ----------------
-	private static long lastMapWork;
+	// ---------------- work that needs doing often, but not in every frame ----------------
+	private static final long GAP = 10_000_000L; // 10 ms: at most 100 times a second
+	private static long lastMapWork, lastWriting, lastSprites;
 
 	private static boolean screenOpen() {
 		Minecraft mc = Minecraft.getInstance();
@@ -110,8 +113,24 @@ public final class Boost {
 	public static boolean skipMapWork() {
 		if (!maps || screenOpen()) return false;
 		long now = System.nanoTime();
-		if (now - lastMapWork < 10_000_000L) return true;
+		if (now - lastMapWork < GAP) return true;
 		lastMapWork = now;
+		return false;
+	}
+
+	public static boolean skipMapWriting() {
+		if (!writer || screenOpen()) return false;
+		long now = System.nanoTime();
+		if (now - lastWriting < GAP) return true;
+		lastWriting = now;
+		return false;
+	}
+
+	public static boolean skipSprites() {
+		if (!sprites) return false;
+		long now = System.nanoTime();
+		if (now - lastSprites < GAP) return true;
+		lastSprites = now;
 		return false;
 	}
 }

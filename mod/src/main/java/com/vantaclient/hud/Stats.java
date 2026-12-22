@@ -72,6 +72,12 @@ public final class Stats {
 	private static final int[] recent = new int[3];
 	private static int recentN, recentI;
 	public static volatile boolean wantPing;
+	/** The last two minutes of single measurements, newest last (-1 = no answer), for the ping graph. */
+	private static final int[] history = new int[120];
+	private static int historyN;
+	public static int pingAgo(int back) {
+		synchronized (recent) { return back >= Math.min(historyN, history.length) ? -1 : history[Math.floorMod(historyN - 1 - back, history.length)]; }
+	}
 
 	/** Called when a pong arrives (network thread, first pass only). */
 	public static void onPong(long sentAt) {
@@ -81,6 +87,7 @@ public final class Stats {
 		if (rtt < 0 || rtt > 60000) return;
 		synchronized (recent) {
 			recent[recentI] = (int) rtt;
+			history[historyN++ % history.length] = (int) rtt;
 			recentI = (recentI + 1) % recent.length;
 			recentN = Math.min(recentN + 1, recent.length);
 			int sum = 0;
@@ -100,7 +107,7 @@ public final class Stats {
 		boolean want = wantPing;
 		wantPing = false; // the Ping module sets it again while it is shown
 		if (!want || conn == null || mc.hasSingleplayerServer()) {
-			if (conn == null) { livePing = -1; recentN = 0; }
+			if (conn == null) { livePing = -1; recentN = 0; historyN = 0; }
 			return;
 		}
 		long now = net.minecraft.util.Util.getMillis();

@@ -1,6 +1,7 @@
 package com.vantaclient.hud;
 
 import com.vantaclient.hud.modules.InfoModules;
+import com.vantaclient.hud.modules.MoreModules;
 import com.vantaclient.hud.modules.WidgetModules;
 import com.vantaclient.screen.HudEditorScreen;
 import net.minecraft.client.Minecraft;
@@ -44,7 +45,20 @@ public final class Hud {
 			new InfoModules.Arrows(),
 			new InfoModules.Totems(),
 			new InfoModules.Dimension(),
-			new InfoModules.CustomText()
+			new InfoModules.CustomText(),
+			new MoreModules.PingGraph(),
+			new MoreModules.Compass(),
+			new MoreModules.Inventory(),
+			new MoreModules.HeldCount(),
+			new MoreModules.Cooldowns(),
+			new MoreModules.AttackBar(),
+			new MoreModules.LowDurability(),
+			new MoreModules.Movement(),
+			new MoreModules.LookingAt(),
+			new MoreModules.Players(),
+			new MoreModules.Experience(),
+			new MoreModules.Angles(),
+			new MoreModules.Pack()
 	);
 
 	private static final java.util.Map<String, com.google.gson.JsonObject> DEFAULTS = new java.util.HashMap<>();
@@ -69,6 +83,40 @@ public final class Hud {
 		com.google.gson.JsonObject d = DEFAULTS.get(m.id);
 		if (d != null) m.load(d);
 		m.enabled = on;
+	}
+
+	/** Switches a module on or off from the menu. One that still has its built-in place moves aside if another is there. */
+	public static void toggle(HudModule m) {
+		m.enabled = !m.enabled;
+		com.google.gson.JsonObject d = DEFAULTS.get(m.id);
+		if (!m.enabled || d == null || Math.abs(d.get("x").getAsFloat() - m.x) > 1e-4 || Math.abs(d.get("y").getAsFloat() - m.y) > 1e-4) return;
+		var win = Minecraft.getInstance().getWindow();
+		int sw = win.getGuiScaledWidth(), sh = win.getGuiScaledHeight(), w = m.width(true), h = m.height(true);
+		int px = m.screenX(sw, true), py = m.screenY(sh, true);
+		if (free(m, px, py, w, h, sw, sh)) return;
+		int best = Integer.MAX_VALUE, bx = px, by = py;
+		for (int i = -3; i <= (sw - w - 8) / 6; i++) {
+			int x = i == -3 ? px : i == -2 ? sw - w - 4 : i == -1 ? (sw - w) / 2 : 4 + i * 6;
+			for (int y = 4; y <= sh - h - 4; y += 2) {
+				// as near as possible, best straight up or down; the chat and the middle of the view only when nothing else is left
+				int cost = Math.abs(y - py) + (x == px ? 0 : 60 + Math.abs(x - px))
+						+ (hits(x, y, w, h, 0, sh - 140, 330, 100) ? 2 * sw : 0)
+						+ (hits(x, y, w, h, sw / 2 - 66, sh / 2 - 50, 132, sh / 2) ? 3 * sw : 0);
+				if (cost < best && free(m, x, y, w, h, sw, sh)) { best = cost; bx = x; by = y; }
+			}
+		}
+		if (best != Integer.MAX_VALUE) m.setScreenPos(bx, by, sw, sh, true);
+	}
+
+	private static boolean free(HudModule m, int x, int y, int w, int h, int sw, int sh) {
+		// the hotbar with the hearts above it, and the crosshair
+		if (hits(x, y, w, h, sw / 2 - 122, sh - 52, 244, 52) || hits(x, y, w, h, sw / 2 - 14, sh / 2 - 14, 28, 28)) return false;
+		for (HudModule o : MODULES)
+			if (o != m && o.enabled && hits(x, y, w, h, o.screenX(sw, true) - 2, o.screenY(sh, true) - 2, o.width(true) + 4, o.height(true) + 4)) return false;
+		return true;
+	}
+	private static boolean hits(int x, int y, int w, int h, int ox, int oy, int ow, int oh) {
+		return x < ox + ow && x + w > ox && y < oy + oh && y + h > oy;
 	}
 
 	public static HudModule byId(String id) {
@@ -156,7 +204,7 @@ public final class Hud {
 		renderFrames++;
 	}
 
-	/** True when at least one module is on (28 booleans: costs nanoseconds). */
+	/** True when at least one module is on (a few dozen booleans: costs nanoseconds). */
 	private static boolean anyEnabled() {
 		for (HudModule m : MODULES) if (m.enabled) return true;
 		return false;

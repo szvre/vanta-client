@@ -3,6 +3,6 @@
 	"minVersion": "0.8",
 	"package": "com.vantaclient.mixin",
 	"compatibilityLevel": "JAVA_21",
-	"client": ["MinecraftAccessor", "TextureManagerAccessor", "GuiMixin", "KeyboardHandlerMixin", "MouseHandlerMixin", "AbstractClientPlayerMixin", "ClientPacketListenerMixin", "MultiPlayerGameModeMixin", "MinecraftMixin", "TitleScreenMixin", "TitleVersionMixin", "PauseScreenMixin", "ScreenBadgeMixin", "PlayerTabOverlayMixin"],
+	"client": ["MinecraftAccessor", "TextureManagerAccessor", "GuiMixin", "KeyboardHandlerMixin", "MouseHandlerMixin", "AbstractClientPlayerMixin", "ClientPacketListenerMixin", "MultiPlayerGameModeMixin", "MinecraftMixin", "TitleScreenMixin", "TitleVersionMixin", "PauseScreenMixin", "ScreenBadgeMixin", "PlayerTabOverlayMixin", "WindowMixin", "OptionsMixin", "CrosshairMixin"],
 	"injectors": { "defaultRequire": 1 }
 }

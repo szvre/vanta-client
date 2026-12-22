@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class PlayerTabOverlayMixin {
 	@Inject(method = "getNameForDisplay", at = @At("RETURN"), cancellable = true)
 	private void vanta$badge(PlayerInfo info, CallbackInfoReturnable<Component> cir) {
+		if (com.vantaclient.config.VantaConfig.get().hideClient) return;
 		cir.setReturnValue(VantaOnline.decorate(info, cir.getReturnValue()));
 	}
 }

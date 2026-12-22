@@ -1,5 +1,6 @@
 package com.vantaclient.screen;
 
+import com.vantaclient.util.Keys;
 import com.vantaclient.config.VantaConfig;
 import com.vantaclient.hud.Hud;
 import com.vantaclient.hud.HudModule;
@@ -25,6 +26,7 @@ import java.util.Locale;
 public final class VantaMenuScreen extends Screen {
 	public enum Page {
 		HUD("HUD modules", "layout-dashboard", true),
+		CROSSHAIR("Crosshair", "crosshair", false),
 		VANILLA("Vanilla HUD", "monitor", true),
 		PERFORMANCE("Performance", "gauge", false),
 		APPEARANCE("Appearance", "palette", false);
@@ -37,6 +39,7 @@ public final class VantaMenuScreen extends Screen {
 	private Page section;
 	private HudModule open;
 	private final SettingsPanel panel = new SettingsPanel();
+	private final CrosshairPage crosshair = new CrosshairPage();
 	private int scroll;
 	private String query = "";
 	private boolean searchFocused;
@@ -82,6 +85,15 @@ public final class VantaMenuScreen extends Screen {
 	}
 
 	// ---------------- layout helpers ----------------
+	/** Where the switch of the first module is (for the developer test). */
+	public int[] firstSwitch() {
+		int cw = contentW(), cols = cw > 400 ? 3 : 2, cardW = (cw - 6 * (cols - 1)) / cols;
+		return new int[]{contentX() + cardW - 20, contentY() + 28 + 13};
+	}
+	/** Presses a button of the Appearance page by its key (for the developer test). */
+	public void pressLook(String key) {
+		for (Setting<?> s : buildLook()) if (s instanceof Setting.Action a && a.key.equals(key)) { a.run.run(); return; }
+	}
 	private int contentX() { return px + SIDE + 14; }
 	private int contentY() { return py + Frame.HEAD + 12; }
 	private int contentW() { return pw - SIDE - 28; }
@@ -115,6 +127,7 @@ public final class VantaMenuScreen extends Screen {
 		if (open != null) renderModuleSettings(g, mx, my, cx, cy, cw, ch);
 		else switch (section) {
 			case HUD -> renderModules(g, mx, my, cx, cy, cw, ch);
+			case CROSSHAIR -> crosshair.render(g, mx, my, cx, cy, cw, ch);
 			default -> renderSettingsSection(g, mx, my, cx, cy, cw, ch);
 		}
 		g.pose().popMatrix();
@@ -263,6 +276,13 @@ public final class VantaMenuScreen extends Screen {
 	private List<Setting<?>> buildLook() {
 		var c = VantaConfig.get();
 		List<Setting<?>> l = new ArrayList<>();
+		l.add(new Setting.Header("Main menu"));
+		l.add(new Setting.Choice("menuStyle", "Design", MainMenu.STYLES.stream().map(MainMenu.Style::name).toArray(String[]::new),
+				MainMenu::styleIndex, v -> c.menuStyle = MainMenu.STYLES.get(v).id()).when(() -> !c.hideClient));
+		l.add(new Setting.Bool("hide", "Hide the client on Minecraft's menus", () -> c.hideClient, v -> c.hideClient = v));
+		l.add(new Setting.Bool("title", "Vanta buttons on the main and game menu", () -> c.titleScreen, v -> c.titleScreen = v).when(() -> !c.hideClient));
+		l.add(new Setting.Bool("logo", "Vanta logo in menu corners", () -> c.cornerLogo, v -> c.cornerLogo = v).when(() -> !c.hideClient));
+		if (!inWorld()) l.add(new Setting.Action("realms", "Open Realms", () -> minecraft.setScreen(new com.mojang.realmsclient.RealmsMainScreen(this))));
 		l.add(new Setting.Header("Colours and shape"));
 		l.add(new Setting.Color("accent", "Accent colour", () -> c.accent, v -> c.accent = v | 0xFF000000));
 		l.add(new Setting.Num("roundness", "Corner roundness", 0f, 1.5f, 0.25f, "x", () -> c.roundness, v -> c.roundness = v));
@@ -274,9 +294,9 @@ public final class VantaMenuScreen extends Screen {
 		l.add(new Setting.Choice("hudFont", "HUD font (all modules)", new String[]{"Vanta", "Minecraft / resource pack"},
 				() -> Hud.MODULES.stream().allMatch(m -> m.vantaFont) ? 0 : 1,
 				v -> { for (HudModule m : Hud.MODULES) m.vantaFont = v == 0; }));
-		l.add(new Setting.Header("Screens"));
-		l.add(new Setting.Bool("title", "Vanta title screen (player + side buttons)", () -> c.titleScreen, v -> c.titleScreen = v));
-		l.add(new Setting.Bool("logo", "Vanta logo in menu corners", () -> c.cornerLogo, v -> c.cornerLogo = v));
+		l.add(new Setting.Header("Window"));
+		l.add(new Setting.Choice("titleBar", "Title bar colour", com.vantaclient.util.TitleBar.NAMES, () -> c.titleBar, v -> c.titleBar = v));
+		l.add(new Setting.Color("titleBarColor", "Own title bar colour", () -> c.titleBarColor, v -> c.titleBarColor = v | 0xFF000000).when(() -> c.titleBar == 4));
 		l.add(new Setting.Header("HUD"));
 		l.add(new Setting.Bool("snap", "Snap HUD elements while dragging", () -> c.snapping, v -> c.snapping = v));
 		l.add(new Setting.Num("refresh", "HUD text updates per second", 4, 60, 1, "/s", () -> (float) c.hudRefresh, v -> c.hudRefresh = Math.round(v)));
@@ -288,7 +308,8 @@ public final class VantaMenuScreen extends Screen {
 
 	private void renderSettingsSection(GuiGraphics g, int mx, int my, int x, int y, int w, int h) {
 		String title = section == Page.VANILLA ? "Hide or resize Minecraft's own HUD parts." :
-				section == Page.PERFORMANCE ? "Pick a setup, test it, or change single video settings." : "How Vanta looks.";
+				section == Page.PERFORMANCE ? "Pick a setup, test it, or change single video settings." : 
+				VantaConfig.get().hideClient ? "Hidden: Minecraft's menus look untouched. Right Shift still opens this menu." : "How Vanta looks.";
 		Ui.text(g, SettingsPanel.fit(title, w), x, y + 2, Ui.MUTED);
 		panel.set(sectionSettings(), () -> { if (section == Page.PERFORMANCE) minecraft.options.save(); });
 		panel.bounds(x - 4, y + 16, w + 8, h - 16);
@@ -312,7 +333,7 @@ public final class VantaMenuScreen extends Screen {
 	@Override
 	public boolean mouseClicked(MouseButtonEvent ev, boolean dbl) {
 		double mx = ev.x(), my = ev.y();
-		int b = ev.button();
+		int b = Keys.button(ev.button());
 		if (Frame.closeHit(mx, my, px, py, pw)) { onClose(); return true; }
 		if (showEdit()) {
 			int ew = Frame.headerButtonWidth("Edit layout");
@@ -333,7 +354,7 @@ public final class VantaMenuScreen extends Screen {
 		int cx = contentX(), cy = contentY(), cw = contentW(), ch = contentH();
 		if (open != null) {
 			if (Ui.inside(mx, my, cx, cy, 90, 16)) { open = null; return true; }
-			if (Ui.inside(mx, my, cx + cw - 24, cy + 21, 22, 12)) { open.enabled = !open.enabled; return true; }
+			if (Ui.inside(mx, my, cx + cw - 24, cy + 21, 22, 12)) { Hud.toggle(open); return true; }
 			return panel.mouseClicked(mx, my, b);
 		}
 		if (section == Page.HUD) {
@@ -349,24 +370,27 @@ public final class VantaMenuScreen extends Screen {
 				int y = top + (i / cols) * (CARD_H + gap) - scroll;
 				if (Ui.inside(mx, my, x, y, cardW, CARD_H)) {
 					HudModule m = list.get(i);
-					if (Ui.inside(mx, my, x + cardW - 38, y + 3, 36, 20) && b == 0) m.enabled = !m.enabled;
+					if (Ui.inside(mx, my, x + cardW - 38, y + 3, 36, 20) && b == 0) Hud.toggle(m);
 					else open = m;
 					return true;
 				}
 			}
 			return true;
 		}
+		if (section == Page.CROSSHAIR) return crosshair.clicked(mx, my, b);
 		return panel.mouseClicked(mx, my, b);
 	}
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent ev, double dx, double dy) {
+		if (section == Page.CROSSHAIR && open == null) return crosshair.dragged(ev.x(), ev.y());
 		if (panel.mouseDragged(ev.x(), ev.y())) return true;
 		return super.mouseDragged(ev, dx, dy);
 	}
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent ev) {
+		if (section == Page.CROSSHAIR && open == null) return crosshair.released();
 		if (panel.mouseReleased()) {
 			if (section == Page.PERFORMANCE) minecraft.options.save();
 			return true;
@@ -376,6 +400,7 @@ public final class VantaMenuScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+		if (section == Page.CROSSHAIR && open == null) return crosshair.scrolled(mx, my, sy);
 		if (open != null || section != Page.HUD) return panel.mouseScrolled(mx, my, sy);
 		scroll -= (int) (sy * 20);
 		return true;
@@ -398,8 +423,8 @@ public final class VantaMenuScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent ev) {
-		if (panel.isTyping()) return panel.keyPressed(ev.key());
-		int k = ev.key();
+		if (panel.isTyping()) return panel.keyPressed(Keys.of(ev));
+		int k = Keys.of(ev);
 		if (k == 344) { onClose(); return true; } // Right Shift closes
 		if (section == Page.HUD && open == null && k == 259 && !query.isEmpty()) { // backspace
 			query = query.substring(0, query.length() - 1);

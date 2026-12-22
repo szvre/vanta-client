@@ -16,6 +16,11 @@ public abstract class PauseScreenMixin extends Screen {
 		super(title);
 	}
 
+	@Inject(method = "init", at = @At("HEAD"))
+	private void vanta$before(CallbackInfo ci) {
+		com.vantaclient.screen.MainMenu.syncModMenu();
+	}
+
 	@Inject(method = "init", at = @At("TAIL"))
 	private void vanta$badge(CallbackInfo ci) {
 		TitleLayout.addPause(this, w -> this.addRenderableWidget(w), this.width, this.height);

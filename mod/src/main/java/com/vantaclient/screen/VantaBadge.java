@@ -23,13 +23,18 @@ public class VantaBadge extends AbstractWidget {
 
 	@Override
 	protected void renderWidget(GuiGraphics g, int mx, int my, float delta) {
-		if (!com.vantaclient.config.VantaConfig.get().cornerLogo) return;
+		if (!shown()) return;
 		drawAt(g, getX(), getY());
+	}
+
+	private static boolean shown() {
+		var c = com.vantaclient.config.VantaConfig.get();
+		return c.cornerLogo && !c.hideClient;
 	}
 
 	/** The logo in the bottom-right corner of any screen. */
 	public static void drawCorner(GuiGraphics g, int screenWidth, int screenHeight) {
-		if (!com.vantaclient.config.VantaConfig.get().cornerLogo) return;
+		if (!shown()) return;
 		int w = SIZE + 6 + Ui.widthBold("VANTA") + 5 + Ui.width("CLIENT");
 		drawAt(g, screenWidth - w - 10, screenHeight - SIZE - 8);
 	}

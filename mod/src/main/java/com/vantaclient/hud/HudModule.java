@@ -41,6 +41,8 @@ public abstract class HudModule {
 	public int align = 0; // 0 left, 1 centre, 2 right
 	public int radius = 3;
 	public int padding = 4;
+	/** Text runs through the colours of the rainbow. */
+	public boolean rainbow = false;
 
 	protected final List<Setting<?>> settings = new ArrayList<>();
 	protected final List<Setting<?>> ownSettings = new ArrayList<>();
@@ -72,26 +74,56 @@ public abstract class HudModule {
 				@Override public com.google.gson.JsonElement write() { return new com.google.gson.JsonPrimitive(vantaFont); }
 				@Override public void read(com.google.gson.JsonElement e) { vantaFont = e.getAsBoolean(); }
 			});
-			settings.add(new Setting.Color("textColor", "Text colour", () -> textColor, v -> textColor = v));
+			settings.add(new Setting.Bool("rainbow", "Rainbow text", () -> rainbow, v -> rainbow = v));
+			settings.add(new Setting.Color("textColor", "Text colour", () -> textColor, v -> textColor = v).when(() -> !rainbow));
 			if (hasLabel()) {
 				settings.add(new Setting.Bool("colourLabel", "Coloured label", () -> colourLabel, v -> colourLabel = v));
-				settings.add(new Setting.Color("labelColor", "Label colour", () -> labelColor, v -> labelColor = v).when(() -> colourLabel));
+				settings.add(new Setting.Color("labelColor", "Label colour", () -> labelColor, v -> labelColor = v).when(() -> colourLabel && !rainbow));
 			}
 			settings.add(new Setting.Bool("shadow", "Text shadow", () -> shadow, v -> shadow = v));
 			settings.add(new Setting.Choice("align", "Alignment", new String[]{"Left", "Centre", "Right"}, () -> align, v -> align = v));
 			settings.add(new Setting.Header("Box"));
 			settings.add(new Setting.Num("scale", "Size", 0.5f, 3f, 0.05f, "x", () -> scale, v -> scale = v));
-			settings.add(new Setting.Bool("background", "Background", () -> background, v -> background = v));
-			settings.add(new Setting.Color("bgColor", "Background colour", () -> bgColor, v -> bgColor = v).when(() -> background));
-			settings.add(new Setting.Bool("border", "Border", () -> border, v -> border = v));
-			settings.add(new Setting.Color("borderColor", "Border colour", () -> borderColor, v -> borderColor = v).when(() -> border));
-			settings.add(new Setting.Num("radius", "Corner radius", 0, 8, 1, "px", () -> (float) radius, v -> radius = Math.round(v)).when(() -> background || border));
-			settings.add(new Setting.Num("padding", "Padding", 0, 10, 1, "px", () -> (float) padding, v -> padding = Math.round(v)));
+			settings.add(new Setting.Bool("background", "Background", () -> background, v -> background = v).when(this::framed));
+			settings.add(new Setting.Color("bgColor", "Background colour", () -> bgColor, v -> bgColor = v).when(() -> background && framed()));
+			settings.add(new Setting.Bool("border", "Border", () -> border, v -> border = v).when(this::framed));
+			settings.add(new Setting.Color("borderColor", "Border colour", () -> borderColor, v -> borderColor = v).when(() -> border && framed()));
+			settings.add(new Setting.Num("radius", "Corner radius", 0, 8, 1, "px", () -> (float) radius, v -> radius = Math.round(v)).when(() -> (background || border) && framed()));
+			settings.add(new Setting.Num("padding", "Padding", 0, 10, 1, "px", () -> (float) padding, v -> padding = Math.round(v)).when(this::framed));
+			settings.add(new Setting.Action("copyStyle", "Use this text and box style on every HUD", this::copyStyleToAll));
 		}
 		return settings;
 	}
 
 	protected boolean hasLabel() { return false; }
+
+	/** False for modules that draw their own boxes (hotbar slots): no background, border or padding around them. */
+	protected boolean framed() { return true; }
+	private int pad() { return framed() ? padding : 0; }
+
+	/** A fixed spot that follows something else on screen (e.g. the hotbar), or null when it stands free. */
+	protected int[] anchor(int sw, int sh, int w, int h) { return null; }
+	/** Moved by hand in the editor: let go of the fixed spot. */
+	protected void detach() {}
+
+	private void copyStyleToAll() {
+		for (HudModule m : Hud.MODULES) {
+			if (m == this) continue;
+			m.vantaFont = vantaFont;
+			m.rainbow = rainbow;
+			m.textColor = textColor;
+			m.colourLabel = colourLabel;
+			m.labelColor = labelColor;
+			m.shadow = shadow;
+			m.scale = scale;
+			m.background = background;
+			m.bgColor = bgColor;
+			m.border = border;
+			m.borderColor = borderColor;
+			m.radius = radius;
+			m.padding = padding;
+		}
+	}
 
 	// ---------------- layout ----------------
 	public abstract int contentWidth(boolean preview);
@@ -104,16 +136,27 @@ public abstract class HudModule {
 	public int boxW(boolean preview) {
 		boolean old = Ui.minecraftFont;
 		Ui.minecraftFont = !vantaFont;
-		try { return contentWidth(preview) + padding * 2; } finally { Ui.minecraftFont = old; }
+		try { return contentWidth(preview) + pad() * 2; } finally { Ui.minecraftFont = old; }
 	}
-	public int boxH(boolean preview) { return contentHeight(preview) + padding * 2; }
+	public int boxH(boolean preview) { return contentHeight(preview) + pad() * 2; }
 	public int width(boolean preview) { return Math.round(boxW(preview) * scale); }
 	public int height(boolean preview) { return Math.round(boxH(preview) * scale); }
 
-	public int screenX(int sw, boolean preview) { return Math.round(x * Math.max(0, sw - width(preview))); }
-	public int screenY(int sh, boolean preview) { return Math.round(y * Math.max(0, sh - height(preview))); }
+	private int[] anchored(boolean preview) {
+		var win = mc().getWindow();
+		return anchor(win.getGuiScaledWidth(), win.getGuiScaledHeight(), width(preview), height(preview));
+	}
+	public int screenX(int sw, boolean preview) {
+		int[] a = anchored(preview);
+		return a != null ? a[0] : Math.round(x * Math.max(0, sw - width(preview)));
+	}
+	public int screenY(int sh, boolean preview) {
+		int[] a = anchored(preview);
+		return a != null ? a[1] : Math.round(y * Math.max(0, sh - height(preview)));
+	}
 
 	public void setScreenPos(int px, int py, int sw, int sh, boolean preview) {
+		detach();
 		int fw = Math.max(1, sw - width(preview));
 		int fh = Math.max(1, sh - height(preview));
 		x = Math.max(0, Math.min(1, px / (float) fw));
@@ -124,19 +167,25 @@ public abstract class HudModule {
 		if (!preview && !visible()) return;
 		// work the size out once per frame (it used to be measured four times)
 		int bw = boxW(preview), bh = boxH(preview);
-		int px = Math.round(x * Math.max(0, sw - Math.round(bw * scale)));
-		int py = Math.round(y * Math.max(0, sh - Math.round(bh * scale)));
+		int sbw = Math.round(bw * scale), sbh = Math.round(bh * scale), pad = pad();
+		int[] a = anchor(sw, sh, sbw, sbh);
+		int px = a != null ? a[0] : Math.round(x * Math.max(0, sw - sbw));
+		int py = a != null ? a[1] : Math.round(y * Math.max(0, sh - sbh));
 		g.pose().pushMatrix();
 		g.pose().translate(px, py);
 		g.pose().scale(scale, scale);
-		if (background) Ui.round(g, 0, 0, bw, bh, radius, bgColor);
-		if (border) Ui.outline(g, 0, 0, bw, bh, radius, borderColor);
-		g.pose().translate(padding, padding);
+		if (background && framed()) Ui.round(g, 0, 0, bw, bh, radius, bgColor);
+		if (border && framed()) Ui.outline(g, 0, 0, bw, bh, radius, borderColor);
+		g.pose().translate(pad, pad);
 		boolean old = Ui.minecraftFont;
 		Ui.minecraftFont = !vantaFont;
+		int ownText = textColor, ownLabel = labelColor;
+		if (rainbow) textColor = labelColor = Ui.hsv((System.currentTimeMillis() % 5000) / 5000f + py / 400f, 0.6f, 1f, 255);
 		try {
-			renderContent(g, bw - padding * 2, bh - padding * 2, preview);
+			renderContent(g, bw - pad * 2, bh - pad * 2, preview);
 		} finally {
+			textColor = ownText;
+			labelColor = ownLabel;
 			Ui.minecraftFont = old;
 		}
 		g.pose().popMatrix();

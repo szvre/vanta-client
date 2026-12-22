@@ -19,6 +19,7 @@ export interface EventMap {
   hosted: HostedState
   hostedConsole: { id: string; line: string }
   bedrockHud: { editing: boolean }
+  bedrockKeys: { keys: number; left: number; right: number }
   p2p: P2PState
   skins: null
 }

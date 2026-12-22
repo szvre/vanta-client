@@ -1,5 +1,6 @@
 package com.vantaclient.screen;
 
+import com.vantaclient.util.Keys;
 import com.vantaclient.config.VantaConfig;
 import com.vantaclient.hud.Hud;
 import com.vantaclient.hud.HudModule;
@@ -320,7 +321,7 @@ public final class HudEditorScreen extends Screen {
 	@Override
 	public boolean mouseClicked(MouseButtonEvent ev, boolean dbl) {
 		double mx = ev.x(), my = ev.y();
-		int button = ev.button();
+		int button = Keys.button(ev.button());
 		int tool = toolAt(mx, my);
 		if (tool >= 0) {
 			switch (tool) {
@@ -502,8 +503,8 @@ public final class HudEditorScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent ev) {
-		if (panel.isTyping()) return panel.keyPressed(ev.key());
-		int k = ev.key();
+		if (panel.isTyping()) return panel.keyPressed(Keys.of(ev));
+		int k = Keys.of(ev);
 		if (k == 344) { // Right Shift: close everything
 			minecraft.setScreen(null);
 			return true;

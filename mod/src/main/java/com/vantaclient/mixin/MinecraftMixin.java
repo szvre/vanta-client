@@ -19,8 +19,10 @@ public abstract class MinecraftMixin {
 
 	@Inject(method = "tick", at = @At("TAIL"))
 	private void vanta$tick(CallbackInfo ci) {
+		com.vantaclient.util.TitleBar.tick();
 		com.vantaclient.perf.DriverBoost.tick();
 		if (SelfTest.ACTIVE) SelfTest.tick((Minecraft) (Object) this);
+		if (com.vantaclient.dev.MenuTest.ACTIVE) com.vantaclient.dev.MenuTest.tick((Minecraft) (Object) this);
 		com.vantaclient.online.VantaOnline.tick((Minecraft) (Object) this);
 		com.vantaclient.online.Social.tick((Minecraft) (Object) this);
 		com.vantaclient.hud.Stats.tick();

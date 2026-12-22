@@ -107,9 +107,97 @@ public final class Bench implements ClientModInitializer {
 		abMs.get(which).add(ms);
 	}
 
+	// ---- slow frames: -Dvantabench.slow=<ms> writes what the render thread was doing in every frame longer than that
+	private static final int SLOW = Integer.getInteger("vantabench.slow", 0);
+	private static volatile long slowFrame;
+	private static void slowWatch() {
+		Thread game = Thread.currentThread();
+		Thread t = new Thread(() -> {
+			StringBuilder all = new StringBuilder();
+			long id = 0;
+			int k = 0;
+			while (true) {
+				java.util.concurrent.locks.LockSupport.parkNanos(500_000);
+				long f = slowFrame;
+				if (f == -1) { try { Files.writeString(Path.of(OUT + ".slow"), all.toString()); } catch (Exception e) { LOG.error("slow", e); } return; }
+				if (f == 0) continue;
+				if (f != id) { id = f; k = 0; }
+				if (System.nanoTime() - f < (SLOW + 2L * k) * 1_000_000L) continue;
+				k++;
+				all.append(f).append('\t');
+				for (StackTraceElement e : game.getStackTrace()) all.append(e.getClassName()).append('.').append(e.getMethodName()).append(';');
+				all.append('\n');
+			}
+		}, "slow frames");
+		t.setDaemon(true);
+		t.setPriority(Thread.MAX_PRIORITY);
+		t.start();
+	}
+
+	// ---- long session: -Dvantabench.soak=<seconds>: walks to new places, visits the Nether, rejoins, and writes a line every 10 s
+	private static final int SOAK = Integer.getInteger("vantabench.soak", 0);
+	private static long soakStart, soakLine, soakFrames, soakWorst, soakPrev, soakPing;
+	private static int soakSec, soakPingMax, soakPingSum, soakPingN;
+	private static boolean soakAway;
+	/** Round trip of Minecraft's own ping packet, asked once a second (set by PongMixin). */
+	public static void pong(long sentAt) {
+		if (SOAK == 0 || sentAt == soakPing) return;
+		soakPing = sentAt;
+		int ms = (int) (net.minecraft.util.Util.getMillis() - sentAt);
+		synchronized (Bench.class) { soakPingMax = Math.max(soakPingMax, ms); soakPingSum += ms; soakPingN++; }
+	}
+
+	private static void soakFrame(long now) {
+		if (soakPrev != 0) { soakFrames++; soakWorst = Math.max(soakWorst, now - soakPrev); }
+		soakPrev = now;
+	}
+
+	private static void soak(Minecraft mc) throws Exception {
+		long now = System.nanoTime();
+		if (soakStart == 0) {
+			soakStart = soakLine = now;
+			Files.writeString(Path.of(OUT + ".csv"), "sec,fps,worstMs,pingAvg,pingMax,tabPing,heapMb,heapAfterGcMb,threads,gcCount,gcMs,x,dim,focused\n");
+		}
+		int sec = (int) ((now - soakStart) / 1_000_000_000L);
+		if (sec == soakSec) return;
+		soakSec = sec;
+		if (mc.player == null) { // left on purpose, or thrown out: go back in
+			if (mc.getOverlay() == null && mc.screen != null && !(mc.screen instanceof net.minecraft.client.gui.screens.ConnectScreen) && sec % 5 == 0) {
+				if (!soakAway) LOG.warn("Vanta soak: thrown out of the server: {}", mc.screen.getTitle().getString());
+				soakAway = false;
+				String server = System.getProperty("vantabench.server");
+				net.minecraft.client.gui.screens.ConnectScreen.startConnecting(new TitleScreen(), mc, net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(server),
+						new net.minecraft.client.multiplayer.ServerData("Vanta bench", server, net.minecraft.client.multiplayer.ServerData.Type.OTHER), false, null);
+			}
+			return;
+		}
+		mc.player.connection.send(new net.minecraft.network.protocol.ping.ServerboundPingRequestPacket(net.minecraft.util.Util.getMillis()));
+		if (sec % 20 == 0) mc.player.connection.sendCommand(String.format(java.util.Locale.ROOT, "spreadplayers %d %d 0 8 false @s", (sec / 20 % 60) * 48, (sec / 1200) * 400));
+		if (sec % 900 == 600) mc.player.connection.sendCommand("execute in minecraft:the_nether run tp @s 0 100 0");
+		if (sec % 900 == 660) mc.player.connection.sendCommand("execute in minecraft:overworld run tp @s 0 120 0");
+		if (sec % 1200 == 1100) { LOG.info("Vanta soak: leaving and rejoining"); soakAway = true; mc.disconnectFromWorld(net.minecraft.network.chat.Component.literal("soak")); return; }
+		if (sec % 10 == 0) {
+			double s = (now - soakLine) / 1e9;
+			long[] gc = gc();
+			long after = 0;
+			for (var p : ManagementFactory.getMemoryPoolMXBeans()) if (p.getType() == java.lang.management.MemoryType.HEAP && p.getCollectionUsage() != null) after += p.getCollectionUsage().getUsed();
+			var info = mc.player.connection.getPlayerInfo(mc.player.getUUID());
+			String line;
+			synchronized (Bench.class) {
+				line = String.format(java.util.Locale.ROOT, "%d,%.0f,%.0f,%d,%d,%d,%d,%d,%d,%d,%d,%.0f,%s,%b%n", sec, soakFrames / s, soakWorst / 1e6, soakPingN == 0 ? -1 : soakPingSum / soakPingN, soakPingMax, info == null ? -1 : info.getLatency(),
+						(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) >> 20, after >> 20, Thread.activeCount(), gc[0], gc[1], mc.player.getX(), mc.level.dimension().identifier().getPath(), mc.isWindowActive());
+				soakPingMax = soakPingSum = soakPingN = 0;
+			}
+			soakLine = now; soakFrames = 0; soakWorst = 0;
+			Files.writeString(Path.of(OUT + ".csv"), line, java.nio.file.StandardOpenOption.APPEND);
+		}
+		if (sec >= SOAK) { Files.writeString(Path.of(OUT), "{\"soak\":" + sec + "}"); step = 5; }
+	}
+
 	/** Every frame (start of Minecraft.runTick). */
 	public static void frame(Minecraft mc) {
 		long now = System.nanoTime();
+		soakFrame(now);
 		if (t0 == 0 || mc.player == null) { lastFrame = now; return; }
 		double s = (now - t0) / 1e9;
 		float yaw = (float) ((s * TURN_DEG_PER_S) % 360.0);
@@ -124,13 +212,15 @@ public final class Bench implements ClientModInitializer {
 			if (!mc.isWindowActive()) unfocused++;
 		}
 		lastFrame = now;
+		if (SLOW > 0 && measureStart != 0) { if (slowFrame == 0) slowWatch(); slowFrame = now; }
 		if (measureStart != 0 && now - lastSample > 1_000_000_000L) {
 			lastSample = now;
-			var os = ManagementFactory.getOperatingSystemMXBean();
-			if (os instanceof com.sun.management.OperatingSystemMXBean sun) {
+			// off the render thread: Windows needs up to 15 ms for this, which used to count as a slow frame every second
+			java.util.concurrent.CompletableFuture.runAsync(() -> {
+				if (!(ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean sun)) return;
 				double l = sun.getProcessCpuLoad();
-				if (l >= 0) { cpuSum += l; cpuN++; }
-			}
+				synchronized (Bench.class) { if (l >= 0) { cpuSum += l; cpuN++; } }
+			});
 			heapMax = Math.max(heapMax, Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory());
 		}
 	}
@@ -215,6 +305,7 @@ public final class Bench implements ClientModInitializer {
 					}
 				}
 				case 3 -> {
+					if (SOAK > 0) { step = 20; return; }
 					if ((System.nanoTime() - t0) / 1e9 >= WARM_S) {
 						mc.player.connection.sendCommand("time set 6000");
 						long[] gc = gc();
@@ -236,7 +327,10 @@ public final class Bench implements ClientModInitializer {
 						wait = 20;
 					}
 				}
+				case 20 -> soak(mc);
 				case 5 -> {
+					slowFrame = -1;
+					Thread.sleep(200);
 					LOG.info("Vanta bench: DONE");
 					mc.stop();
 					step = 6;

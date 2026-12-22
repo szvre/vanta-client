@@ -20,9 +20,9 @@ import { getSettings } from '../settings'
 import { profileJvmArgs, profileUsesHighPriority } from '../performance/profiles'
 import { setBackgroundQuiet, setLauncherQuiet } from '../performance/quiet'
 import { ensureVantaMod, removeVantaMod } from '../vanta/mod'
-import { recommendations } from '../performance/recommend'
+import { ensureDefaultMods } from '../performance/defaults'
+import { firstStartOptions } from '../instances/firststart'
 import { mainWindow } from '../core/windows'
-import { planInstall, executePlan } from '../modrinth/mods'
 import { gameStarted, gameStopped } from '../network/wifimode'
 import { onGameSession, serviceUrl } from '../social'
 import { bridgeEnv } from '../bridge'
@@ -71,7 +71,8 @@ export async function installInstance(id: string, deep = false): Promise<Instanc
     fresh.installed = true
     saveInstance(fresh)
     task.finish()
-    return fresh
+    await ensureDefaultMods(id, (line) => consoleLine(id, 'vanta', line))
+    return getInstance(id)
   } catch (e) {
     task.fail(e)
     throw e
@@ -220,53 +221,12 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
   if (inst.vantaMod) {
     const res = ensureVantaMod(inst, gdir)
     consoleLine(id, 'vanta', res.message)
-    // The Vanta menu's Mods button opens ModMenu, so Fabric instances get it (once; removing it is respected)
-    if (inst.loader === 'fabric' && !inst.modMenuOffered) {
-      try {
-        const modsDir = join(gdir, 'mods')
-        const has = existsSync(modsDir) && readdirSync(modsDir).some((f) => /^modmenu-.*\.jar(\.disabled)?$/i.test(f))
-        if (!has) {
-          const plan = await planInstall(inst.id, 'mOgUt4GM', undefined, 'mod')
-          if (!plan.problems.length && !plan.conflicts.length) {
-            await executePlan(inst.id, plan, 'mod')
-            consoleLine(id, 'vanta', 'Installed Mod Menu (opens from the Vanta menu)')
-          }
-        }
-        saveInstance({ ...getInstance(inst.id), modMenuOffered: true })
-      } catch (e) {
-        consoleLine(id, 'vanta', `Mod Menu not installed: ${errorText(e)}`)
-      }
-    }
   }
 
-  // 4b. performance mods, like other clients ship: only once, only into a Fabric instance with no
-  // mods of its own (so nothing the player set up can conflict), and only versions made for it
-  const cur = getInstance(inst.id)
-  if (cur.loader === 'fabric' && !cur.perfModsOffered && getSettings().autoPerfMods) {
-    try {
-      const modsDir = join(gdir, 'mods')
-      const own = existsSync(modsDir) ? readdirSync(modsDir).filter((f) => /\.jar(\.disabled)?$/i.test(f) && !/^(vanta-|modmenu-|fabric-api-)/i.test(f)) : []
-      if (own.length === 0) {
-        const recs = await recommendations(inst.id)
-        const names: string[] = []
-        for (const rec of recs.filter((x) => x.available && !x.installed)) {
-          checkStop(r)
-          try {
-            const plan = await planInstall(inst.id, rec.projectId, undefined, 'mod')
-            if (plan.problems.length || plan.conflicts.length) continue
-            await executePlan(inst.id, plan, 'mod')
-            names.push(rec.title)
-          } catch (e) {
-            consoleLine(id, 'vanta', `${rec.title} not installed: ${errorText(e)}`)
-          }
-        }
-        if (names.length) consoleLine(id, 'vanta', `Added performance mods: ${names.join(', ')}`)
-      }
-      saveInstance({ ...getInstance(inst.id), perfModsOffered: true })
-    } catch (e) {
-      consoleLine(id, 'vanta', `Performance mods not added: ${errorText(e)}`)
-    }
-  }
+  if (firstStartOptions(gdir)) consoleLine(id, 'vanta', 'First start: sound at 60 %, music at 20 %')
+
+  // 4b. Mod Menu and the speed mods (new instances already have them; this catches older ones)
+  await ensureDefaultMods(inst.id, (line) => consoleLine(id, 'vanta', line), () => checkStop(r))
 
   // 5. classpath: libraries + the client jar under the launched version's name
   const classpath: string[] = []
@@ -382,15 +342,16 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
       fresh.playTime = (fresh.playTime ?? 0) + Math.round((Date.now() - startedAt) / 1000)
       saveInstance(fresh)
     }
-    const crashed = !r.stopRequested && code !== 0 && code !== null
-    const diagnosis = crashed ? diagnose(r.tail, gdir, startedAt, proc.pid) : undefined
+    const failed = !r.stopRequested && code !== 0 && code !== null
+    const diagnosis = failed ? diagnose(r.tail, gdir, startedAt, proc.pid) : undefined
+    const crashed = failed && !diagnosis?.closing
     update(r, {
       status: crashed ? 'crashed' : 'exited',
       exitCode: code,
-      problem: diagnosis?.problem,
-      crashReport: diagnosis?.report
+      problem: crashed ? diagnosis?.problem : undefined,
+      crashReport: crashed ? diagnosis?.report : undefined
     })
-    consoleLine(id, 'vanta', crashed ? `Minecraft crashed (exit code ${code}). ${diagnosis?.problem ?? ''}` : `Minecraft closed (exit code ${code ?? 'killed'})`)
+    consoleLine(id, 'vanta', crashed ? `Minecraft crashed (exit code ${code}). ${diagnosis?.problem ?? ''}` : diagnosis?.closing ? diagnosis.problem : `Minecraft closed (exit code ${code ?? 'killed'})`)
     restoreWindow(crashed)
     if (crashed) toast('error', `${fresh?.name ?? 'Minecraft'} crashed`, diagnosis?.problem)
   })
@@ -435,7 +396,7 @@ export function clearSession(id: string): void {
 }
 
 /** Explains a crash from the log tail, crash reports and JVM error logs. */
-export function diagnose(tail: string[], gdir: string, startedAt: number, pid?: number): { problem: string; report?: string } {
+export function diagnose(tail: string[], gdir: string, startedAt: number, pid?: number): { problem: string; report?: string; closing?: boolean } {
   const text = tail.join('\n')
   let report: string | undefined
   try {
@@ -456,6 +417,11 @@ export function diagnose(tail: string[], gdir: string, startedAt: number, pid?: 
   }
   const reportText = report ? readFileSync(report, 'utf8').slice(0, 20000) : ''
   const all = text + '\n' + reportText
+  // you closed the game and something (often Voxy) didn't stop in time: Minecraft files that as a crash, but nothing was lost
+  if (/^Description: Client shutdown/m.test(reportText)) {
+    const mod = /^\tat (?:knot\/\/)?(?!java|net\.minecraft|com\.mojang)([\w.]+)\./m.exec(reportText)?.[1]?.split('.').slice(0, 4).join('.')
+    return { problem: `Minecraft took too long to close${mod ? ` (waiting for ${mod})` : ''}, so it was ended. This isn't a crash while playing.`, report, closing: true }
+  }
   const rules: [RegExp, string][] = [
     [/UnsupportedClassVersionError|has been compiled by a more recent version of the Java Runtime/, 'A mod or the game needs a newer Java than the one used. Remove the custom Java path or pick a newer Java.'],
     [/Incompatible mods found|Incompatible mod set|requires .* of .*, but only the wrong version is present|Mod resolution failed/i, 'Fabric found incompatible or missing mods. Open the console for the exact list, then fix them in Mods.'],

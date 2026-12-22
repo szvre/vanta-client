@@ -1,5 +1,6 @@
 package com.vantaclient.screen;
 
+import com.vantaclient.util.Keys;
 import com.vantaclient.util.Ui;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -66,7 +67,7 @@ public final class VantaConfirmScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent ev) {
-		if (ev.key() == 256) {
+		if (Keys.of(ev) == 256) {
 			minecraft.setScreen(parent);
 			return true;
 		}

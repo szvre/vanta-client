@@ -14,12 +14,12 @@ _Last updated 2026-12-17._ Each status here is backed by a test or a run, never 
 | 6 | Modrinth browser + mod install | **Verified**: search, dependency plan (Iris → Sodium already present), Forge-only mod refused on Fabric, .mrpack import (Fabulously Optimized, 49 mods) |
 | 7 | Screenshot manager | Built. Discovery, thumbnails and actions done; no automated UI test |
 | 8 | Skin & Cape | Built. Local presets and 3D preview done; uploading to the account is untested live (needs a signed-in account) |
-| 9 | In-game Vanta client | **Verified** in game: menu (Right Shift), module cards, settings, vanilla HUD, performance, appearance, account pages. Title screen: your player on the left (drag to turn, Wardrobe button) and icon buttons on the right with name tooltips; off when Essential is installed (it draws its own in the same places). Wardrobe: launcher skin presets, import PNG, apply to the account via Mojang's skin API |
-| 10 | HUD editor + 21 HUD modules | **Verified** in game: live preview, drag, snapping guides, resize handle and scroll, settings panel, vanilla HUD boxes |
+| 9 | In-game Vanta client | **Verified** in game: menu (Right Shift), module cards, settings, vanilla HUD, performance, appearance, account pages. Main menu: seven designs (`MainMenu.java`, Centred is the default) or hidden altogether, so the menus look like plain Minecraft; off when Essential is installed (it draws its own in the same places). Every button of every design is pressed by `VANTA_SELFTEST_MODE=menus`. Wardrobe: launcher skin presets, import PNG, apply to the account via Mojang's skin API |
+| 10 | HUD editor, HUD modules, crosshair editor | **Verified** in game: live preview, drag, snapping guides, resize handle and scroll, settings panel, vanilla HUD boxes |
 | 11 | Wi-Fi mode (existing optimiser) | **Verified in dry run**: helper self-test 13/13, plus the launcher↔helper vitest lifecycle test. The real install (one UAC prompt) is left to the user |
-| 12 | Bedrock | Built. Detection verified (UWP 1.26.7101.0 found); launch goes through the official `minecraft:` URI |
+| 12 | Bedrock | Built. The HUD shows only while Bedrock hides the mouse pointer (playing) and the window is in front and still; checked with a stand-in window. Detection verified (UWP 1.26.7101.0 found); launch goes through the official `minecraft:` URI |
 | 13 | Performance profiles, settings, monitoring | Built: profiles → JVM flags and process priority; recommended mods with conflict checks; in-game FPS/frame-time/RAM modules |
-| 14 | Security / compat / perf testing | 46 vitest tests: path safety, version rules and merge, args, log4j, profiles, store, settings, mod compatibility, .mrpack checks, Wi-Fi lifecycle |
+| 14 | Security / compat / perf testing | 57 vitest tests: path safety, version rules and merge, args, log4j, profiles, store, settings, mod compatibility, .mrpack checks, Wi-Fi lifecycle |
 | 15 | Installer | NSIS per-user installer via `npm run dist` (see release/) |
 
 ## Known gaps (not done yet)

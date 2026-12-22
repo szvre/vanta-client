@@ -9,9 +9,10 @@ import { VantaMark } from '../components/ui'
  * Right Shift opens the menu (laid out like the Java client's): switch modules on, change their
  * look, and "Edit layout" to drag them anywhere.
  */
-type ModId = 'fps' | 'cps' | 'keystrokes' | 'ping' | 'gpu' | 'cpu' | 'ram' | 'bedrockMem' | 'clock' | 'date' | 'session' | 'stopwatch' | 'text'
+type ModId = 'fps' | 'low' | 'cps' | 'keystrokes' | 'ping' | 'gpu' | 'cpu' | 'ram' | 'bedrockMem' | 'clock' | 'date' | 'session' | 'stopwatch' | 'text'
 const MODULES: { id: ModId; name: string; desc: string; icon: typeof Cpu; x: number; y: number }[] = [
   { id: 'fps', name: 'FPS', desc: 'Frames per second (Intel PresentMon)', icon: Activity, x: 0.01, y: 0.38 },
+  { id: 'low', name: '1% low', desc: 'FPS in the slowest moments: shows stutter', icon: Activity, x: 0.01, y: 0.44 },
   { id: 'cps', name: 'CPS', desc: 'Clicks per second, left | right', icon: MousePointerClick, x: 0.01, y: 0.02 },
   { id: 'keystrokes', name: 'Keystrokes', desc: 'W A S D, mouse buttons and jump', icon: Keyboard, x: 0.98, y: 0.96 },
   { id: 'ping', name: 'Ping', desc: 'Ping to a server you choose', icon: Wifi, x: 0.01, y: 0.08 },
@@ -26,6 +27,7 @@ const MODULES: { id: ModId; name: string; desc: string; icon: typeof Cpu; x: num
   { id: 'text', name: 'Custom text', desc: 'Any text you like', icon: Type, x: 0.5, y: 0.02 }
 ]
 const COLOURS = ['#ffffff', '#a5b4fc', '#7dd3fc', '#86efac', '#fde047', '#fdba74', '#fca5a5', '#f0abfc']
+const SNAP = 8 // pixels
 const DEFAULT: BedrockHudConfig = { enabled: true, modules: {}, background: true, scale: 1 }
 
 function fmtTime(ms: number): string {
@@ -45,6 +47,8 @@ export function BedrockOverlay() {
   const [open, setOpen] = useState<ModId>()
   const [fpsErr, setFpsErr] = useState('')
   const [now, setNow] = useState(Date.now())
+  const [keys, setKeys] = useState({ keys: 0, left: 0, right: 0 })
+  const [guide, setGuide] = useState<{ x?: number; y?: number }>({})
   const drag = useRef<{ id: ModId; dx: number; dy: number } | undefined>(undefined)
   const cfgRef = useRef(cfg)
   cfgRef.current = cfg
@@ -56,14 +60,18 @@ export function BedrockOverlay() {
       document.documentElement.style.setProperty('--accent', s.accent)
       setCfg({ ...DEFAULT, ...(s.bedrockHud ?? {}) })
     })
-    return on<{ editing: boolean }>('bedrockHud', (e) => {
+    const offKeys = on<{ keys: number; left: number; right: number }>('bedrockKeys', setKeys)
+    const offHud = on<{ editing: boolean }>('bedrockHud', (e) => {
       setEditing(e.editing)
       if (!e.editing) setLayout(false)
     })
+    return () => {
+      offKeys()
+      offHud()
+    }
   }, [])
 
-  // quick updates for keystrokes/CPS, otherwise once a second
-  const fast = !!(cfg.modules.keystrokes?.on || cfg.modules.cps?.on)
+  // numbers twice a second (keys and clicks arrive on their own the moment they change)
   useEffect(() => {
     let alive = true
     const tick = async () => {
@@ -78,12 +86,12 @@ export function BedrockOverlay() {
       setNow(Date.now())
     }
     void tick()
-    const t = setInterval(() => void tick(), fast ? 50 : 1000)
+    const t = setInterval(() => void tick(), 500)
     return () => {
       alive = false
       clearInterval(t)
     }
-  }, [fast])
+  }, [])
 
   // Esc closes the menu like Right Shift
   useEffect(() => {
@@ -128,8 +136,10 @@ export function BedrockOverlay() {
         if (f?.state === 'failed') return 'FPS: unavailable'
         return L('FPS', '…')
       }
+      case 'low':
+        return L('1% low', s?.fps?.low !== undefined ? String(s.fps.low) : '…')
       case 'cps':
-        return label ? `${s?.leftCps ?? 0} | ${s?.rightCps ?? 0} CPS` : `${s?.leftCps ?? 0} | ${s?.rightCps ?? 0}`
+        return `${keys.left} | ${keys.right}${label ? ' CPS' : ''}`
       case 'ping':
         return s?.pingAddress ? L('Ping', s.pingMs !== undefined ? `${s.pingMs} ms` : '…') : 'Ping: set a server'
       case 'gpu':
@@ -151,7 +161,7 @@ export function BedrockOverlay() {
       case 'text':
         return m.text?.trim() || 'Custom text'
       case 'keystrokes': {
-        const k = s?.keys ?? 0
+        const k = keys.keys
         const key = (bit: number, text: string, wide = false) => <span className={`ks${k & (1 << bit) ? ' on' : ''}${wide ? ' wide' : ''}`}>{text}</span>
         return (
           <div className="ks-grid">
@@ -185,13 +195,25 @@ export function BedrockOverlay() {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     const W = window.innerWidth - r.width
     const H = window.innerHeight - r.height
-    const x = Math.max(0, Math.min(1, (e.clientX - d.dx) / Math.max(1, W)))
-    const y = Math.max(0, Math.min(1, (e.clientY - d.dy) / Math.max(1, H)))
-    setCfg((c) => ({ ...c, modules: { ...c.modules, [d.id]: { ...(c.modules[d.id] ?? { on: true, x, y }), x, y } } }))
+    // sticks to the middle and to an even margin at the edges; hold Shift to place it freely
+    const stick = (v: number, max: number): [number, number | undefined] => {
+      const p = Math.max(0, Math.min(max, v))
+      const edge = Math.round(window.innerHeight * 0.012)
+      if (!e.shiftKey) for (const [at, line] of [[max / 2, 0.5], [edge, undefined], [max - edge, undefined]] as const) if (Math.abs(p - at) <= SNAP) return [at / Math.max(1, max), line]
+      return [p / Math.max(1, max), undefined]
+    }
+    const [x, gx] = stick(e.clientX - d.dx, W)
+    const [y, gy] = stick(e.clientY - d.dy, H)
+    setGuide({ x: gx, y: gy })
+    const c = cfgRef.current
+    // kept in the ref at once: letting go right after a quick move must save the last place
+    cfgRef.current = { ...c, modules: { ...c.modules, [d.id]: { ...(c.modules[d.id] ?? { on: true, x, y }), x, y } } }
+    setCfg(cfgRef.current)
   }
   const onUp = () => {
     if (!drag.current) return
     drag.current = undefined
+    setGuide({})
     save(cfgRef.current)
   }
 
@@ -211,19 +233,15 @@ export function BedrockOverlay() {
             key={m.id}
             className={`bo-mod${cfg.background === false ? ' plain' : ''}`}
             style={{
-              left: `calc(${p.x} * (100% - var(--w, 0px)))`,
-              top: `calc(${p.y} * (100% - var(--h, 0px)))`,
-              zoom: scale,
+              // pinned by the same fraction of its own size: it can't leave the window, and a number that gets longer doesn't move it
+              left: `${p.x * 100}%`,
+              top: `${p.y * 100}%`,
+              transform: `translate(${-p.x * 100}%, ${-p.y * 100}%)`,
+              textAlign: p.x > 0.6 ? 'right' : p.x < 0.4 ? 'left' : 'center',
+              fontSize: `${15 * scale * (p.size ?? 1)}px`,
               color: p.color ?? cfg.color ?? '#fff',
               background: cfg.background === false ? 'none' : `rgba(10,10,14,${bgAlpha})`,
-              borderRadius: (cfg.radius ?? 7) + 'px'
-            }}
-            ref={(el) => {
-              if (el) {
-                const r = el.getBoundingClientRect()
-                el.style.setProperty('--w', `${r.width / scale}px`)
-                el.style.setProperty('--h', `${r.height / scale}px`)
-              }
+              borderRadius: `${(cfg.radius ?? 7) / 15}em`
             }}
             onPointerDown={(e) => onDown(e, m.id)}
             onPointerMove={onMove}
@@ -234,9 +252,22 @@ export function BedrockOverlay() {
         )
       })}
 
+      {layout && guide.x !== undefined && <i className="bo-guide v" />}
+      {layout && guide.y !== undefined && <i className="bo-guide h" />}
+
       {editing && layout && (
         <div className="bo-layoutbar">
-          <Move size={16} /> Drag modules to move them
+          <Move size={16} /> Drag modules to move them. Hold Shift to place them freely.
+          <button
+            className="bo-btn"
+            onClick={() => {
+              const mods = { ...cfgRef.current.modules }
+              for (const d of MODULES) if (mods[d.id]) mods[d.id] = { ...mods[d.id], x: d.x, y: d.y }
+              save({ ...cfgRef.current, modules: mods })
+            }}
+          >
+            Reset places
+          </button>
           <button className="bo-btn primary" onClick={() => setLayout(false)}>
             Done
           </button>
@@ -313,6 +344,11 @@ export function BedrockOverlay() {
                                 ))}
                               </div>
                             </div>
+                            <div className="bo-row">
+                              <span>Size</span>
+                              <input type="range" min={0.6} max={2.5} step={0.05} value={p.size ?? 1} onChange={(e) => setCfg((c) => ({ ...c, modules: { ...c.modules, [m.id]: { ...mod(m.id), size: Number(e.target.value) } } }))} onPointerUp={() => save(cfgRef.current)} />
+                              <em>{Math.round((p.size ?? 1) * 100)}%</em>
+                            </div>
                             {m.id !== 'keystrokes' && m.id !== 'clock' && m.id !== 'date' && m.id !== 'text' && (
                               <div className="bo-row">
                                 <span>Show the name</span>
@@ -388,6 +424,17 @@ export function BedrockOverlay() {
             ) : (
               <div className="bo-scroll bo-look">
                 <div className="bo-row">
+                  <span>Show the HUD</span>
+                  <div className="bo-seg">
+                    <button className={cfg.show !== 'always' ? 'on' : ''} onClick={() => save({ ...cfg, show: 'playing' })}>
+                      Only while playing
+                    </button>
+                    <button className={cfg.show === 'always' ? 'on' : ''} onClick={() => save({ ...cfg, show: 'always' })}>
+                      Always
+                    </button>
+                  </div>
+                </div>
+                <div className="bo-row">
                   <span>HUD size</span>
                   <input type="range" min={0.6} max={2} step={0.05} value={cfg.scale ?? 1} onChange={(e) => setCfg({ ...cfg, scale: Number(e.target.value) })} onPointerUp={() => save(cfgRef.current)} />
                   <em>{Math.round((cfg.scale ?? 1) * 100)}%</em>
@@ -416,7 +463,7 @@ export function BedrockOverlay() {
                     ))}
                   </div>
                 </div>
-                <p className="bo-note">The HUD shows in windowed and borderless fullscreen. Vanta draws it on top of the game window; nothing inside Bedrock is changed.</p>
+                <p className="bo-note">"Only while playing" hides the HUD on the home screen, in menus, in chat and while you move the window. With a controller, Bedrock hides the pointer in menus too, so the HUD stays there. The HUD shows in windowed and borderless fullscreen. Vanta draws it on top of the game window; nothing inside Bedrock is changed.</p>
               </div>
             )}
           </section>

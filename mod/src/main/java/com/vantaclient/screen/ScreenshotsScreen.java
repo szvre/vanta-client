@@ -1,5 +1,6 @@
 package com.vantaclient.screen;
 
+import com.vantaclient.util.Keys;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.vantaclient.util.Ui;
 import net.minecraft.client.gui.GuiGraphics;
@@ -406,7 +407,7 @@ public final class ScreenshotsScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent ev) {
-		int k = ev.key();
+		int k = Keys.of(ev);
 		if (open >= 0) {
 			if (k == 256) { open = -1; return true; } // Esc: back to the grid
 			if (k == 263 && open > 0) { open--; return true; }

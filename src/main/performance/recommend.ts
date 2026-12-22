@@ -6,7 +6,7 @@ import { listInstalled, loadersFor, pickVersion } from '../modrinth/mods'
 
 /**
  * Well-known client performance mods per loader. Each one is checked against the instance's exact
- * Minecraft version and loader on Modrinth before it is offered; nothing is installed automatically.
+ * Minecraft version and loader on Modrinth before it is offered. New instances get them by themselves (defaults.ts).
  */
 const CANDIDATES: Record<string, { slug: string; reason: string }[]> = {
   fabric: [
@@ -76,7 +76,12 @@ export async function recommendations(instanceId: string): Promise<PerformanceRe
 
 let lastCpu = os.cpus().map((c) => c.times)
 
+let lastStats: SystemStats | undefined
+let lastStatsAt = 0
 export function systemStats(): SystemStats {
+  // the use is measured between two looks: two askers right after each other would get nonsense
+  if (lastStats && Date.now() - lastStatsAt < 900) return lastStats
+  lastStatsAt = Date.now()
   const now = os.cpus().map((c) => c.times)
   let idle = 0
   let total = 0
@@ -88,9 +93,9 @@ export function systemStats(): SystemStats {
     total += tot
   })
   lastCpu = now
-  return {
+  return (lastStats = {
     cpuPercent: total > 0 ? Math.round((1 - idle / total) * 100) : 0,
     memUsedMb: Math.round((os.totalmem() - os.freemem()) / 1048576),
     memTotalMb: Math.round(os.totalmem() / 1048576)
-  }
+  })
 }

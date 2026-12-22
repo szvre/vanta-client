@@ -14,6 +14,9 @@ import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import com.vantaclient.hud.VanillaElement;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.HumanoidArm;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -132,24 +135,59 @@ public final class WidgetModules {
 	}
 
 	public static final class Armour extends HudModule {
+		private int style = 0; // 0 list, 1 hotbar boxes
 		private boolean vertical = true;
+		private int place = 0; // 0 free, 1 left of the hotbar, 2 right of the hotbar
 		private int mode = 0; // 0 durability left, 1 percent, 2 none
+		private boolean held = true, offhand = false, empty = false, bar = true, flash = true;
+
 		public Armour() {
-			super("armour", "Armour", "Armour and held item with durability.", Category.PLAYER, false, 0.99f, 0.50f);
-			ownSettings.add(new Setting.Bool("vertical", "Vertical list", () -> vertical, v -> vertical = v));
-			ownSettings.add(new Setting.Choice("mode", "Durability", new String[]{"Points left", "Percent", "Hidden"}, () -> mode, v -> mode = v));
+			super("armour", "Armour", "Armour and held item with durability, as a list or as hotbar boxes.", Category.PLAYER, false, 0.99f, 0.50f);
+			ownSettings.add(new Setting.Choice("style", "Style", new String[]{"List", "Hotbar boxes"}, () -> style, v -> style = v));
+			ownSettings.add(new Setting.Choice("place", "Place", new String[]{"Free", "Left of the hotbar", "Right of the hotbar"}, () -> place, this::putAt));
+			ownSettings.add(new Setting.Bool("vertical", "Below each other", () -> vertical, v -> vertical = v).when(() -> place == 0));
+			ownSettings.add(new Setting.Choice("mode", "Durability number", new String[]{"Points left", "Percent", "Hidden"}, () -> mode, v -> mode = v));
+			ownSettings.add(new Setting.Bool("bar", "Durability bar", () -> bar, v -> bar = v));
+			ownSettings.add(new Setting.Bool("held", "Item in your hand", () -> held, v -> held = v));
+			ownSettings.add(new Setting.Bool("offhand", "Item in your other hand", () -> offhand, v -> offhand = v));
+			ownSettings.add(new Setting.Bool("empty", "Show empty slots", () -> empty, v -> empty = v));
+			ownSettings.add(new Setting.Bool("flash", "Blink when almost broken", () -> flash, v -> flash = v));
 		}
 		@Override protected boolean hasLabel() { return false; }
+		@Override protected boolean framed() { return style == 0; }
+		@Override protected void detach() { place = 0; }
+		/** 0 free, 1 left of the hotbar, 2 right of it (there always as one row of hotbar boxes). */
+		public void putAt(int v) { place = v; if (v != 0) { style = 1; vertical = false; } }
+
+		@Override
+		protected int[] anchor(int sw, int sh, int w, int h) {
+			if (place == 0) return null;
+			// next to the hotbar wherever it has been moved to, clear of the box for the other hand
+			int[] hb = VanillaElement.HOTBAR.box(sw, sh);
+			float s = VanillaElement.HOTBAR.scale;
+			var p = mc().player;
+			boolean offLeft = p == null || p.getMainArm() == HumanoidArm.RIGHT;
+			boolean off = p != null && !p.getOffhandItem().isEmpty();
+			int gap = Math.round(4 * s), offW = off && (place == 1) == offLeft ? Math.round(29 * s) : 0;
+			int bottom = hb[1] + hb[3];
+			return new int[]{place == 1 ? hb[0] - gap - offW - w : hb[0] + hb[2] + gap + offW, bottom - h};
+		}
 
 		private List<ItemStack> items(boolean preview) {
 			List<ItemStack> out = new ArrayList<>();
+			boolean any = false;
 			if (mc().player != null) {
-				for (EquipmentSlot s : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND}) {
+				List<EquipmentSlot> slots = new ArrayList<>(List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET));
+				if (held) slots.add(EquipmentSlot.MAINHAND);
+				if (offhand) slots.add(EquipmentSlot.OFFHAND);
+				for (EquipmentSlot s : slots) {
 					ItemStack st = mc().player.getItemBySlot(s);
-					if (!st.isEmpty()) out.add(st);
+					if (!st.isEmpty()) any = true;
+					if (!st.isEmpty() || empty) out.add(st);
 				}
 			}
-			if (out.isEmpty() && preview) {
+			if (!any && preview) {
+				out.clear();
 				out.add(new ItemStack(Items.DIAMOND_HELMET));
 				out.add(new ItemStack(Items.DIAMOND_CHESTPLATE));
 				out.add(new ItemStack(Items.DIAMOND_LEGGINGS));
@@ -167,38 +205,98 @@ public final class WidgetModules {
 			for (ItemStack s : items(preview)) m = Math.max(m, Ui.width(label(s)));
 			return m;
 		}
-		@Override public boolean visible() { return !items(false).isEmpty(); }
+		private static float left(ItemStack s) { return s.isDamageableItem() ? 1f - s.getDamageValue() / (float) Math.max(1, s.getMaxDamage()) : 1f; }
+		private int colour(ItemStack s) { float f = left(s); return f < 0.15f ? 0xFFFF5555 : f < 0.4f ? 0xFFFFC857 : textColor; }
+
+		@Override public boolean visible() { return empty || !items(false).isEmpty(); }
+		private int numbers() { return mode != 2 ? 8 : 0; }
+
 		@Override public int contentWidth(boolean p) {
-			int n = items(p).size();
-			return vertical ? 18 + textW(p) : Math.max(1, n) * (18 + Math.max(16, textW(p))) - 2;
+			int n = Math.max(1, items(p).size());
+			if (style == 1) return vertical ? 22 + (mode != 2 ? 3 + textW(p) : 0) : 20 * n + 2;
+			return vertical ? 18 + textW(p) : n * (18 + Math.max(16, textW(p))) - 2;
 		}
-		@Override public int contentHeight(boolean p) { return vertical ? Math.max(1, items(p).size()) * 18 - 2 : 16; }
+		@Override public int contentHeight(boolean p) {
+			int n = Math.max(1, items(p).size());
+			if (style == 1) return vertical ? 20 * n + 2 : 22 + numbers();
+			return vertical ? n * 18 - 2 : 16;
+		}
+
 		@Override
 		protected void renderContent(GuiGraphics g, int w, int h, boolean preview) {
-			int i = 0;
-			for (ItemStack s : items(preview)) {
-				int x = vertical ? 0 : i * (18 + Math.max(16, textW(preview)));
-				int y = vertical ? i * 18 : 0;
-				g.renderItem(s, x, y);
-				String l = label(s);
-				int c = textColor;
-				if (s.isDamageableItem() && mode != 2) {
-					float f = 1f - s.getDamageValue() / (float) Math.max(1, s.getMaxDamage());
-					if (f < 0.15f) c = 0xFFFF5555;
-					else if (f < 0.4f) c = 0xFFFFC857;
+			List<ItemStack> items = items(preview);
+			boolean blink = flash && (System.currentTimeMillis() / 350) % 2 == 0;
+			if (style == 1) {
+				int top = vertical ? 0 : numbers();
+				Slots.draw(g, 0, top, Math.max(1, items.size()), vertical);
+				for (int i = 0; i < items.size(); i++) {
+					ItemStack s = items.get(i);
+					int x = 3 + (vertical ? 0 : i * 20), y = top + 3 + (vertical ? i * 20 : 0);
+					if (s.isEmpty()) continue;
+					if (blink && left(s) < 0.1f) g.fill(x, y, x + 16, y + 16, 0x90FF3030);
+					g.renderItem(s, x, y);
+					if (bar) g.renderItemDecorations(mc().font, s, x, y);
+					String l = label(s);
+					if (l.isEmpty() || !s.isDamageableItem()) continue;
+					if (vertical) Ui.text(g, l, 25, y + 4, colour(s), shadow);
+					else {
+						float k = Math.min(0.75f, 19f / Math.max(1, Ui.width(l)));
+						Ui.textScaled(g, l, x + 8 - Ui.width(l) * k / 2, 0.5f, k, colour(s), shadow);
+					}
 				}
-				Ui.text(g, l, x + 18, y + 5, c, shadow);
-				i++;
+				return;
+			}
+			int step = 18 + Math.max(16, textW(preview));
+			for (int i = 0; i < items.size(); i++) {
+				ItemStack s = items.get(i);
+				int x = vertical ? 0 : i * step, y = vertical ? i * 18 : 0;
+				if (s.isEmpty()) continue;
+				if (blink && left(s) < 0.1f) g.fill(x, y, x + 16, y + 16, 0x90FF3030);
+				g.renderItem(s, x, y);
+				if (bar && s.isDamageableItem()) g.renderItemDecorations(mc().font, s, x, y);
+				Ui.text(g, label(s), x + 18, y + 5, colour(s), shadow);
+			}
+		}
+	}
+
+	/** Boxes cut out of the hotbar's own picture, so they match it in every resource pack. */
+	static final class Slots {
+		private static final Identifier HOTBAR = Identifier.withDefaultNamespace("hud/hotbar");
+		private static void part(GuiGraphics g, int u, int v, int x, int y, int w, int h) {
+			g.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR, 182, 22, u, v, x, y, w, h);
+		}
+		/** Rows of nine boxes as one block: rows share an edge like the hotbar's columns do, with no gap between them. */
+		static void grid(GuiGraphics g, int x, int y, int rows) {
+			for (int r = 0; r < rows; r++) {
+				int top = r == 0 ? 0 : 1;
+				part(g, 0, top, x, y + r * 20 + top, 182, 21 - top);
+			}
+			part(g, 0, 21, x, y + rows * 20 + 1, 182, 1);
+		}
+		/** n boxes in a row or a column: 20 px each plus a 2 px frame around all of them. */
+		static void draw(GuiGraphics g, int x, int y, int n, boolean vertical) {
+			if (vertical) for (int i = 0; i < n; i++) {
+				int h = i == n - 1 ? 2 : 0;
+				part(g, 0, i == 0 ? 0 : 1, x, y + (i == 0 ? 0 : 1 + i * 20), 21, i == 0 ? 21 : 20);
+				part(g, 181, i == 0 ? 0 : 1, x + 21, y + (i == 0 ? 0 : 1 + i * 20), 1, i == 0 ? 21 : 20);
+				if (h > 0) { part(g, 0, 21, x, y + n * 20 + 1, 21, 1); part(g, 181, 21, x + 21, y + n * 20 + 1, 1, 1); }
+			} else {
+				for (int i = 0; i < n; i += 9) {
+					int k = Math.min(9, n - i);
+					part(g, i == 0 ? 0 : 1, 0, x + (i == 0 ? 0 : 1 + i * 20), y, k * 20 + (i == 0 ? 1 : 0), 22);
+				}
+				part(g, 181, 0, x + n * 20 + 1, y, 1, 22);
 			}
 		}
 	}
 
 	public static final class Potions extends HudModule {
-		private boolean icons = true;
+		private boolean icons = true, names = true;
 		private boolean hideVanilla = false;
 		public Potions() {
 			super("potions", "Potion effects", "Active effects with level and time left.", Category.PLAYER, false, 0.99f, 0.20f);
 			ownSettings.add(new Setting.Bool("icons", "Effect icons", () -> icons, v -> icons = v));
+			ownSettings.add(new Setting.Bool("names", "Effect names", () -> names, v -> names = v));
 		}
 		@Override protected boolean hasLabel() { return false; }
 
@@ -210,13 +308,14 @@ public final class WidgetModules {
 			int amp = e.getAmplifier();
 			if (amp > 0) n += " " + roman(amp + 1);
 			float rate = mc().level == null ? 20f : mc().level.tickRateManager().tickrate();
-			return n + "  " + MobEffectUtil.formatDuration(e, 1.0f, rate).getString();
+			String t = MobEffectUtil.formatDuration(e, 1.0f, rate).getString();
+			return names ? n + "  " + t : amp > 0 ? roman(amp + 1) + "  " + t : t;
 		}
 		@Override public boolean visible() { return !effects().isEmpty(); }
 		@Override public int contentWidth(boolean p) {
 			int m = 0;
 			for (MobEffectInstance e : effects()) m = Math.max(m, Ui.width(line(e)));
-			if (effects().isEmpty() && p) m = Ui.width("Speed II  1:30");
+			if (effects().isEmpty() && p) m = Ui.width(names ? "Speed II  1:30" : "II  1:30");
 			return m + (icons ? 20 : 0);
 		}
 		@Override public int contentHeight(boolean p) {
@@ -228,7 +327,7 @@ public final class WidgetModules {
 		protected void renderContent(GuiGraphics g, int w, int h, boolean preview) {
 			int y = 0;
 			if (effects().isEmpty() && preview) {
-				for (String s : new String[]{"Speed II  1:30", "Strength  0:45"}) {
+				for (String s : names ? new String[]{"Speed II  1:30", "Strength  0:45"} : new String[]{"II  1:30", "0:45"}) {
 					Ui.text(g, s, (icons ? 20 : 0) + alignX(Ui.width(s), w - (icons ? 20 : 0)), y + 5, textColor, shadow);
 					y += 20;
 				}

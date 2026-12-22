@@ -36,8 +36,12 @@ export interface Instance {
   vantaMod: boolean
   /** Mod Menu was installed (or offered) once; a player who removes it keeps it removed */
   modMenuOffered?: boolean
-  /** performance mods were added on first launch (only ever done once, for instances without mods) */
+  /** an older Vanta added its speed mods (or, by mistake, decided not to) */
   perfModsOffered?: boolean
+  /** speed mods (Modrinth project ids) that were added or already there: never added a second time */
+  defaultMods?: string[]
+  /** when to look again for speed mods that had no version for this Minecraft yet */
+  defaultModsNext?: number
   /** version id that is launched (e.g. fabric-loader-0.20.1-1.21.11), set by the installer */
   launchId?: string
   /** true once the game, loader and files are installed */
@@ -659,6 +663,8 @@ export interface BedrockHudModule {
   color?: string
   /** show the module name before the value */
   label?: boolean
+  /** size of this module, times the HUD size */
+  size?: number
   /** custom text module */
   text?: string
   /** stopwatch start time */
@@ -670,6 +676,8 @@ export interface BedrockHudModule {
 
 export interface BedrockHudConfig {
   enabled: boolean
+  /** 'playing' (default): not on the home screen or in menus */
+  show?: 'playing' | 'always'
   modules: Record<string, BedrockHudModule>
   pingAddress?: string
   scale?: number
@@ -695,7 +703,7 @@ export interface BedrockHudStats {
   /** Bedrock's GPU use, from Windows' GPU counters */
   gpuPercent?: number
   /** Bedrock's frame rate, from Intel PresentMon */
-  fps?: { state: 'off' | 'downloading' | 'starting' | 'running' | 'needs-permission' | 'needs-signout' | 'failed'; fps?: number; message?: string }
+  fps?: { state: 'off' | 'downloading' | 'starting' | 'running' | 'needs-permission' | 'needs-signout' | 'failed'; fps?: number; low?: number; message?: string }
 }
 
 // ---------- Join codes (peer-to-peer hosting) ----------

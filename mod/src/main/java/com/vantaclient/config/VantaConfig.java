@@ -40,6 +40,15 @@ public final class VantaConfig {
 	/** How see-through Vanta panels are (0.6 - 1). */
 	public float panelOpacity = 0.95f;
 	public boolean cornerLogo = true;
+	/** Vanta's main menu design (MainMenu.STYLES), or "classic" for Minecraft's own buttons with Vanta's beside them. */
+	public String menuStyle = "centred";
+	/** No Vanta (or Mod Menu) on Minecraft's menus at all; the HUD, Right Shift and the speed-ups keep working. */
+	public boolean hideClient = false;
+	/** Minecraft's own Realms button on the classic main menu. */
+	public boolean realmsButton = false;
+	/** Colour of the window's title bar: an index into TitleBar.NAMES. */
+	public int titleBar = 0;
+	public int titleBarColor = 0xFF14141C;
 	/** How often text HUDs work out their values (per second); drawing is still every frame. */
 	public int hudRefresh = 20;
 	/** Friends see that you're playing (and on which server, unless you hide it in the launcher). */
@@ -81,6 +90,12 @@ public final class VantaConfig {
 			if (o.has("perfPreset")) perfPreset = o.get("perfPreset").getAsString();
 			if (o.has("savedLook")) savedLook = o.get("savedLook").getAsString();
 			if (o.has("cornerLogo")) cornerLogo = o.get("cornerLogo").getAsBoolean();
+			if (o.has("menuStyle")) menuStyle = o.get("menuStyle").getAsString();
+			if (o.has("hideClient")) hideClient = o.get("hideClient").getAsBoolean();
+			if (o.has("realmsButton")) realmsButton = o.get("realmsButton").getAsBoolean();
+			if (o.has("titleBar")) titleBar = Math.floorMod(o.get("titleBar").getAsInt(), com.vantaclient.util.TitleBar.NAMES.length);
+			if (o.has("titleBarColor")) titleBarColor = Ui.parseHex(o.get("titleBarColor").getAsString(), titleBarColor);
+			if (o.has("crosshair")) com.vantaclient.hud.Crosshair.load(o.getAsJsonObject("crosshair"));
 			if (o.has("hudRefresh")) hudRefresh = Math.max(4, Math.min(60, o.get("hudRefresh").getAsInt()));
 			Ui.minecraftFont = minecraftMenus;
 			if (o.has("modules")) {
@@ -109,6 +124,12 @@ public final class VantaConfig {
 		o.addProperty("configVersion", configVersion);
 		o.addProperty("panelOpacity", panelOpacity);
 		o.addProperty("cornerLogo", cornerLogo);
+		o.addProperty("menuStyle", menuStyle);
+		o.addProperty("hideClient", hideClient);
+		o.addProperty("realmsButton", realmsButton);
+		o.addProperty("titleBar", titleBar);
+		o.addProperty("titleBarColor", Ui.hex(titleBarColor));
+		o.add("crosshair", com.vantaclient.hud.Crosshair.save());
 		o.addProperty("showOnline", showOnline);
 		o.addProperty("perfPreset", perfPreset);
 		o.addProperty("savedLook", savedLook);

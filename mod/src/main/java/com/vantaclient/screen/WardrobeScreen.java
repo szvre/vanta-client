@@ -1,5 +1,6 @@
 package com.vantaclient.screen;
 
+import com.vantaclient.util.Keys;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.vantaclient.skin.Capes;
 import com.vantaclient.skin.SkinStore;
@@ -427,7 +428,7 @@ public final class WardrobeScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(net.minecraft.client.input.KeyEvent ev) {
-		if (ev.key() == 344) { onClose(); return true; }
+		if (Keys.of(ev) == 344) { onClose(); return true; }
 		return super.keyPressed(ev);
 	}
 

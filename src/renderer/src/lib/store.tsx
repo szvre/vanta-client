@@ -45,6 +45,19 @@ interface Store {
   shotsTick: number
 }
 
+/** The page is laid out in window pixels divided by the interface size, which media queries don't see. */
+function fitWindow(): void {
+  const root = document.documentElement
+  const zoom = Number(root.style.zoom) || 1
+  const w = window.innerWidth / zoom
+  const h = window.innerHeight / zoom
+  root.classList.toggle('narrow', w < 860)
+  root.classList.toggle('narrower', w < 740)
+  root.classList.toggle('low', h < 640)
+  root.classList.toggle('lower', h < 510)
+}
+window.addEventListener('resize', fitWindow)
+
 const Ctx = createContext<Store | null>(null)
 
 export function useStore(): Store {
@@ -157,6 +170,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     root.classList.toggle('sidebar-icons', settings.sidebarCompact)
     root.classList.toggle('plain-bg', settings.heroGrid === false)
     root.style.zoom = String((settings.uiScale ?? 115) / 100)
+    fitWindow()
     // readable text on the accent colour
     const c = settings.accent.replace('#', '')
     const lum = (0.299 * parseInt(c.slice(0, 2), 16) + 0.587 * parseInt(c.slice(2, 4), 16) + 0.114 * parseInt(c.slice(4, 6), 16)) / 255

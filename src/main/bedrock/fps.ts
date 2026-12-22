@@ -36,8 +36,16 @@ const frames: { at: number; ms: number; chain: string }[] = []
 const dir = (): string => join(paths.meta(), 'tools')
 const exePath = (): string => join(dir(), `presentmon-${PM_VERSION}.exe`)
 
-export function fpsStatus(): { state: FpsState; fps?: number; message?: string } {
-  return { state, fps: state === 'running' ? currentFps() : undefined, message }
+export function fpsStatus(): { state: FpsState; fps?: number; low?: number; message?: string } {
+  return { state, fps: state === 'running' ? currentFps() : undefined, low: state === 'running' ? lowFps() : undefined, message }
+}
+
+/** The FPS of the slowest 1 % of the last few hundred frames: what stutter feels like. */
+const history: number[] = []
+function lowFps(): number | undefined {
+  if (history.length < 100) return undefined
+  const s = [...history].sort((a, b) => b - a).slice(0, Math.max(1, Math.round(history.length / 100)))
+  return Math.round((1000 * s.length) / s.reduce((a, b) => a + b, 0))
 }
 
 function currentFps(): number | undefined {
@@ -132,6 +140,8 @@ export function startFps(): void {
           }
           const ms = Number(cells[col])
           if (Number.isFinite(ms)) frames.push({ at: Date.now(), ms, chain: chainCol >= 0 ? cells[chainCol] : '' })
+          if (ms > 0 && ms < 2000) history.push(ms)
+          if (history.length > 3000) history.splice(0, history.length - 2000)
           if (frames.length > 4000) frames.splice(0, frames.length - 2000)
         }
       })
@@ -139,6 +149,7 @@ export function startFps(): void {
       p.on('exit', (code) => {
         if (proc === p) proc = undefined
         frames.length = 0
+        history.length = 0
         if (!wanted) {
           state = 'off'
           return

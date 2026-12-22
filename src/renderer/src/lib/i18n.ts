@@ -426,7 +426,7 @@ const DE: Record<string, string> = {
   'High FPS': 'Hohe FPS',
   Competitive: 'Kompetitiv',
   Custom: 'Eigene',
-  'Performance mods for new instances': 'Leistungsmods für neue Instanzen',
+  'Speed mods in every instance': 'Leistungsmods in jeder Instanz',
   'Parallel downloads': 'Parallele Downloads',
   'How many files download at once. Lower it on slow connections.': 'Wie viele Dateien gleichzeitig laden. Bei langsamer Verbindung verringern.',
   'Interface size': 'Oberflächengröße',

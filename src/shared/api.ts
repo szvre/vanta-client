@@ -224,4 +224,4 @@ export interface VantaApi {
   systemStats(): Promise<SystemStats>
 }
 
-export type EventName = 'task' | 'game' | 'console' | 'toast' | 'instances' | 'accounts' | 'wifi' | 'screenshots' | 'mods' | 'authProgress' | 'social' | 'socialMessage' | 'hosted' | 'hostedConsole' | 'bedrockHud' | 'p2p' | 'skins'
+export type EventName = 'task' | 'game' | 'console' | 'toast' | 'instances' | 'accounts' | 'wifi' | 'screenshots' | 'mods' | 'authProgress' | 'social' | 'socialMessage' | 'hosted' | 'hostedConsole' | 'bedrockHud' | 'bedrockKeys' | 'p2p' | 'skins'

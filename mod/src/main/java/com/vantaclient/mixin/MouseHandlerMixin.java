@@ -18,6 +18,6 @@ public abstract class MouseHandlerMixin {
 
 	@Inject(method = "onButton", at = @At("HEAD"))
 	private void vanta$countClick(long window, MouseButtonInfo info, int action, CallbackInfo ci) {
-		if (action == 1 && minecraft.screen == null && minecraft.player != null) Hud.click(info.button());
+		if (action == 1 && minecraft.screen == null && minecraft.player != null) Hud.click(com.vantaclient.util.Keys.button(info.button()));
 	}
 }

@@ -1,5 +1,6 @@
 package com.vantaclient.screen;
 
+import com.vantaclient.util.Keys;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -309,7 +310,7 @@ public final class FriendsScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent ev) {
-		int k = ev.key();
+		int k = Keys.of(ev);
 		if (k == 257 || k == 335) { // Enter
 			if (add.focused) { sendFriendRequest(); return true; }
 			if (message.focused) { sendMessage(); return true; }

@@ -22,6 +22,10 @@ import java.nio.file.Path;
  * <p>Safety: if Java itself crashed while this was on, it stays off in that instance from then on
  * (config/vanta-driver-boost.txt, delete the file to try again). -Dvanta.driver.off=true also
  * switches it off.
+ *
+ * <p>Not with Voxy: it asks the driver questions several times per frame, and each answer has to
+ * wait for the second core. Measured in a 119-mod PvP pack (8 runs, 22 December 2026): the same
+ * average FPS, but 1 % lows of 135-160 without this and 89-132 with it.
  */
 public final class DriverBoost {
 	private DriverBoost() {}
@@ -32,7 +36,7 @@ public final class DriverBoost {
 	/** Called by Sodium's own switch-off while the window is created. True = leave the driver alone. */
 	public static boolean takeOver() {
 		try {
-			if (Boolean.getBoolean("vanta.driver.off")) return false;
+			if (Boolean.getBoolean("vanta.driver.off") || FabricLoader.getInstance().isModLoaded("voxy")) return false;
 			String version = FabricLoader.getInstance().getModContainer("minecraft").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("");
 			if (!version.startsWith("1.21")) return false; // 26.x: Sodium has a new renderer
 			GLCapabilities caps = GL.getCapabilities();

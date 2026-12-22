@@ -223,7 +223,7 @@ function General({ s }: { s: S }) {
           <option value="tray">Hide to the tray</option>
         </select>
       </Row>
-      <Row t="Performance mods for new instances" d="On first launch, a Fabric instance with no mods of its own gets Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast and ModernFix (only versions made for it). Instances with mods are never touched.">
+      <Row t="Speed mods in every instance" d="Every Fabric, NeoForge and Forge instance gets Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast, ModernFix and Krypton (or the ones made for its loader and version). Delete or switch one off and it stays that way.">
         <Toggle on={s.autoPerfMods !== false} onChange={(v) => saveSettings({ autoPerfMods: v })} />
       </Row>
       <Row t="Quiet background apps while playing" d="Other programs drop to below-normal priority so the game gets the CPU first. Nothing is closed; it all goes back when you stop playing. Discord, Medal, OBS, music, voice and overlay apps are left alone.">

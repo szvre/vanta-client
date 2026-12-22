@@ -15,7 +15,7 @@ import { bridgeEnv, startBridge } from './bridge'
 import { gameListens, pushToGames } from './bridge/events'
 import { startSocial } from './social'
 import { spawn } from 'child_process'
-import { appendFileSync, existsSync, readdirSync, rmSync } from 'fs'
+import { appendFileSync, existsSync, readdirSync, renameSync, rmSync } from 'fs'
 import { constants, setPriority } from 'os'
 import type { PerformanceProfileId } from '@shared/types'
 import { profileJvmArgs, profileUsesHighPriority } from './performance/profiles'
@@ -34,9 +34,14 @@ import { copyFileSync } from 'fs'
 import * as mods from './modrinth/mods'
 import * as mr from './modrinth/api'
 import { installModrinthPack } from './modrinth/mrpack'
-import { ensureVantaMod, removeVantaMod } from './vanta/mod'
+import { ensureVantaMod, removeVantaMod, vantaSupported } from './vanta/mod'
+import { ensureDefaultMods } from './performance/defaults'
+import { firstStartOptions } from './instances/firststart'
+import { deleteInstance, saveInstance } from './instances/store'
 
 let out = ''
+/** Counted from "Vanta selftest: PROBLEM" lines; any of them fails the suite. */
+let gameProblems = 0
 function say(m: string): void {
   const line = `[selftest] ${m}`
   console.log(line)
@@ -59,6 +64,7 @@ async function boot(loader: Loader, mc: string, ingame = false) {
   const java = await ensureRuntime(javaComponent(v))
   const gdir = gameDir(inst)
   if (inst.vantaMod) say(ensureVantaMod(inst, gdir).message)
+  if (!vantaSupported(inst)) say(`first start options written: ${firstStartOptions(gdir)}`) // with the mod, the mod does it
   const classpath: string[] = []
   for (const lib of activeLibraries(v)) {
     const a = libraryArtifact(lib)
@@ -85,9 +91,9 @@ async function boot(loader: Loader, mc: string, ingame = false) {
     auth: { name: 'VantaSelfTest', uuid: '00000000000000000000000000000000', accessToken: '0', userType: 'msa' },
     memoryMb: 3072,
     extraJvm: ingame
-      ? ['-Dvanta.selftest=screens', ...(process.env['VANTA_SELFTEST_SERVER'] ? [`-Dvanta.selftest.server=${process.env['VANTA_SELFTEST_SERVER']}`] : []), `-Dvanta.launcher=${app.getVersion()}`, `-Dvanta.skins=${paths.skins()}`, ...(bridge.url ? [`-Dvanta.bridge=${bridge.url}`] : [])]
+      ? [`-Dvanta.selftest=${process.env['VANTA_SELFTEST_MODE'] ?? 'screens'}`, ...(process.env['VANTA_SELFTEST_SERVER'] ? [`-Dvanta.selftest.server=${process.env['VANTA_SELFTEST_SERVER']}`] : []), `-Dvanta.launcher=${app.getVersion()}`, `-Dvanta.skins=${paths.skins()}`, ...(bridge.url ? [`-Dvanta.bridge=${bridge.url}`] : [])]
       : ['-Dvanta.selftest=true'],
-    resolution: { width: 960, height: 540, fullscreen: false },
+    resolution: process.env['VANTA_SELFTEST_MODE'] === 'menus' ? { width: 1920, height: 1080, fullscreen: false } : { width: 960, height: 540, fullscreen: false },
     launcherName: 'vanta-client',
     launcherVersion: app.getVersion(),
     loggingArg: loggingArgument(v, paths.assets())
@@ -106,6 +112,7 @@ async function boot(loader: Loader, mc: string, ingame = false) {
         if (/Vanta|vanta/.test(l)) say(`  game: ${l.slice(0, 200)}`)
         if (/Exception|ERROR/.test(l) && !/Failed to verify|Realms|authlib|YggdrasilUserApiService|Failed to fetch user properties|profile public key/i.test(l)) say(`  game: ${l.slice(0, 240)}`)
         if (ingame) {
+          if (/Vanta selftest: PROBLEM/.test(l)) gameProblems++
           if (/Vanta selftest: DONE/.test(l)) { clearTimeout(timer); resolve('BOOTED and in-game test finished') }
           continue
         }
@@ -134,6 +141,38 @@ async function boot(loader: Loader, mc: string, ingame = false) {
   say(`game dir: ${gdir} (mods: ${existsSync(join(gdir, 'mods')) ? readdirSync(join(gdir, 'mods')).join(', ') : 'none'})`)
   proc.kill()
   return result.startsWith('BOOTED')
+}
+
+/** The speed mods arrive on their own, and stay away once the player has removed or switched them off. */
+async function defaults(loader: Loader, mc: string) {
+  let ok = true
+  const check = (name: string, pass: boolean, more = '') => {
+    if (!pass) ok = false
+    say(`${pass ? 'PASS' : 'FAIL'} ${name}${more ? `: ${more}` : ''}`)
+  }
+  const names = async (id: string) => (await mods.listInstalled(id, 'mod')).map((m) => m.fileName)
+  const fresh = createInstanceRecord({ name: `defaults ${loader} ${mc} ${Date.now()}`, mcVersion: mc, loader, vantaMod: true })
+  await installInstance(fresh.id)
+  const first = await names(fresh.id)
+  check('new instance has the speed mods', loader === 'vanilla' ? first.length === 0 : first.length >= 3, first.join(', '))
+  if (loader !== 'vanilla') {
+    const dir = join(gameDir(getInstance(fresh.id)), 'mods')
+    const gone = first.find((f) => /^(lithium|ferritecore)/i.test(f))!
+    const off = first.find((f) => /^(entityculling|modernfix)/i.test(f))!
+    rmSync(join(dir, gone))
+    renameSync(join(dir, off), join(dir, off + '.disabled'))
+    await ensureDefaultMods(fresh.id)
+    const again = readdirSync(dir)
+    check('a deleted mod stays deleted', !again.some((f) => f.startsWith(gone.slice(0, 7))), gone)
+    check('a switched-off mod stays off', again.includes(off + '.disabled') && !again.includes(off), off)
+    // an instance from before: installed, no mods, nothing remembered
+    for (const f of readdirSync(dir)) rmSync(join(dir, f))
+    saveInstance({ ...getInstance(fresh.id), defaultMods: undefined, defaultModsNext: undefined, perfModsOffered: true })
+    await ensureDefaultMods(fresh.id)
+    check('an older instance without mods gets them', (await names(fresh.id)).length >= 3)
+  }
+  await deleteInstance(fresh.id)
+  return ok
 }
 
 async function modrinth() {
@@ -230,7 +269,7 @@ async function bench(name: string) {
   }
   const result = await new Promise<string>((resolve) => {
     let buf = ''
-    const timer = setTimeout(() => resolve('TIMEOUT'), 600000)
+    const timer = setTimeout(() => resolve('TIMEOUT'), Number(env['VANTA_BENCH_LIMIT'] ?? 600) * 1000)
     const onLine = (d: Buffer) => {
       buf += d.toString()
       const lines = buf.split(/\r?\n/)
@@ -270,6 +309,7 @@ export async function runSelftest(spec: string, dataDir: string, outFile?: strin
     if (kind === 'ingame') ok = await boot(a as Loader, b, true)
     else if (kind === 'install') ok = !!(await install(a as Loader, b, c)).installed
     else if (kind === 'boot') ok = await boot(a as Loader, b)
+    else if (kind === 'defaults') ok = await defaults(a as Loader, b)
     else if (kind === 'modrinth') ok = await modrinth()
     else if (kind === 'bench') ok = await bench(a)
     else if (kind === 'mrpack') {
@@ -279,6 +319,10 @@ export async function runSelftest(spec: string, dataDir: string, outFile?: strin
     } else say('unknown suite')
   } catch (e) {
     say(`FAILED: ${e instanceof Error ? e.stack : e}`)
+  }
+  if (gameProblems > 0) {
+    say(`the game reported ${gameProblems} problem(s)`)
+    ok = false
   }
   say(ok ? 'RESULT PASS' : 'RESULT FAIL')
   app.exit(ok ? 0 : 1)
