@@ -16,7 +16,7 @@ import { javaComponent, requiredJavaMajor } from './versionjson'
 import { Log4jParser } from './log4j'
 import { ensureRuntime, probeJava } from '../java/runtime'
 import { getAccounts, getSession, msaClientId, refreshProfile } from '../auth/accounts'
-import { getSettings } from '../settings'
+import { getSettings, menuFile } from '../settings'
 import { profileJvmArgs, profileUsesHighPriority } from '../performance/profiles'
 import { setBackgroundQuiet, setLauncherQuiet } from '../performance/quiet'
 import { ensureVantaMod, removeVantaMod } from '../vanta/mod'
@@ -244,7 +244,7 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
   // the launch mode also picks the in-game Performance mode (read by the Vanta mod at start)
   const gameMode = profile === 'competitive' || profile === 'high-fps' ? 'high' : profile === 'balanced' ? 'latency' : ''
   const extraJvm = [...profileJvmArgs(profile, javaMajor), ...(gameMode ? [`-Dvanta.perfMode=${gameMode}`] : []), ...splitArgs(settings.defaultJvmArgs), ...splitArgs(inst.jvmArgs)]
-  extraJvm.push(`-Dvanta.launcher=${app.getVersion()}`, `-Dvanta.instance=${inst.id}`, `-Dvanta.skins=${paths.skins()}`)
+  extraJvm.push(`-Dvanta.launcher=${app.getVersion()}`, `-Dvanta.instance=${inst.id}`, `-Dvanta.skins=${paths.skins()}`, `-Dvanta.menu=${menuFile()}`)
   const service = serviceUrl()
   if (service) extraJvm.push(`-Dvanta.service=${service}`)
   const bridge = bridgeEnv()

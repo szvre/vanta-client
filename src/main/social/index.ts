@@ -29,6 +29,7 @@ let generation = 0
 const games = new Map<string, { name: string; version: string; server?: string; running: boolean }>()
 let bedrockOn = false
 let bedrockTimer: ReturnType<typeof setInterval> | undefined
+let awakeTimer: ReturnType<typeof setInterval> | undefined
 
 function publish(patch: Partial<SocialState>): void {
   state = { ...state, ...patch }
@@ -86,7 +87,7 @@ async function signIn(accountId: string): Promise<void> {
 }
 
 /** (Re)connects for the active account. Safe to call any time; it settles on the current state. */
-export async function reconnect(force = false): Promise<void> {
+export async function reconnect(force = false, renewed = false): Promise<void> {
   const url = serviceUrl()
   // development only: a fake identity for testing against a local service started with VANTA_DEV_AUTH=1
   const devId = !app.isPackaged && process.env['VANTA_SOCIAL_DEV'] === '1' ? process.env['VANTA_SOCIAL_DEV_UUID'] : undefined
@@ -109,7 +110,9 @@ export async function reconnect(force = false): Promise<void> {
     if (gen !== generation) return
     const res = await fetch(url + '/v1/events', { headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' }, signal: ctrl.signal })
     if (res.status === 401) {
+      // the service restarted and forgot the session: prove who we are again at once (once; then the normal waits apply)
       token = undefined
+      if (!renewed) return void reconnect(true, true)
       throw new Error('session expired')
     }
     if (!res.ok || !res.body) throw new Error(`The Vanta service answered ${res.status}`)
@@ -253,8 +256,14 @@ export function startSocial(): void {
       void sendStatus()
     }
   }, 15000)
+  // the free server sleeps after 15 minutes without a new request, even with friends connected, which dropped everyone
+  awakeTimer = setInterval(() => {
+    const base = serviceUrl()
+    if (base && state.connection === 'online') void fetch(base + '/health', { signal: AbortSignal.timeout(20000) }).catch(() => undefined)
+  }, 10 * 60000)
   app.on('before-quit', () => {
     clearInterval(bedrockTimer)
+    clearInterval(awakeTimer)
     abort?.abort()
   })
 }

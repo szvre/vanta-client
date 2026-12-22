@@ -69,6 +69,15 @@ export function validateSkin(buf: Buffer): { width: number; height: number } {
   return { width, height }
 }
 
+/** The same skin, whatever way its PNG was packed (Minecraft's servers pack uploads again). */
+export function sameSkin(a: Buffer, b: Buffer): boolean {
+  if (a.equals(b)) return true
+  const x = nativeImage.createFromBuffer(a)
+  const y = nativeImage.createFromBuffer(b)
+  if (x.getSize().width !== 64 || y.getSize().width !== 64 || x.getSize().height !== y.getSize().height) return false
+  return x.toBitmap().equals(y.toBitmap())
+}
+
 export function validateCape(buf: Buffer): void {
   if (buf.length > 512 * 1024) throw new Error('Cape images must be 512 KB or smaller')
   if (!buf.subarray(0, 8).equals(PNG_MAGIC)) throw new Error('Capes must be PNG images')
@@ -177,8 +186,11 @@ export async function setOfficialCape(accountId: string, capeId: string | null) 
 /** Saves the account's current skin as a local preset (so it can be restored later). */
 export async function saveCurrentSkin(accountId: string, url: string, variant: 'classic' | 'slim', name: string): Promise<SkinPreset> {
   const data = await textureDataUrl(url)
+  const png = Buffer.from(data.split(',')[1], 'base64')
+  const saved = readPresets().find((p) => existsSync(join(paths.skins(), p.skinFile)) && sameSkin(readFileSync(join(paths.skins(), p.skinFile)), png))
+  if (saved) throw new Error(`This skin is already saved as "${saved.name}"`)
   const tmp = join(paths.temp(), `skin-${Date.now()}.png`)
-  writeFileSync(tmp, Buffer.from(data.split(',')[1], 'base64'))
+  writeFileSync(tmp, png)
   try {
     return addPreset(name, variant, tmp)
   } finally {

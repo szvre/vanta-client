@@ -372,13 +372,13 @@ public final class WardrobeScreen extends Screen {
 	private void applySkin() {
 		if (selected < 0 || busy) return;
 		busy = true;
-		setStatus("Saving your old skin, then uploading…", Ui.TEXT_2);
+		setStatus("Uploading…", Ui.TEXT_2);
 		SkinStore.apply(presets.get(selected), slim).thenAccept(err -> minecraft.execute(() -> {
 			busy = false;
 			presets = SkinStore.list();
 			if (err == null) {
 				selected = -1;
-				setStatus("Skin changed. Your old skin is saved in the list.", Ui.OK);
+				setStatus("Skin changed.", Ui.OK);
 			} else setStatus(err, Ui.BAD);
 		}));
 	}

@@ -21,6 +21,7 @@ import net.minecraft.client.gui.screens.options.LanguageSelectScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.input.MouseButtonEvent;
+import com.google.gson.JsonParser;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.ServerList;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
@@ -31,6 +32,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.PlayerSkin;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -45,21 +48,61 @@ public final class MainMenu {
 	public record Style(String id, String name) {}
 
 	public static final List<Style> STYLES = List.of(
+			new Style("rail", "Side buttons"),
 			new Style("centred", "Centred"),
 			new Style("cinematic", "Cinematic"),
-			new Style("minecraft", "Minecraft"),
+			new Style("minecraft", "Minecraft style"),
 			new Style("side", "Side card"),
 			new Style("mono", "Black and white"),
 			new Style("bar", "Bottom bar"),
-			new Style("classic", "Classic"));
+			new Style("classic", "Classic"),
+			new Style("original", "Original Minecraft"));
 
 	public static int styleIndex() {
 		for (int i = 0; i < STYLES.size(); i++) if (STYLES.get(i).id().equals(VantaConfig.get().menuStyle)) return i;
 		return 0;
 	}
 
-	/** One of Vanta's designs is on (not Classic, not hidden, no Essential). */
-	public static boolean active() { return TitleLayout.enabled() && !STYLES.get(styleIndex()).id().equals("classic"); }
+	// ---------------- the design picked in the launcher (Settings > Main menu) ----------------
+	/** The launcher names the file; a game started some other way looks where the launcher keeps it. */
+	private static Path choiceFile() {
+		String p = System.getProperty("vanta.menu"), home = System.getenv("APPDATA");
+		if (p != null && !p.isBlank()) return Path.of(p);
+		return home == null ? null : Path.of(home, "VantaClient", "menu.json");
+	}
+	private static final Path CHOICE = choiceFile();
+	private static long choiceTime, checkedAt;
+
+	/** Reads the launcher's choice if it changed since the last look; true when the design is another one now. */
+	public static boolean syncDesign() {
+		checkedAt = System.currentTimeMillis();
+		try {
+			if (CHOICE == null || !Files.isRegularFile(CHOICE)) return false;
+			long t = Files.getLastModifiedTime(CHOICE).toMillis();
+			if (t == choiceTime) return false;
+			choiceTime = t;
+			String id = JsonParser.parseString(Files.readString(CHOICE)).getAsJsonObject().get("design").getAsString();
+			VantaConfig c = VantaConfig.get();
+			if (id.equals(c.menuStyle) || STYLES.stream().noneMatch(s -> s.id().equals(id))) return false;
+			c.menuStyle = id;
+			return true;
+		} catch (Exception e) {
+			return false; // half written or not ours: the design stays as it is
+		}
+	}
+
+	/** While the main menu is open: picking another design in the launcher shows at once. */
+	public static void watchDesign(Screen title) {
+		if (System.currentTimeMillis() - checkedAt < 700 || !syncDesign()) return;
+		Minecraft mc = Minecraft.getInstance();
+		mc.execute(() -> { if (mc.screen == title) mc.setScreen(title); });
+	}
+
+	/** One of Vanta's designs is on (not Classic or Original, not hidden, no Essential). */
+	public static boolean active() { return TitleLayout.enabled() && !STYLES.get(styleIndex()).id().equals("classic") && !original(); }
+
+	/** Minecraft's own main menu, with nothing of Vanta on it. The game menu keeps its Vanta buttons. */
+	public static boolean original() { return STYLES.get(styleIndex()).id().equals("original"); }
 
 	/**
 	 * Mod Menu puts a button on the title screen and the game menu. Vanta's designs have their own, and
@@ -71,7 +114,8 @@ public final class MainMenu {
 		try {
 			Class<?> c = Class.forName("com.terraformersmc.modmenu.config.ModMenuConfig");
 			boolean hide = VantaConfig.get().hideClient;
-			modMenuTitle = flag(c, "MODIFY_TITLE_SCREEN", modMenuTitle, hide || active());
+			// Classic has its own Mods button too, in the place Realms leaves free
+			modMenuTitle = flag(c, "MODIFY_TITLE_SCREEN", modMenuTitle, hide || original() || TitleLayout.enabled() && (active() || !VantaConfig.get().realmsButton));
 			modMenuPause = flag(c, "MODIFY_GAME_MENU", modMenuPause, hide);
 		} catch (ReflectiveOperationException | LinkageError ignored) {
 			// another Mod Menu version: its button stays
@@ -102,16 +146,18 @@ public final class MainMenu {
 	private final String style;
 	private final Supplier<PlayerSkin> skin = TitleLayout.ownSkin();
 	private int[] playerShadow;
+	private AvatarWidget avatar;
+	private Item pressed;
 
 	public MainMenu(Screen screen, Component multiplayerOff, int guiW, int guiH) {
 		this.screen = screen;
 		this.multiplayerOff = multiplayerOff;
 		this.guiW = guiW;
 		this.guiH = guiH;
-		boolean small = mc.getWindow().getHeight() < 800;
+		boolean small = small();
 		H = small ? 880 : 1080;
 		up = small ? 100 : 0;
-		u = Math.min(guiH / (float) H, guiW / (small ? 1300f : 1500f));
+		u = unit(guiW, guiH);
 		W = Math.round(guiW / u);
 		top = Math.round((guiH / u - H) / 2);
 		style = STYLES.get(styleIndex()).id();
@@ -121,9 +167,14 @@ public final class MainMenu {
 			case "side" -> side();
 			case "mono" -> mono();
 			case "bar" -> bar();
-			default -> centred();
+			case "rail" -> centred(true);
+			default -> centred(false);
 		}
 	}
+
+	private static boolean small() { return Minecraft.getInstance().getWindow().getHeight() < 800; }
+	/** GUI units per canvas pixel in a window this big. */
+	static float unit(int guiW, int guiH) { return small() ? Math.min(guiH / 880f, guiW / 1300f) : Math.min(guiH / 1080f, guiW / 1500f); }
 
 	/** In a tall window the canvas sits in the middle. */
 	private final int top;
@@ -156,10 +207,11 @@ public final class MainMenu {
 			painter.paint(g, x, y, w, h, hover);
 			g.pose().popMatrix();
 		}
-		@Override public void onClick(MouseButtonEvent ev, boolean dbl) { run.run(); }
+		@Override public void onClick(MouseButtonEvent ev, boolean dbl) { pressed = this; run.run(); }
 		@Override public boolean keyPressed(net.minecraft.client.input.KeyEvent ev) {
 			if (!active || !visible || !ev.isSelection()) return false;
 			playDownSound(mc.getSoundManager());
+			pressed = this;
 			run.run();
 			return true;
 		}
@@ -201,10 +253,15 @@ public final class MainMenu {
 			else Ui.pixelOutline(g, x, y, w, h, 0, c);
 		} else g.blitSprite(RenderPipelines.GUI_TEXTURED, id("menu/" + kind + best), x, y, w, h, c);
 	}
-	private static void round(GuiGraphics g, int x, int y, int w, int h, int r, int c) { shape(g, "r", x, y, w, h, r, c); }
-	private static void ring(GuiGraphics g, int x, int y, int w, int h, int r, int c) { shape(g, "o", x, y, w, h, r, c); }
-	private static void spot(GuiGraphics g, int x, int y, int w, int h, int c) { g.blitSprite(RenderPipelines.GUI_TEXTURED, SPOT, x, y, w, h, c); }
-	private static void icon(GuiGraphics g, String n, float cx, float cy, int size, int c) {
+	static void round(GuiGraphics g, int x, int y, int w, int h, int r, int c) { shape(g, "r", x, y, w, h, r, c); }
+	static void ring(GuiGraphics g, int x, int y, int w, int h, int r, int c) { shape(g, "o", x, y, w, h, r, c); }
+	static void spot(GuiGraphics g, int x, int y, int w, int h, int c) { g.blitSprite(RenderPipelines.GUI_TEXTURED, SPOT, x, y, w, h, c); }
+	static void icon(GuiGraphics g, String n, float cx, float cy, int size, int c) {
+		if (n.equals("vanta")) { // the real logo in white, a little bigger than the line icons
+			int s = Math.round(size * 1.2f);
+			logo(g, VantaBadge.WHITE, cx - s / 2f, cy - s / 2f, s);
+			return;
+		}
 		g.pose().pushMatrix();
 		g.pose().translate(cx - size / 2f, cy - size / 2f);
 		g.blitSprite(RenderPipelines.GUI_TEXTURED, id("menu/" + n), 0, 0, size, size, c);
@@ -219,7 +276,7 @@ public final class MainMenu {
 		g.pose().popMatrix();
 	}
 	/** Text with its capitals centred on cy; size as in CSS. */
-	private static void text(GuiGraphics g, String s, float x, float cy, float size, int c, boolean bold) {
+	static void text(GuiGraphics g, String s, float x, float cy, float size, int c, boolean bold) {
 		float f = size / 9f;
 		g.pose().pushMatrix();
 		g.pose().translate(x, cy - 3.73f * f);
@@ -228,18 +285,19 @@ public final class MainMenu {
 		else Ui.text(g, s, 0, 0, c);
 		g.pose().popMatrix();
 	}
-	private static float width(String s, float size, boolean bold) { return (bold ? Ui.widthBold(s) : Ui.width(s)) * size / 9f; }
-	private static void centre(GuiGraphics g, String s, float cx, float cy, float size, int c, boolean bold) { text(g, s, cx - width(s, size, bold) / 2, cy, size, c, bold); }
-	private static String fit(String s, float size, boolean bold, float max) {
+	static float width(String s, float size, boolean bold) { return (bold ? Ui.widthBold(s) : Ui.width(s)) * size / 9f; }
+	static void centre(GuiGraphics g, String s, float cx, float cy, float size, int c, boolean bold) { text(g, s, cx - width(s, size, bold) / 2, cy, size, c, bold); }
+	static String fit(String s, float size, boolean bold, float max) {
 		if (width(s, size, bold) <= max) return s;
 		int n = s.length();
 		while (n > 1 && width(s.substring(0, n) + "…", size, bold) > max) n--;
 		return s.substring(0, n).stripTrailing() + "…";
 	}
-	private static void logo(GuiGraphics g, float x, float y, int size) {
+	private static void logo(GuiGraphics g, float x, float y, int size) { logo(g, VantaBadge.LOGO, x, y, size); }
+	private static void logo(GuiGraphics g, Identifier tex, float x, float y, int size) {
 		g.pose().pushMatrix();
 		g.pose().translate(x, y);
-		g.blit(RenderPipelines.GUI_TEXTURED, VantaBadge.LOGO, 0, 0, 0f, 0f, size, size, 128, 128, 128, 128);
+		g.blit(RenderPipelines.GUI_TEXTURED, tex, 0, 0, 0f, 0f, size, size, 128, 128, 128, 128);
 		g.pose().popMatrix();
 	}
 	/** The name as a picture, its letters {@code w} wide in all, centred on cy. */
@@ -273,7 +331,8 @@ public final class MainMenu {
 	private void wardrobe() { mc.setScreen(new WardrobeScreen(screen)); }
 	private void friends() { mc.setScreen(new FriendsScreen(screen)); }
 	private void photos() { mc.setScreen(new ScreenshotsScreen(screen)); }
-	private void account() { mc.setScreen(new AccountScreen(screen)); }
+	/** The account menu opens out of the button that was pressed. */
+	private void account() { mc.setScreen(new AccountScreen(screen, pressed)); }
 	private void language() { mc.setScreen(new LanguageSelectScreen(screen, mc.options, mc.getLanguageManager())); }
 	private void access() { mc.setScreen(new AccessibilityOptionsScreen(screen, mc.options)); }
 
@@ -311,7 +370,8 @@ public final class MainMenu {
 	private void player(int x, int y, int h) {
 		int w = Math.round(h * 0.62f);
 		playerShadow = new int[]{x - w / 6, y + h - Math.round(h * 0.085f), w + w / 3, Math.round(h * 0.1f)};
-		widgets.add(new AvatarWidget(gx(x), gy(y), gx(w), gx(h), skin));
+		avatar = new AvatarWidget(gx(x), gy(y), gx(w), gx(h), skin);
+		widgets.add(avatar);
 	}
 
 	/** Your name the way the game shows it above a player: Minecraft's font on a see-through black strip. */
@@ -383,17 +443,18 @@ public final class MainMenu {
 	}
 
 	// ---------------- B: centred (the default) ----------------
-	private void centred() {
-		int cx = W / 2;
+	/** @param rail the small buttons stand in a column on the right, opposite your player, instead of at the bottom */
+	private void centred(boolean rail) {
+		int cx = W / 2, down = (rail ? 74 : 38) - up; // with nothing at the bottom the middle sits lower
 		back = g -> {
 			g.fill(0, -top, W + 2, H + top + 2, 0x59050610);
 			spot(g, cx - 620, 60, 1240, 1000, 0x9905060C);
 			g.fillGradient(0, H - 330, W + 2, H + top + 2, 0x0005060C, 0xC005060C);
-			logo(g, cx - 62, 150 - up, 124);
-			word(g, false, cx - 178, 328 - up, 356, 0xFFFFFFFF);
+			logo(g, cx - 62, 150 + down, 124);
+			word(g, false, cx - 178, 328 + down, 356, 0xFFFFFFFF);
 		};
 		ServerData last = lastServer();
-		int x = cx - 240, y = 428 - up;
+		int x = cx - 240, y = 428 + down;
 		add(x, y, 480, 66, "Singleplayer", primary("user", "Singleplayer", 21, 16), this::single);
 		online(add(x, y + 80, 480, 66, "Multiplayer", glass("users", "Multiplayer", 21, 16), this::multi));
 		add(x, y + 160, 233, 66, "Mods", glass("package", "Mods", 21, 16), this::mods);
@@ -410,24 +471,25 @@ public final class MainMenu {
 			}, () -> join(last));
 		}
 		// everything else in one dock
-		Object[][] dock = {{"layout-dashboard", "Vanta menu", (Runnable) this::vanta}, {"shirt", "Wardrobe", (Runnable) this::wardrobe}, {"users", "Friends", (Runnable) this::friends},
+		Object[][] dock = {{"vanta", "Vanta menu", (Runnable) this::vanta}, {"shirt", "Wardrobe", (Runnable) this::wardrobe}, {"users", "Friends", (Runnable) this::friends},
 				{"image", "Screenshots", (Runnable) this::photos}, {"languages", "Language", (Runnable) this::language}, {"person-standing", "Accessibility", (Runnable) this::access}, {"power", "Quit game", (Runnable) this::quit}};
-		int dw = dock.length * 66 + 14, dx = cx - dw / 2, dy = H - 136;
+		int step = 66, len = (dock.length - 1) * step + 80, space = x - 40;
+		int dw = rail ? 80 : len, dh = rail ? len : 80;
+		int dx = rail ? W - Math.round(space * 0.54f) - 40 : cx - dw / 2, dy = rail ? 512 - up - dh / 2 : H - 136; // at the side: between the middle of the buttons and that of the player
 		decor.add(g -> {
-			round(g, dx, dy, dw, 80, 20, 0xCC0B0D16);
-			ring(g, dx, dy, dw, 80, 20, 0x1FFFFFFF);
+			round(g, dx, dy, dw, dh, 20, 0xCC0B0D16);
+			ring(g, dx, dy, dw, dh, 20, 0x1FFFFFFF);
 			centre(g, version(), cx, H - 30, 14, 0xFF7C8196, false);
 		});
 		for (int i = 0; i < dock.length; i++) {
 			String ic = (String) dock[i][0];
 			boolean first = i == 0, off = i == dock.length - 1;
-			tip(add(dx + 10 + i * 66, dy + 10, 60, 60, (String) dock[i][1], (g, xx, yy, w, h, hv) -> {
+			tip(add(dx + 10 + (rail ? 0 : i * step), dy + 10 + (rail ? i * step : 0), 60, 60, (String) dock[i][1], (g, xx, yy, w, h, hv) -> {
 				if (first || hv > 0.02f) round(g, xx, yy, w, h, 16, first ? Ui.alpha(Ui.accent(), Math.round(0x38 + 0x40 * hv)) : off ? Ui.alpha(0xFFF87171, Math.round(0x40 * hv)) : Ui.alpha(0xFFFFFFFF, Math.round(28 * hv)));
 				icon(g, ic, xx + 30, yy + 30, 26, first ? light() : Ui.mix(0xFFC5C8D8, off ? 0xFFFFA0A0 : 0xFFFFFFFF, hv));
 			}, (Runnable) dock[i][2]));
 		}
 		// your player on the left, in the middle of the space beside the buttons
-		int space = x - 40;
 		if (space > 330) {
 			int h = Math.min(510, Math.round(space / 0.85f)), pw = Math.round(h * 0.62f), px = Math.round(space * 0.54f) - pw / 2, py = 288 - up + (510 - h) / 2;
 			player(px, py, h);
@@ -477,7 +539,7 @@ public final class MainMenu {
 
 	/** Vanta menu, wardrobe, friends and screenshots with their names, ending at {@code right}. */
 	private void row(int right, int y) {
-		String[][] l = {{"layout-dashboard", "Vanta menu"}, {"shirt", "Wardrobe"}, {"users", "Friends"}, {"image", "Screenshots"}};
+		String[][] l = {{"vanta", "Vanta menu"}, {"shirt", "Wardrobe"}, {"users", "Friends"}, {"image", "Screenshots"}};
 		Runnable[] r = {this::vanta, this::wardrobe, this::friends, this::photos};
 		int x = right;
 		for (int i = l.length - 1; i >= 0; i--) {
@@ -539,8 +601,7 @@ public final class MainMenu {
 			add(sx + i * step + 17, H - 176, 64, 94, n, (g, xx, yy, w, h, hv) -> {
 				round(g, xx, yy, 64, 64, 16, Ui.mix(0xC40A0C15, 0xE81C2033, hv));
 				ring(g, xx, yy, 64, 64, 16, Ui.mix(0x26FFFFFF, Ui.alpha(Ui.accent(), 0xD0), hv));
-				if (ic.equals("vanta")) logo(g, xx + 16, yy + 16, 32);
-				else if (ic.equals("face")) face(g, xx + 12, yy + 12, 40);
+				if (ic.equals("face")) face(g, xx + 12, yy + 12, 40);
 				else icon(g, ic, xx + 32, yy + 32, 28, Ui.mix(0xFFE4E6F0, light(), hv));
 				centre(g, n, xx + 32, yy + 80, 14, Ui.mix(0xFFC4C8D8, 0xFFFFFFFF, hv), false);
 			}, r[i]);
@@ -581,7 +642,7 @@ public final class MainMenu {
 			}, r[i]);
 			if (i == 1) online(it);
 		}
-		String[][] t = {{"layout-dashboard", "Vanta"}, {"shirt", "Wardrobe"}, {"users", "Friends"}, {"image", "Photos"}};
+		String[][] t = {{"vanta", "Vanta"}, {"shirt", "Wardrobe"}, {"users", "Friends"}, {"image", "Photos"}};
 		Runnable[] tr = {this::vanta, this::wardrobe, this::friends, this::photos};
 		for (int i = 0; i < 4; i++) {
 			String ic = t[i][0], n = t[i][1];
@@ -662,7 +723,7 @@ public final class MainMenu {
 			}, () -> join(last));
 		}
 		add(48, 48, 180, 44, "Vanta menu", (g, xx, yy, w, h, hv) -> {
-			icon(g, "layout-dashboard", xx + 18, yy + 22, 21, Ui.mix(0xFFC8C8C8, 0xFFFFFFFF, hv));
+			icon(g, "vanta", xx + 18, yy + 22, 21, Ui.mix(0xFFC8C8C8, 0xFFFFFFFF, hv));
 			text(g, "Vanta menu", xx + 40, yy + 22, 17, Ui.mix(0xFFC8C8C8, 0xFFFFFFFF, hv), false);
 		}, this::vanta);
 		String me = fit(name(), 18, false, 260);
@@ -715,7 +776,7 @@ public final class MainMenu {
 			}, r[i]);
 			if (i == 1) online(it);
 		}
-		String[][] t = {{"layout-dashboard", "Vanta menu"}, {"shirt", "Wardrobe"}, {"image", "Screenshots"}};
+		String[][] t = {{"vanta", "Vanta menu"}, {"shirt", "Wardrobe"}, {"image", "Screenshots"}};
 		Runnable[] tr = {this::vanta, this::wardrobe, this::photos};
 		for (int i = 0; i < 3; i++) {
 			String ic = t[i][0];
@@ -745,7 +806,11 @@ public final class MainMenu {
 	public void draw(GuiGraphics g, int mx, int my, float delta) {
 		begin(g);
 		back.accept(g);
-		if (playerShadow != null) spot(g, playerShadow[0], playerShadow[1], playerShadow[2], playerShadow[3], 0xD0000000);
+		if (playerShadow != null) {
+			// a shadow under feet that no longer stand on it looks wrong, so it fades while the player is turned
+			int a = Math.round(0xD0 * avatar.standing());
+			if (a > 2) spot(g, playerShadow[0], playerShadow[1], playerShadow[2], playerShadow[3], a << 24);
+		}
 		for (Consumer<GuiGraphics> d : decor) d.accept(g);
 		g.pose().popMatrix();
 		for (AbstractWidget w : widgets) w.render(g, mx, my, delta);

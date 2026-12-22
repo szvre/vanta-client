@@ -33,7 +33,7 @@ public final class Crosshair {
 		public int shape, length = 6, thickness = 2, gap = 3, rotation, size = 2;
 		public boolean dot, roundDot;
 		public int dotSize = 2;
-		public int outline = 1, outlineColor = 0xB0000000;
+		public int outline = 0, outlineColor = 0xB0000000;
 		public int color = 0xFFFFFFFF;
 		/** Index into COLOURS. */
 		public int colorMode;
@@ -197,14 +197,14 @@ public final class Crosshair {
 	public record Preset(String name, Look look) {}
 
 	public static final List<Preset> PRESETS = List.of(
-			preset("Classic", l -> { l.length = 9; l.gap = 0; l.outline = 0; l.colorMode = INVERTED; }),
+			preset("Classic", l -> { l.length = 9; l.gap = 0; }),
 			preset("Gap", l -> { l.length = 6; l.gap = 4; }),
-			preset("Small", l -> { l.length = 4; l.gap = 2; l.colorMode = OWN; l.color = 0xFF55FF7A; }),
+			preset("Small", l -> { l.length = 4; l.gap = 2; }),
 			preset("Dot", l -> { l.shape = 5; l.dotSize = 4; l.roundDot = true; }),
 			preset("Circle", l -> { l.shape = 2; l.length = 6; l.gap = 2; l.dot = true; }),
-			preset("T", l -> { l.shape = 1; l.length = 7; l.gap = 3; l.dot = true; l.colorMode = OWN; l.color = 0xFF55FFFF; }),
-			preset("X", l -> { l.length = 6; l.gap = 3; l.rotation = 45; l.colorMode = OWN; l.color = 0xFFFFE25A; }),
-			preset("Arrow", l -> { l.shape = 4; l.length = 9; l.gap = 0; l.colorMode = OWN; l.color = 0xFFF472B6; }));
+			preset("T", l -> { l.shape = 1; l.length = 7; l.gap = 3; l.dot = true; }),
+			preset("X", l -> { l.length = 6; l.gap = 3; l.rotation = 45; }),
+			preset("Arrow", l -> { l.shape = 4; l.length = 9; l.gap = 0; }));
 
 	private static Preset preset(String name, java.util.function.Consumer<Look> f) {
 		Look l = new Look();
@@ -269,10 +269,13 @@ public final class Crosshair {
 	public static JsonObject save() {
 		JsonObject o = write(look);
 		o.addProperty("enabled", enabled);
+		o.addProperty("version", 2);
 		return o;
 	}
 
 	public static void load(JsonObject o) {
+		// up to Vanta 1.5 every crosshair started with a thin outline; now none does
+		if (!o.has("version") && num(o, "outline", 0, 0, 4) == 1) o.addProperty("outline", 0);
 		if (o.has("enabled")) enabled = o.get("enabled").getAsBoolean();
 		read(look, o);
 	}

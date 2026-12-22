@@ -44,7 +44,23 @@ public class AvatarWidget extends AbstractWidget {
 	private final Supplier<PlayerSkin> skin;
 	/** Developer self-test: start turned this far (degrees), e.g. to look at the cape. */
 	public static float testYaw = Float.NaN;
-	private float rotX = -5f, rotY = Float.isNaN(testYaw) ? 30f : testYaw;
+	private static final float REST_X = -5f, REST_Y = 30f;
+	private float rotX = REST_X, rotY = Float.isNaN(testYaw) ? REST_Y : testYaw;
+	private float standing = 1f;
+	private long standingAt = System.nanoTime();
+
+	/** 1 while the player stands the way it started, fading to 0 when it is turned or tilted (its shadow follows this). */
+	float standing() {
+		float turned = Math.abs(net.minecraft.util.Mth.wrapDegrees(rotY - REST_Y)) / 35f, tilted = Math.abs(rotX - REST_X) / 12f;
+		float want = Math.max(0f, 1f - Math.max(turned, tilted));
+		long now = System.nanoTime();
+		standing += (want - standing) * Math.min(1f, (now - standingAt) / 1e9f * 9f);
+		standingAt = now;
+		return standing;
+	}
+
+	/** Developer self-test: as if dragged by this much. */
+	public void turnForTest(float yaw, float pitch) { rotY += yaw; rotX += pitch; }
 
 	public AvatarWidget(int x, int y, int w, int h, Supplier<PlayerSkin> skin) {
 		super(x, y, w, h, Component.literal("Your player"));

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'fs'
-import { DEFAULT_SETTINGS, THEMES, christmasSeason, type Settings } from '@shared/types'
+import { join } from 'path'
+import { DEFAULT_SETTINGS, THEMES, christmasSeason, MENU_DESIGNS, type Settings } from '@shared/types'
 import { paths } from './core/paths'
 import { logger } from './core/log'
 
@@ -44,6 +45,7 @@ export function updateSettings(patch: Partial<Settings>): Settings {
   if (!['square', 'normal', 'round'].includes(next.corners)) next.corners = 'normal'
   if (!THEMES.some((t) => t.id === next.theme)) next.theme = 'dark'
   if (next.language !== 'de') next.language = 'en'
+  if (!MENU_DESIGNS.some((d) => d.id === next.menuDesign)) next.menuDesign = 'rail'
   if (next.heroStyle && !['classic', 'glow', 'gradient', 'plain', 'image'].includes(next.heroStyle)) next.heroStyle = 'glow'
   for (const k of ['buttonColor', 'buttonBg', 'frameColor'] as const) if (next[k] && !/^#[0-9a-fA-F]{6}$/.test(next[k]!)) next[k] = undefined
   if (!/^#[0-9a-fA-F]{6}$/.test(next.accent)) next.accent = DEFAULT_SETTINGS.accent
@@ -53,6 +55,7 @@ export function updateSettings(patch: Partial<Settings>): Settings {
   const f = paths.settingsFile()
   writeFileSync(f + '.tmp', JSON.stringify(next, null, 2))
   renameSync(f + '.tmp', f)
+  if (next.menuDesign !== prev.menuDesign) writeMenuDesign()
   for (const l of listeners) {
     try {
       l(next, prev)
@@ -61,6 +64,20 @@ export function updateSettings(patch: Partial<Settings>): Settings {
     }
   }
   return next
+}
+
+export const menuFile = (): string => join(paths.root(), 'menu.json')
+
+/** The in-game main menu reads its design from here, also while a game is running or when it was started outside Vanta. */
+export function writeMenuDesign(): void {
+  try {
+    const text = JSON.stringify({ design: getSettings().menuDesign })
+    if (existsSync(menuFile()) && readFileSync(menuFile(), 'utf8') === text) return
+    writeFileSync(menuFile() + '.tmp', text)
+    renameSync(menuFile() + '.tmp', menuFile())
+  } catch (e) {
+    log.error('could not write menu.json', e)
+  }
 }
 
 function clamp(n: number, lo: number, hi: number): number {

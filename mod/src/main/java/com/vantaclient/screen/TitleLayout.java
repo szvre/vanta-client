@@ -72,11 +72,11 @@ public final class TitleLayout {
 		if (width / 2 - 128 < 30) return;
 		Supplier<PlayerSkin> skin = ownSkin();
 		Object[][] items = {
-				{"Vanta menu", VantaButton.icon("vanta"), (Runnable) () -> mc.setScreen(new VantaMenuScreen(screen))},
+				{"Vanta menu", VantaButton.icon("vanta-white"), (Runnable) () -> mc.setScreen(new VantaMenuScreen(screen))},
 				{"Wardrobe", VantaButton.icon("shirt"), (Runnable) () -> mc.setScreen(new WardrobeScreen(screen))},
 				{"Friends", VantaButton.icon("users"), (Runnable) () -> mc.setScreen(new FriendsScreen(screen))},
 				{"Screenshots", VantaButton.icon("image"), (Runnable) () -> mc.setScreen(new ScreenshotsScreen(screen))},
-				{"Account", (VantaButton.IconPainter) (g, x, y, s, c) -> PlayerFaceRenderer.draw(g, skin.get(), x, y, s), (Runnable) () -> mc.setScreen(new AccountScreen(screen))},
+				{"Account", (VantaButton.IconPainter) (g, x, y, s, c) -> PlayerFaceRenderer.draw(g, skin.get(), x, y, s), null},
 		};
 		int size = 24, gap = 6;
 		int total = items.length * (size + gap) - gap;
@@ -88,7 +88,8 @@ public final class TitleLayout {
 		for (int i = 0; i < items.length; i++) {
 			Object[] it = items[i];
 			Runnable r = (Runnable) it[2];
-			add.accept(new VantaButton(x, y0 + i * (size + gap), size, size, (String) it[0], (VantaButton.IconPainter) it[1], b -> r.run()));
+			add.accept(new VantaButton(x, y0 + i * (size + gap), size, size, (String) it[0], (VantaButton.IconPainter) it[1],
+					b -> { if (r != null) r.run(); else mc.setScreen(new AccountScreen(screen, b)); }));
 		}
 	}
 }

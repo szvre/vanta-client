@@ -41,7 +41,7 @@ public final class VantaConfig {
 	public float panelOpacity = 0.95f;
 	public boolean cornerLogo = true;
 	/** Vanta's main menu design (MainMenu.STYLES), or "classic" for Minecraft's own buttons with Vanta's beside them. */
-	public String menuStyle = "centred";
+	public String menuStyle = "rail";
 	/** No Vanta (or Mod Menu) on Minecraft's menus at all; the HUD, Right Shift and the speed-ups keep working. */
 	public boolean hideClient = false;
 	/** Minecraft's own Realms button on the classic main menu. */

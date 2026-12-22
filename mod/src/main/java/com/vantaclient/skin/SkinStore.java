@@ -205,10 +205,68 @@ public final class SkinStore {
 	}
 
 	/**
-	 * Keeps the skin you wear now as a saved skin (unless the same picture is already saved), so
+	 * What a skin looks like, as a short text: Minecraft's servers pack the picture again, so the files
+	 * differ even when it looks the same. Only pixels a player model shows count. Null if it isn't a skin.
+	 */
+	public static String look(byte[] png) {
+		try (NativeImage img = NativeImage.read(png)) {
+			if (img.getWidth() != 64) return null;
+			java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+			long sum = 17;
+			for (int v = 0; v < Math.min(64, img.getHeight()); v++) for (int u = 0; u < 64; u++) {
+				int part = shown(u, v);
+				if (part == 0) continue;
+				int p = img.getPixel(u, v);
+				p = part == 1 ? p | 0xFF000000 : p >>> 24 == 0 ? 0 : p; // the body is always solid; an empty outer pixel has no colour
+				for (int i = 0; i < 32; i += 8) crc.update(p >>> i & 255);
+				sum = sum * 1099511628211L + p;
+			}
+			return Long.toHexString(crc.getValue()) + "-" + Long.toHexString(sum);
+		} catch (IOException e) {
+			return null;
+		}
+	}
+
+	/** Skins that were saved or put on here once: they are never saved a second time, even after you delete them. */
+	private static Path seenFile() { return dir().resolve("seen.txt"); }
+	private static java.util.Set<String> seen() {
+		try {
+			return new java.util.LinkedHashSet<>(Files.readAllLines(seenFile(), StandardCharsets.UTF_8));
+		} catch (IOException e) {
+			return new java.util.LinkedHashSet<>();
+		}
+	}
+	private static synchronized void remember(byte[] png) {
+		String l = look(png);
+		var s = seen();
+		if (l == null || !s.add(l)) return;
+		try {
+			Files.createDirectories(dir());
+			Files.write(seenFile(), s, StandardCharsets.UTF_8);
+		} catch (IOException e) {
+			VantaClient.LOG.warn("Vanta: could not write {}: {}", seenFile(), e.toString());
+		}
+	}
+	/** Accounts whose skin was put on from here since the game started. */
+	private static final java.util.Set<java.util.UUID> CHANGED_HERE = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/** What a skin's pixel is for: 0 unused, 1 body, 2 outer layer (hat, jacket, sleeves...). */
+	private static int shown(int u, int v) {
+		if (v < 16) return v < 8 && (u % 32 < 8 || u % 32 >= 24) ? 0 : u < 32 ? 1 : 2;
+		if (v < 48) {
+			boolean top = v % 16 < 4;
+			boolean leg = top ? u >= 4 && u < 12 : u < 16, body = top ? u >= 20 && u < 36 : u >= 16 && u < 40, arm = top ? u >= 44 && u < 52 : u >= 40 && u < 56;
+			return leg || body || arm ? v < 32 ? 1 : 2 : 0;
+		}
+		return v < 52 && (u % 16 < 4 || u % 16 >= 12) ? 0 : u >= 16 && u < 48 ? 1 : 2;
+	}
+
+	/**
+	 * Keeps a skin that didn't come from here (set on minecraft.net, say) as a saved skin, once, so
 	 * applying another one never loses it. Reads it from Mojang's public profile.
 	 */
 	static void saveCurrent(java.util.UUID uuid) throws Exception {
+		if (CHANGED_HERE.contains(uuid)) return;
 		HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(6)).build();
 		HttpResponse<String> prof = http.send(HttpRequest.newBuilder(URI.create("https://sessionserver.mojang.com/session/minecraft/profile/" + uuid.toString().replace("-", "")))
 				.timeout(Duration.ofSeconds(10)).GET().build(), HttpResponse.BodyHandlers.ofString());
@@ -226,9 +284,12 @@ public final class SkinStore {
 			boolean slim = skin.has("metadata") && "slim".equals(skin.getAsJsonObject("metadata").get("model").getAsString());
 			byte[] png = http.send(HttpRequest.newBuilder(url).timeout(Duration.ofSeconds(10)).GET().build(), HttpResponse.BodyHandlers.ofByteArray()).body();
 			if (validate(png) != null) return;
-			for (Preset p : list()) if (java.util.Arrays.equals(Files.readAllBytes(p.file()), png)) return; // already saved
+			String look = look(png);
+			if (seen().contains(look)) return;
+			for (Preset p : list()) if (look.equals(look(Files.readAllBytes(p.file())))) return; // already saved
 			String when = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm"));
 			add(png, "Skin before " + when, slim);
+			remember(png);
 			return;
 		}
 	}
@@ -266,7 +327,11 @@ public final class SkinStore {
 						.build();
 				HttpResponse<String> res = HttpClient.newHttpClient().send(req, HttpResponse.BodyHandlers.ofString());
 				int s = res.statusCode();
-				if (s == 200 || s == 204) return null;
+				if (s == 200 || s == 204) {
+					CHANGED_HERE.add(uuid);
+					remember(png);
+					return null;
+				}
 				if (s == 401) return "Your sign-in has expired. Start the game from the Vanta launcher again.";
 				if (s == 429) return "Mojang says too many skin changes. Wait a minute and try again.";
 				if (s == 400) return "Mojang refused this skin file.";

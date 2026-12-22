@@ -11,6 +11,22 @@ export const LANGUAGES: { id: Lang; name: string }[] = [
 ]
 
 const DE: Record<string, string> = {
+  'Main menu': 'Hauptmenü',
+  'Main menu in Minecraft': 'Hauptmenü in Minecraft',
+  'Pick the design you see when Minecraft opens. It also changes in a game that is already running.': 'Wähle das Design, das du beim Start von Minecraft siehst. Es ändert sich auch in einem laufenden Spiel.',
+  'Centred': 'Zentriert',
+  'Side buttons': 'Tasten an der Seite',
+  'Minecraft style': 'Minecraft-Stil',
+  'Original Minecraft': 'Original-Minecraft',
+  'Cinematic': 'Kino',
+  'Side card': 'Seitenkarte',
+  'Black and white': 'Schwarzweiß',
+  'Bottom bar': 'Leiste unten',
+  'Heavy mods box': 'Hinweis auf schwere Mods',
+  'Names installed mods that cost a lot of FPS, on Mods, Installed.': 'Nennt installierte Mods, die viele FPS kosten (Mods, Installiert).',
+  'Advanced': 'Erweitert',
+  'Online service address': 'Adresse des Online-Dienstes',
+  'Only for people who run their own Vanta online service.': 'Nur für Leute, die einen eigenen Vanta-Online-Dienst betreiben.',
   // navigation and shell
   Home: 'Start',
   Mods: 'Mods',
@@ -25,7 +41,6 @@ const DE: Record<string, string> = {
   Instances: 'Instanzen',
   'Add account': 'Konto hinzufügen',
   'Sign in with Microsoft': 'Mit Microsoft anmelden',
-  'No game running': 'Kein Spiel läuft',
   'Bedrock running': 'Bedrock läuft',
   'Starting Bedrock': 'Bedrock startet',
   'Closing Bedrock': 'Bedrock wird geschlossen',
@@ -409,7 +424,7 @@ const DE: Record<string, string> = {
   Notifications: 'Benachrichtigungen',
   'Pop-ups for finished installs, crashes and updates.': 'Hinweise zu fertigen Installationen, Abstürzen und Updates.',
   'When a game starts': 'Wenn ein Spiel startet',
-  'Keep Vanta open behind the game': 'Vanta hinter dem Spiel offen lassen',
+  'Keep Vanta open': 'Vanta offen lassen',
   'Minimise Vanta': 'Vanta minimieren',
   'Hide to the tray': 'In den Infobereich ausblenden',
   'Default instance': 'Standardinstanz',
@@ -556,6 +571,8 @@ const DE_PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^(\d+) min ago$/, (m) => `vor ${m[1]} Min.`],
   [/^(\d+) h ago$/, (m) => `vor ${m[1]} Std.`],
   [/^(\d+) days? ago$/, (m) => `vor ${m[1]} ${m[1] === '1' ? 'Tag' : 'Tagen'}`],
+  [/^Minecraft (.+) installs when you press Play\.$/, (m) => `Minecraft ${m[1]} wird installiert, wenn du auf Spielen drückst.`],
+  [/^Last played (.+) · (.+) played$/, (m) => `Zuletzt gespielt ${tr(m[1])} · ${m[2]} gespielt`],
   [/^Minecraft (.+) is ready\.$/, (m) => `Minecraft ${m[1]} ist bereit.`],
   [/^(\d+) online$/, (m) => `${m[1]} online`],
   [/^(\d+) requests?$/, (m) => `${m[1]} ${m[1] === '1' ? 'Anfrage' : 'Anfragen'}`],
@@ -578,10 +595,6 @@ const ATTRS = ['title', 'placeholder', 'aria-label']
 /** what each translated text/attribute said in English, and what we set, to switch back without a reload */
 const textOrig = new WeakMap<Node, { en: string; set: string }>()
 const attrOrig = new WeakMap<Element, Record<string, { en: string; set: string }>>()
-
-export function currentLang(): Lang {
-  return lang
-}
 
 /** The translation of one English string (the string itself when there is none). */
 export function tr(text: string): string {

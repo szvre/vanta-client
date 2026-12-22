@@ -1,5 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
+// every page listens to a few launcher events: more than Node's default of 10 is normal here
+ipcRenderer.setMaxListeners(60)
+
 const EVENTS = new Set(['task', 'game', 'console', 'toast', 'instances', 'accounts', 'wifi', 'screenshots', 'mods', 'authProgress', 'social', 'socialMessage', 'hosted', 'hostedConsole', 'bedrockHud', 'bedrockKeys', 'p2p', 'skins'])
 
 /**

@@ -436,6 +436,10 @@ export interface Settings {
   frameColor?: string
   /** background of the big Home card */
   heroStyle?: 'classic' | 'glow' | 'gradient' | 'plain' | 'image'
+  /** design of the in-game main menu (MENU_DESIGNS) */
+  menuDesign: string
+  /** the box on the Mods page that names mods costing a lot of FPS */
+  fpsTips: boolean
   /** settings format version, for one-time migrations */
   settingsVersion?: number
   reduceMotion: boolean
@@ -475,10 +479,25 @@ export interface Settings {
   firstRunDone: boolean
 }
 
+/** In-game main menus, with the ids the Vanta mod uses (MainMenu.STYLES). */
+export const MENU_DESIGNS = [
+  { id: 'rail', name: 'Side buttons' },
+  { id: 'centred', name: 'Centred' },
+  { id: 'cinematic', name: 'Cinematic' },
+  { id: 'minecraft', name: 'Minecraft style' },
+  { id: 'side', name: 'Side card' },
+  { id: 'mono', name: 'Black and white' },
+  { id: 'bar', name: 'Bottom bar' },
+  { id: 'classic', name: 'Classic' },
+  { id: 'original', name: 'Original Minecraft' }
+] as const
+
 export const DEFAULT_SETTINGS: Settings = {
   accent: '#7c8cff',
   theme: 'dark',
   language: 'en',
+  menuDesign: 'rail',
+  fpsTips: true,
   reduceMotion: false,
   closeOnLaunch: 'keep',
   autoPerfMods: true,

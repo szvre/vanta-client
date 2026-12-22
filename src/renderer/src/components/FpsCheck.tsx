@@ -19,11 +19,10 @@ const HEAVY: { match: RegExp; name: string; what: string; gain: number }[] = [
 ]
 
 export function FpsCheck({ inst, list }: { inst: Instance; list: InstalledMod[] }) {
-  const { run, sessions } = useStore()
-  const [open, setOpen] = useState(true)
+  const { run, sessions, settings, saveSettings } = useStore()
   const [busy, setBusy] = useState(false)
   const found = HEAVY.map((h) => ({ ...h, files: list.filter((m) => h.match.test(m.fileName)) })).filter((h) => h.files.length)
-  if (!found.length) return null
+  if (!found.length || settings?.fpsTips === false) return null
   const on = found.filter((h) => h.files.some((f) => f.enabled))
   const playing = !!sessions[inst.id] && ['running', 'preparing', 'launching'].includes(sessions[inst.id].status)
   const set = async (files: InstalledMod[], v: boolean) => {
@@ -39,15 +38,14 @@ export function FpsCheck({ inst, list }: { inst: Instance; list: InstalledMod[] 
           <b>{on.length ? `${on.length} mod${on.length > 1 ? 's' : ''} here cost${on.length > 1 ? '' : 's'} a lot of FPS` : 'The heavy mods are off'}</b>
           <div className="hint">{playing ? 'Close the game to change these.' : 'Switch off what you can miss. They stay installed.'}</div>
         </div>
-        <button className="btn ghost sm" onClick={() => setOpen((o) => !o)}>
-          {open ? 'Hide' : 'Show'}
+        <button className="btn ghost sm" title="You can bring this back in Settings, Performance" onClick={() => void saveSettings({ fpsTips: false })}>
+          Hide
         </button>
         <button className="btn sm" disabled={busy || playing} onClick={() => void set(found.flatMap((h) => h.files), on.length === 0)}>
           {on.length ? 'All off' : 'All on'}
         </button>
       </div>
-      {open && (
-        <div className="fps-rows">
+      <div className="fps-rows">
           {found.map((h) => (
             <div key={h.name} className="row" style={{ gap: 12 }}>
               <div className="grow" style={{ minWidth: 0 }}>
@@ -61,8 +59,7 @@ export function FpsCheck({ inst, list }: { inst: Instance; list: InstalledMod[] 
               </span>
             </div>
           ))}
-        </div>
-      )}
+      </div>
     </div>
   )
 }

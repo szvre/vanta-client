@@ -12,6 +12,7 @@
  */
 import { app } from 'electron'
 import { bridgeEnv, startBridge } from './bridge'
+import { menuFile, writeMenuDesign } from './settings'
 import { gameListens, pushToGames } from './bridge/events'
 import { startSocial } from './social'
 import { spawn } from 'child_process'
@@ -75,6 +76,7 @@ async function boot(loader: Loader, mc: string, ingame = false) {
     await startBridge()
     if (process.env['VANTA_SERVICE_URL']) startSocial()
   }
+  writeMenuDesign()
   const bridge = bridgeEnv()
   const launchJar = clientJarPath(inst.launchId!)
   if (!existsSync(launchJar)) copyFileSync(clientJarPath(v.jar ?? mc), launchJar)
@@ -88,10 +90,10 @@ async function boot(loader: Loader, mc: string, ingame = false) {
     librariesDir: paths.libraries(),
     classpath,
     // throwaway offline identity: only for this boot test, never used by the UI
-    auth: { name: 'VantaSelfTest', uuid: '00000000000000000000000000000000', accessToken: '0', userType: 'msa' },
+    auth: { name: process.env['VANTA_SELFTEST_NAME'] ?? 'VantaSelfTest', uuid: '00000000000000000000000000000000', accessToken: '0', userType: 'msa' },
     memoryMb: 3072,
     extraJvm: ingame
-      ? [`-Dvanta.selftest=${process.env['VANTA_SELFTEST_MODE'] ?? 'screens'}`, ...(process.env['VANTA_SELFTEST_SERVER'] ? [`-Dvanta.selftest.server=${process.env['VANTA_SELFTEST_SERVER']}`] : []), `-Dvanta.launcher=${app.getVersion()}`, `-Dvanta.skins=${paths.skins()}`, ...(bridge.url ? [`-Dvanta.bridge=${bridge.url}`] : [])]
+      ? [`-Dvanta.selftest=${process.env['VANTA_SELFTEST_MODE'] ?? 'screens'}`, ...(process.env['VANTA_SELFTEST_SERVER'] ? [`-Dvanta.selftest.server=${process.env['VANTA_SELFTEST_SERVER']}`] : []), `-Dvanta.launcher=${app.getVersion()}`, `-Dvanta.skins=${paths.skins()}`, `-Dvanta.menu=${menuFile()}`, ...(bridge.url ? [`-Dvanta.bridge=${bridge.url}`] : [])]
       : ['-Dvanta.selftest=true'],
     resolution: process.env['VANTA_SELFTEST_MODE'] === 'menus' ? { width: 1920, height: 1080, fullscreen: false } : { width: 960, height: 540, fullscreen: false },
     launcherName: 'vanta-client',

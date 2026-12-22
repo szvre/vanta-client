@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { useEffect, useState } from 'react'
 import {
   Activity,
@@ -15,12 +16,14 @@ import {
   FolderOpen,
   Trash2,
   Plus,
-  ExternalLink
+  ExternalLink,
+  ChevronDown,
+  ChevronUp,
+  Monitor
 } from 'lucide-react'
 import type { JavaInstall, Settings as S, SystemStats, WifiModeStatus } from '@shared/types'
-import { THEMES, christmasSeason } from '@shared/types'
+import { MENU_DESIGNS, THEMES, christmasSeason } from '@shared/types'
 import { api } from '../lib/api'
-import { HERO_STYLES } from '../dialogs/HomeCard'
 import { LANGUAGES } from '../lib/i18n'
 import { useStore } from '../lib/store'
 import { cls } from '../lib/format'
@@ -29,12 +32,13 @@ import { SignIn } from '../dialogs/SignIn'
 
 const TABS = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
+  { id: 'interface', label: 'Appearance', icon: Palette },
+  { id: 'menu', label: 'Main menu', icon: Monitor },
   { id: 'minecraft', label: 'Minecraft', icon: LayoutGrid },
   { id: 'performance', label: 'Performance', icon: Gauge },
   { id: 'network', label: 'Network', icon: Network },
   { id: 'accounts', label: 'Accounts', icon: Users },
   { id: 'storage', label: 'Storage', icon: HardDrive },
-  { id: 'interface', label: 'Interface', icon: Palette },
   { id: 'about', label: 'About', icon: Info }
 ]
 
@@ -109,6 +113,7 @@ export function Settings() {
         </div>
         <div className="card" style={{ paddingTop: 6, paddingBottom: 6 }}>
           {tab === 'general' && <General s={settings} />}
+          {tab === 'menu' && <MainMenuTab s={settings} />}
           {tab === 'minecraft' && <Minecraft s={settings} />}
           {tab === 'performance' && <Performance s={settings} />}
           {tab === 'network' && <NetworkTab s={settings} />}
@@ -126,84 +131,6 @@ function General({ s }: { s: S }) {
   const { saveSettings } = useStore()
   return (
     <>
-      <div className="theme-pick">
-        <div className="label">Theme</div>
-        <div className="theme-grid">
-          {THEMES.filter((t) => !('seasonal' in t) || christmasSeason() || s.theme === t.id).map((t) => (
-            <button key={t.id} className={cls('theme-card', s.theme === t.id && 'on')} onClick={() => saveSettings({ theme: t.id })} title={t.name}>
-              <span className="theme-prev" style={{ background: t.bg, borderColor: 'rgba(255,255,255,0.08)' }}>
-                <i style={{ background: t.panel, borderColor: 'rgba(255,255,255,0.08)' }} />
-                <i style={{ background: t.panel, borderColor: 'rgba(255,255,255,0.08)' }} />
-                <b style={{ background: s.accent }} />
-              </span>
-              <span className="theme-name">{t.name}</span>
-              {'seasonal' in t && <span className="theme-season">until 12 Jan</span>}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="theme-pick">
-        <div className="label">Accent colour</div>
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          {ACCENTS.map((c) => (
-            <div key={c} className={cls('swatch', s.accent === c && 'on')} style={{ background: c }} onClick={() => saveSettings({ accent: c })} />
-          ))}
-          <input type="color" value={s.accent} onChange={(e) => saveSettings({ accent: e.target.value })} style={{ width: 28, height: 26, background: 'none', border: 0, cursor: 'pointer' }} title="Custom colour" />
-        </div>
-      </div>
-      <div className="theme-pick">
-        <div className="label">Button colour</div>
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button className={cls('chip-btn', !s.buttonColor && 'on')} onClick={() => saveSettings({ buttonColor: '' })}>
-            Same as accent
-          </button>
-          {ACCENTS.map((c) => (
-            <div key={c} className={cls('swatch', s.buttonColor === c && 'on')} style={{ background: c }} onClick={() => saveSettings({ buttonColor: c })} />
-          ))}
-          <input type="color" value={s.buttonColor || s.accent} onChange={(e) => saveSettings({ buttonColor: e.target.value })} style={{ width: 28, height: 26, background: 'none', border: 0, cursor: 'pointer' }} title="Custom colour" />
-        </div>
-      </div>
-      <div className="theme-pick">
-        <div className="label">Card &amp; button colour</div>
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button className={cls('chip-btn', !s.buttonBg && 'on')} onClick={() => saveSettings({ buttonBg: '' })}>
-            Theme shade
-          </button>
-          {BUTTON_BGS.map((c) => (
-            <div key={c} className={cls('swatch', s.buttonBg === c && 'on')} style={{ background: c }} onClick={() => saveSettings({ buttonBg: c })} />
-          ))}
-          <input type="color" value={s.buttonBg || '#1d1d23'} onChange={(e) => saveSettings({ buttonBg: e.target.value })} style={{ width: 28, height: 26, background: 'none', border: 0, cursor: 'pointer' }} title="Custom colour" />
-        </div>
-      </div>
-      <div className="theme-pick">
-        <div className="label">Sidebar &amp; top bar colour</div>
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button className={cls('chip-btn', !s.frameColor && 'on')} onClick={() => saveSettings({ frameColor: '' })}>
-            Theme
-          </button>
-          {FRAME_COLOURS.map((c) => (
-            <div key={c} className={cls('swatch', s.frameColor === c && 'on')} style={{ background: c }} onClick={() => saveSettings({ frameColor: c })} />
-          ))}
-          <input type="color" value={s.frameColor || '#0a0a0c'} onChange={(e) => saveSettings({ frameColor: e.target.value })} style={{ width: 28, height: 26, background: 'none', border: 0, cursor: 'pointer' }} title="Custom colour" />
-        </div>
-      </div>
-      <div className="theme-pick">
-        <div className="label">Home card style</div>
-        <div className="hero-style-grid">
-          {HERO_STYLES.map((h) => (
-            <button key={h.id} className={cls('hero-style-card', (s.heroStyle ?? 'glow') === h.id && 'on')} onClick={() => saveSettings({ heroStyle: h.id })}>
-              <span className={`hero-style-prev hero-${h.id}`}>
-                <span className="hero-orbs" aria-hidden>
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              </span>
-              <span className="theme-name">{h.name}</span>
-            </button>
-          ))}
-        </div>
-      </div>
       <Row t="Language" d="English or German.">
         <select className="select no-translate" style={{ width: 160 }} value={s.language} onChange={(e) => saveSettings({ language: e.target.value as S['language'] })}>
           {LANGUAGES.map((l) => (
@@ -218,21 +145,41 @@ function General({ s }: { s: S }) {
       </Row>
       <Row t="When a game starts" d="Keep open: Minecraft opens in front of Vanta. Minimise or hide frees a little CPU and GPU; Vanta comes back when the game closes or crashes.">
         <select className="select" style={{ width: 260 }} value={s.closeOnLaunch} onChange={(e) => saveSettings({ closeOnLaunch: e.target.value as S['closeOnLaunch'] })}>
-          <option value="keep">Keep Vanta open behind the game</option>
+          <option value="keep">Keep Vanta open</option>
           <option value="minimize">Minimise Vanta</option>
           <option value="tray">Hide to the tray</option>
         </select>
-      </Row>
-      <Row t="Speed mods in every instance" d="Every Fabric, NeoForge and Forge instance gets Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast, ModernFix and Krypton (or the ones made for its loader and version). Delete or switch one off and it stays that way.">
-        <Toggle on={s.autoPerfMods !== false} onChange={(v) => saveSettings({ autoPerfMods: v })} />
-      </Row>
-      <Row t="Quiet background apps while playing" d="Other programs drop to below-normal priority so the game gets the CPU first. Nothing is closed; it all goes back when you stop playing. Discord, Medal, OBS, music, voice and overlay apps are left alone.">
-        <Toggle on={s.quietBackground ?? true} onChange={(v) => saveSettings({ quietBackground: v })} />
       </Row>
       <Row t="Notifications" d="Pop-ups for finished installs, crashes and updates.">
         <Toggle on={s.notifications} onChange={(v) => saveSettings({ notifications: v })} />
       </Row>
     </>
+  )
+}
+
+const MENU_PICTURES = import.meta.glob<string>('../assets/menus/*.webp', { eager: true, query: '?url', import: 'default' })
+
+/** The design of Minecraft's main menu with the Vanta client. Running games follow at once. */
+function MainMenuTab({ s }: { s: S }) {
+  const { saveSettings } = useStore()
+  return (
+    <div className="setting" style={{ display: 'block' }}>
+      <div className="t">Main menu in Minecraft</div>
+      <div className="d" style={{ marginBottom: 14 }}>
+        Pick the design you see when Minecraft opens. It also changes in a game that is already running.
+      </div>
+      <div className="menu-grid">
+        {MENU_DESIGNS.map((m) => (
+          <button key={m.id} className={cls('menu-card', s.menuDesign === m.id && 'on')} aria-pressed={s.menuDesign === m.id} onClick={() => saveSettings({ menuDesign: m.id })}>
+            <img src={MENU_PICTURES[`../assets/menus/${m.id}.webp`]} alt="" draggable={false} />
+            <span className="menu-name">
+              <span className={cls('radio', s.menuDesign === m.id && 'on')} />
+              {m.name}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -302,7 +249,7 @@ function Minecraft({ s }: { s: S }) {
 }
 
 function Performance({ s }: { s: S }) {
-  const { saveSettings, go } = useStore()
+  const { saveSettings } = useStore()
   const [stats, setStats] = useState<SystemStats>()
   useEffect(() => {
     if (!s.monitorEnabled) return
@@ -334,19 +281,17 @@ function Performance({ s }: { s: S }) {
           ))}
         </div>
         <div className="hint" style={{ marginTop: 10 }}>
-          Profiles change how Java manages memory (stutter), not Minecraft's rendering. For more FPS, add performance mods per instance in Mods → Performance.
+          Profiles change how Java manages memory (stutter), not Minecraft's rendering.
         </div>
       </div>
-      <Row t="Performance mods" d="Sodium, Lithium, FerriteCore and others, checked for each instance's version and loader.">
-        <button className="btn" onClick={() => go('mods')}>
-          Open
-        </button>
+      <Row t="Speed mods in every instance" d="Every Fabric, NeoForge and Forge instance gets Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast, ModernFix and Krypton (or the ones made for its loader and version). Delete or switch one off and it stays that way.">
+        <Toggle on={s.autoPerfMods !== false} onChange={(v) => saveSettings({ autoPerfMods: v })} />
       </Row>
-      <Row t="Vanta Boost" d="Takes repeated waiting for the graphics card out of every frame, and lets NVIDIA's driver use a second processor core. Nothing looks different. Part of the Vanta in-game client for Minecraft 1.21.11.">
-        <span className="chip accent">Always on</span>
+      <Row t="Quiet background apps while playing" d="Other programs drop to below-normal priority so the game gets the CPU first. Nothing is closed; it all goes back when you stop playing. Discord, Medal, OBS, music, voice and overlay apps are left alone.">
+        <Toggle on={s.quietBackground ?? true} onChange={(v) => saveSettings({ quietBackground: v })} />
       </Row>
-      <Row t="In-game performance HUD" d="FPS, frame time, RAM and ping modules live in the Vanta in-game client: press Right Shift in game.">
-        <span className="chip accent">In game</span>
+      <Row t="Heavy mods box" d="Names installed mods that cost a lot of FPS, on Mods, Installed.">
+        <Toggle on={s.fpsTips !== false} onChange={(v) => saveSettings({ fpsTips: v })} />
       </Row>
       <Row t="Launcher system monitor" d="Shows PC CPU and RAM here. Polls every 2 s, only while this page is open.">
         <Toggle on={s.monitorEnabled} onChange={(v) => saveSettings({ monitorEnabled: v })} />
@@ -578,22 +523,14 @@ function AccountsTab({ s }: { s: S }) {
   const { accounts, openModal, run, saveSettings, info, refreshAccounts, social } = useStore()
   const [cid, setCid] = useState(s.msaClientId ?? '')
   const [svc, setSvc] = useState(s.serviceUrl ?? '')
+  const [advanced, setAdvanced] = useState(!info?.msaConfigured)
   const conn =
     social.connection === 'online' ? 'Connected' : social.connection === 'connecting' ? 'Connecting…' : social.connection === 'unconfigured' ? 'Not set up' : social.connection === 'no-account' ? 'Needs an account' : social.error ?? 'Offline'
   return (
     <>
       <div className="section-label" style={{ marginTop: 4 }}>Friends and online</div>
-      <Row t="Vanta online service" d={<>Powers friends, chat and the Vanta logo in the tab list. Status: <b>{conn}</b></>}>
-        <div className="row" style={{ gap: 8 }}>
-          <input className="input" style={{ width: 260 }} placeholder="Built-in address" value={svc} onChange={(e) => setSvc(e.target.value.trim())} spellCheck={false} />
-          <button
-            className="btn"
-            disabled={svc === (s.serviceUrl ?? '') || (!!svc && !/^https?:\/\/[^\s]+$/.test(svc))}
-            onClick={() => run(async () => (await saveSettings({ serviceUrl: svc || undefined }), await api.socialReconnect()), 'Saved')}
-          >
-            Save
-          </button>
-        </div>
+      <Row t="Vanta online service" d={<>Powers friends, chat and the Vanta logo in the tab list.</>}>
+        <span className={cls('chip', social.connection === 'online' ? 'ok' : 'warn')}>{conn}</span>
       </Row>
       <Row t="Share the server I'm on with friends" d="Friends see which server you joined next to your status. Turn off to only show the game.">
         <Toggle on={social.me?.settings.shareServer ?? true} disabled={social.connection !== 'online'} onChange={(v) => run(() => api.socialSettings({ shareServer: v }))} />
@@ -650,25 +587,44 @@ function AccountsTab({ s }: { s: S }) {
           Forget
         </button>
       </Row>
-      <div className="setting" style={{ display: 'block' }}>
-        <div className="t">Azure app client ID</div>
-        <div className="d" style={{ marginBottom: 8 }}>
-          {info?.msaConfigured ? 'Configured. ' : 'Not configured yet. '}
-          Microsoft sign-in needs the public client ID of an Azure app registration that Mojang has approved for the Minecraft API (see docs/SETUP.md). It is not a secret.
-        </div>
-        <div className="row">
-          <input className="input mono" placeholder="00000000-0000-0000-0000-000000000000" value={cid} onChange={(e) => setCid(e.target.value)} />
-          <button
-            className="btn primary"
-            onClick={async () => {
-              await saveSettings({ msaClientId: cid.trim() || undefined })
-              location.reload()
-            }}
-          >
-            Save
-          </button>
-        </div>
-      </div>
+      <button className="btn ghost sm" style={{ margin: '12px 0' }} onClick={() => setAdvanced((a) => !a)}>
+        {advanced ? <ChevronUp size={14} /> : <ChevronDown size={14} />} Advanced
+      </button>
+      {advanced && (
+        <>
+          <Row t="Online service address" d="Only for people who run their own Vanta online service.">
+            <div className="row" style={{ gap: 8 }}>
+              <input className="input" style={{ width: 240 }} placeholder="Built-in address" value={svc} onChange={(e) => setSvc(e.target.value.trim())} spellCheck={false} />
+              <button
+                className="btn"
+                disabled={svc === (s.serviceUrl ?? '') || (!!svc && !/^https?:\/\/[^\s]+$/.test(svc))}
+                onClick={() => run(async () => (await saveSettings({ serviceUrl: svc || undefined }), await api.socialReconnect()), 'Saved')}
+              >
+                Save
+              </button>
+            </div>
+          </Row>
+          <div className="setting" style={{ display: 'block' }}>
+            <div className="t">Azure app client ID</div>
+            <div className="d" style={{ marginBottom: 8 }}>
+              {info?.msaConfigured ? 'Configured. ' : 'Not configured yet. '}
+              Microsoft sign-in needs the public client ID of an Azure app registration that Mojang has approved for the Minecraft API (see docs/SETUP.md). It is not a secret.
+            </div>
+            <div className="row">
+              <input className="input mono" placeholder="00000000-0000-0000-0000-000000000000" value={cid} onChange={(e) => setCid(e.target.value)} />
+              <button
+                className="btn primary"
+                onClick={async () => {
+                  await saveSettings({ msaClientId: cid.trim() || undefined })
+                  location.reload()
+                }}
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </>
+      )}
     </>
   )
 }
@@ -693,12 +649,6 @@ function Storage() {
           Move…
         </button>
       </Row>
-      <Row t="Instances" d="Each instance has its own folder; screenshots are read from each instance's screenshots folder.">
-        <span className="chip">instances\</span>
-      </Row>
-      <Row t="Shared game files" d="Versions, libraries, assets and Java runtimes are shared by all instances and downloaded once.">
-        <span className="chip">meta\</span>
-      </Row>
       <Row t="Cache" d="Screenshot thumbnails, temporary downloads and installer leftovers. Safe to clear.">
         <button className="btn" onClick={async () => {
           const r = await run(() => api.clearCache())
@@ -720,6 +670,67 @@ function Interface({ s }: { s: S }) {
   const { saveSettings } = useStore()
   return (
     <>
+      <div className="theme-pick">
+        <div className="label">Theme</div>
+        <div className="theme-grid">
+          {THEMES.filter((t) => !('seasonal' in t) || christmasSeason() || s.theme === t.id).map((t) => (
+            <button key={t.id} className={cls('theme-card', s.theme === t.id && 'on')} onClick={() => saveSettings({ theme: t.id })} title={t.name}>
+              <span className="theme-prev" style={{ background: t.bg, borderColor: 'rgba(255,255,255,0.08)' }}>
+                <i style={{ background: t.panel, borderColor: 'rgba(255,255,255,0.08)' }} />
+                <i style={{ background: t.panel, borderColor: 'rgba(255,255,255,0.08)' }} />
+                <b style={{ background: s.accent }} />
+              </span>
+              <span className="theme-name">{t.name}</span>
+              {'seasonal' in t && <span className="theme-season">until 12 Jan</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="theme-pick">
+        <div className="label">Accent colour</div>
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          {ACCENTS.map((c) => (
+            <div key={c} className={cls('swatch', s.accent === c && 'on')} style={{ background: c }} onClick={() => saveSettings({ accent: c })} />
+          ))}
+          <input type="color" value={s.accent} onChange={(e) => saveSettings({ accent: e.target.value })} style={{ width: 28, height: 26, background: 'none', border: 0, cursor: 'pointer' }} title="Custom colour" />
+        </div>
+      </div>
+      <div className="theme-pick">
+        <div className="label">Button colour</div>
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button className={cls('chip-btn', !s.buttonColor && 'on')} onClick={() => saveSettings({ buttonColor: '' })}>
+            Same as accent
+          </button>
+          {ACCENTS.map((c) => (
+            <div key={c} className={cls('swatch', s.buttonColor === c && 'on')} style={{ background: c }} onClick={() => saveSettings({ buttonColor: c })} />
+          ))}
+          <input type="color" value={s.buttonColor || s.accent} onChange={(e) => saveSettings({ buttonColor: e.target.value })} style={{ width: 28, height: 26, background: 'none', border: 0, cursor: 'pointer' }} title="Custom colour" />
+        </div>
+      </div>
+      <div className="theme-pick">
+        <div className="label">Card &amp; button colour</div>
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button className={cls('chip-btn', !s.buttonBg && 'on')} onClick={() => saveSettings({ buttonBg: '' })}>
+            Theme shade
+          </button>
+          {BUTTON_BGS.map((c) => (
+            <div key={c} className={cls('swatch', s.buttonBg === c && 'on')} style={{ background: c }} onClick={() => saveSettings({ buttonBg: c })} />
+          ))}
+          <input type="color" value={s.buttonBg || '#1d1d23'} onChange={(e) => saveSettings({ buttonBg: e.target.value })} style={{ width: 28, height: 26, background: 'none', border: 0, cursor: 'pointer' }} title="Custom colour" />
+        </div>
+      </div>
+      <div className="theme-pick">
+        <div className="label">Sidebar &amp; top bar colour</div>
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button className={cls('chip-btn', !s.frameColor && 'on')} onClick={() => saveSettings({ frameColor: '' })}>
+            Theme
+          </button>
+          {FRAME_COLOURS.map((c) => (
+            <div key={c} className={cls('swatch', s.frameColor === c && 'on')} style={{ background: c }} onClick={() => saveSettings({ frameColor: c })} />
+          ))}
+          <input type="color" value={s.frameColor || '#0a0a0c'} onChange={(e) => saveSettings({ frameColor: e.target.value })} style={{ width: 28, height: 26, background: 'none', border: 0, cursor: 'pointer' }} title="Custom colour" />
+        </div>
+      </div>
       <Row t="Interface size" d="Makes everything in the launcher bigger or smaller.">
         <ScaleSlider value={s.uiScale ?? 115} onCommit={(v) => saveSettings({ uiScale: v })} />
       </Row>
@@ -738,9 +749,6 @@ function Interface({ s }: { s: S }) {
       <Row t="HUD layouts" d="Where the in-game HUD editor saves layouts: one per instance, or one shared by all instances.">
         <Seg value={s.hudConfigScope} onChange={(v) => saveSettings({ hudConfigScope: v })} options={[{ v: 'instance', label: 'Per instance' }, { v: 'global', label: 'Shared' }]} />
       </Row>
-      <Row t="In-game menu key">
-        <span className="kbd">Right Shift</span>
-      </Row>
     </>
   )
 }
@@ -752,10 +760,7 @@ function About() {
       <Row t="Vanta Client" d={`Version ${info?.version} · Electron ${info?.electron} · ${info?.platform} ${info?.arch}`}>
         <span className="chip accent">v{info?.version}</span>
       </Row>
-      <Row t="In-game client builds" d={info?.vantaModAvailable.length ? info.vantaModAvailable.map((b) => `${b.loader} ${b.mcVersion}`).join(', ') : 'None in this build'}>
-        <span className="chip">{info?.vantaModAvailable.length ?? 0}</span>
-      </Row>
-      <Row t="Privacy" d="Vanta sends nothing about you anywhere except to Microsoft/Xbox/Mojang (sign-in, game files, skins) and Modrinth (search, downloads). No analytics, no account data leaves your PC otherwise.">
+      <Row t="Privacy" d="No analytics. Vanta talks to Microsoft, Xbox and Mojang (sign-in, game files, skins), Modrinth (search, downloads), the servers in your list, and the Vanta online service (your name, friends, chat and join codes). Your sign-ins stay on this PC.">
         <Shield size={18} className="muted" />
       </Row>
       <Row t="Not affiliated" d="Vanta Client is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft.">

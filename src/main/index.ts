@@ -7,7 +7,7 @@ import { startSocial } from './social'
 import { startBridge } from './bridge'
 import { initWifiMode } from './network/wifimode'
 import { gameSessions } from './minecraft/launch'
-import { getSettings } from './settings'
+import { getSettings, writeMenuDesign } from './settings'
 import * as hosting from './hosting'
 import { setMainWindow } from './core/windows'
 import { syncBedrockHud } from './bedrock/overlay'
@@ -182,6 +182,7 @@ function start(): void {
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'clipboard-sanitized-write'))
 
   registerIpc()
+  writeMenuDesign()
   initWifiMode()
   startSocial()
   void startBridge()

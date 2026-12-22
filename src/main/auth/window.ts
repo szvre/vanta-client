@@ -52,7 +52,14 @@ export function signInWithWindow(clientId: string, parent: BrowserWindow | undef
     webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false }
   })
   win.setMenu(null)
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => {
+    win.show()
+    if (!parent) {
+      // asked for in the game: it must not open behind it
+      win.setAlwaysOnTop(true)
+      win.focus()
+    }
+  })
 
   return new Promise<MsTokens>((resolve, reject) => {
     let settled = false

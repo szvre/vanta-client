@@ -96,11 +96,11 @@ public final class SettingsPanel {
 		} else if (s instanceof Setting.Num n) {
 			String v = n.display();
 			int vw = Ui.width(v);
-			int sw = 70;
+			int sw = sliderW(n);
 			Ui.slider(g, cx - vw - 6 - sw, ry + 5, sw, (n.get() - n.min) / (n.max - n.min));
 			Ui.text(g, v, cx - vw, ty, Ui.TEXT, false);
 		} else if (s instanceof Setting.Color c) {
-			String hx = colorText(c.get());
+			String hx = colorText(c);
 			int hw = Ui.width(hx);
 			Ui.text(g, hx, cx - hw, ty, Ui.MUTED, false);
 			int sx = cx - hw - 18;
@@ -169,11 +169,20 @@ public final class SettingsPanel {
 		return a == 255 ? rgb : rgb + " " + Math.round(a / 2.55f) + "%";
 	}
 
+	/** The slider gives way before its label is cut off. */
+	private int sliderW(Setting.Num n) { return Math.max(34, Math.min(70, w - 36 - Ui.width(n.label) - Ui.width(n.display()))); }
+
+	/** The colour's code, left out when the label needs the room (the swatch says it too). */
+	private String colorText(Setting.Color c) {
+		String s = colorText(c.get());
+		return Ui.width(c.label) + Ui.width(s) + 44 <= w ? s : "";
+	}
+
 	/** Width the row's control takes on the right, so the label can be shortened to fit. */
 	private int controlWidth(Setting<?> s) {
 		if (s instanceof Setting.Bool) return 24;
-		if (s instanceof Setting.Num n) return 76 + Ui.width(n.display());
-		if (s instanceof Setting.Color c) return 18 + Ui.width(colorText(c.get()));
+		if (s instanceof Setting.Num n) return sliderW(n) + 6 + Ui.width(n.display());
+		if (s instanceof Setting.Color c) return 18 + Ui.width(colorText(c));
 		if (s instanceof Setting.Choice ch) return Ui.width("‹ " + ch.options[Math.floorMod(ch.get(), ch.options.length)] + " ›");
 		if (s instanceof Setting.Text) return Math.min(140, w / 2);
 		return 0;
@@ -211,7 +220,7 @@ public final class SettingsPanel {
 			b.set(!b.get());
 		} else if (s instanceof Setting.Num n) {
 			String v = n.display();
-			int sw = 70;
+			int sw = sliderW(n);
 			int sx = cx - Ui.width(v) - 6 - sw;
 			if (mx >= sx - 4 && mx <= sx + sw + 4) {
 				dragging = n;

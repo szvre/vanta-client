@@ -10,7 +10,7 @@ import { SignIn } from '../dialogs/SignIn'
 
 /** What is picked on the right: a skin (current or a saved one) and a cape choice. */
 type SkinPick = { kind: 'account' } | { kind: 'preset'; id: string }
-type CapePick = { kind: 'current' } | { kind: 'none' } | { kind: 'official'; id: string } | { kind: 'vanta'; presetId: string }
+type CapePick = { kind: 'current' } | { kind: 'none' } | { kind: 'official'; id: string }
 
 export function Skins() {
   const { accounts, openModal, run, notify } = useStore()
@@ -91,7 +91,7 @@ export function Skins() {
   useEffect(() => {
     const cur = activeOfficial ? capeImgs[`official:${activeOfficial.id}`] : undefined
     setCapeData(
-      capePick.kind === 'current' ? (cur ?? null) : capePick.kind === 'none' ? null : capePick.kind === 'official' ? (capeImgs[`official:${capePick.id}`] ?? null) : (capeImgs[`vanta:${capePick.presetId}`] ?? null)
+      capePick.kind === 'current' ? (cur ?? null) : capePick.kind === 'none' ? null : (capeImgs[`official:${capePick.id}`] ?? null)
     )
   }, [capePick, capeImgs, activeOfficial])
 
@@ -166,15 +166,10 @@ export function Skins() {
         if (localCape) await api.setLocalCape(null)
         setLocalCape(false)
       }, 'Cape changed: everyone sees it')
-    } else if (capePick.kind === 'vanta') {
-      await run(async () => (await api.setLocalCape(capePick.presetId), setLocalCape(true)), 'Vanta cape on: only you see it in game')
     }
     setBusy(false)
     setCapePick({ kind: 'current' })
   }
-
-  // custom uploaded (Vanta) capes were removed: only the account's official capes
-  const vantaCapes: typeof presets = []
 
   return (
     <div className="page">
@@ -301,13 +296,8 @@ export function Skins() {
                     {(skinData ?? accountSkin) ? <Figure skin={(skinData ?? accountSkin)!} cape={capeImgs[`official:${c.id}`]} back /> : <div className="skeleton figure-skel" />}
                   </Tile>
                 ))}
-                {vantaCapes.map((p) => (
-                  <Tile key={p.id} on={capePick.kind === 'vanta' && capePick.presetId === p.id} onClick={() => setCapePick({ kind: 'vanta', presetId: p.id })} label={p.name} tag="Only you">
-                    {(skinData ?? accountSkin) ? <Figure skin={(skinData ?? accountSkin)!} cape={capeImgs[`vanta:${p.id}`]} back /> : <div className="skeleton figure-skel" />}
-                  </Tile>
-                ))}
               </div>
-              {account && (account.capes ?? []).length === 0 && vantaCapes.length === 0 && (
+              {account && (account.capes ?? []).length === 0 && (
                 <div className="hint">This account owns no capes. Capes come from Minecraft events, Minecraft Live and promotions.</div>
               )}
               <div className="wardrobe-bar">

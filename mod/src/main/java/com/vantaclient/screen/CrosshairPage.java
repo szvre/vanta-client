@@ -18,7 +18,7 @@ final class CrosshairPage {
 	private long noteAt;
 	private int drawing = -1; // while the mouse is held on the grid: 1 = adding, 0 = removing
 
-	private int leftW() { return Math.min(168, (int) (w * 0.42f)); }
+	private int leftW() { return w < 330 ? Math.max(76, (int) (w * 0.36f)) : Math.min(168, (int) (w * 0.42f)); }
 	private int boxH() { return Math.min(128, h - 62); }
 	private boolean drawn() { return Crosshair.look.shape == Crosshair.DRAWN; }
 	private int cell() { return Math.max(4, Math.min(boxH() - 6, leftW() - 6) / Crosshair.GRID); }
@@ -29,7 +29,7 @@ final class CrosshairPage {
 
 	private List<Setting<?>> build() {
 		List<Setting<?>> l = new ArrayList<>();
-		l.add(new Setting.Bool("on", "Use my own crosshair", () -> Crosshair.enabled, v -> Crosshair.enabled = v));
+		l.add(new Setting.Bool("on", "My own crosshair", () -> Crosshair.enabled, v -> Crosshair.enabled = v));
 		l.add(new Setting.Header("Shape"));
 		l.add(new Setting.Choice("shape", "Shape", Crosshair.SHAPES, () -> Crosshair.look.shape, v -> Crosshair.look.shape = v));
 		l.add(new Setting.Num("size", "Pixel size", 1, 5, 1, "x", () -> (float) Crosshair.look.size, v -> Crosshair.look.size = Math.round(v)));
@@ -48,12 +48,12 @@ final class CrosshairPage {
 			else if (v != Crosshair.BLACK && Crosshair.look.outlineColor == 0xB0FFFFFF) Crosshair.look.outlineColor = 0xB0000000;
 		}));
 		l.add(new Setting.Color("color", "Own colour", () -> Crosshair.look.color, v -> Crosshair.look.color = v).when(() -> Crosshair.look.colorMode == Crosshair.OWN));
-		l.add(new Setting.Bool("target", "Change colour on players and mobs", () -> Crosshair.look.target, v -> Crosshair.look.target = v));
-		l.add(new Setting.Color("targetColor", "Colour on a target", () -> Crosshair.look.targetColor, v -> Crosshair.look.targetColor = v).when(() -> Crosshair.look.target));
+		l.add(new Setting.Bool("target", "Colour on targets", () -> Crosshair.look.target, v -> Crosshair.look.target = v));
+		l.add(new Setting.Color("targetColor", "Target colour", () -> Crosshair.look.targetColor, v -> Crosshair.look.targetColor = v).when(() -> Crosshair.look.target));
 		l.add(new Setting.Num("outline", "Outline", 0, 4, 1, "", () -> (float) Crosshair.look.outline, v -> Crosshair.look.outline = Math.round(v)));
 		l.add(new Setting.Color("outlineColor", "Outline colour", () -> Crosshair.look.outlineColor, v -> Crosshair.look.outlineColor = v).when(() -> Crosshair.look.outline > 0));
 		l.add(new Setting.Header("Movement"));
-		l.add(new Setting.Choice("motion", "Opens up", new String[]{"Never", "While you move", "Until your hit is charged"}, () -> Crosshair.look.motion, v -> Crosshair.look.motion = v).when(() -> Crosshair.look.shape < 5));
+		l.add(new Setting.Choice("motion", "Opens up", new String[]{"Never", "Moving", "Attacking"}, () -> Crosshair.look.motion, v -> Crosshair.look.motion = v).when(() -> Crosshair.look.shape < 5));
 		return l;
 	}
 
@@ -101,9 +101,9 @@ final class CrosshairPage {
 		}
 		int by = py + pw + 6, bw = (lw - 4) / 2;
 		if (by + 18 <= y + h) {
-			Ui.button(g, x, by, bw, 18, drawn() ? "Clear" : "Copy code", false, Ui.inside(mx, my, x, by, bw, 18));
-			Ui.button(g, x + bw + 4, by, bw, 18, drawn() ? "Copy code" : "Paste code", false, Ui.inside(mx, my, x + bw + 4, by, bw, 18));
-			String s = System.currentTimeMillis() - noteAt < 2500 ? note : drawn() ? "Click or drag to draw. Right-click removes." : "Real size, and 3x bigger.";
+			Ui.button(g, x, by, bw, 18, drawn() ? "Clear" : "Copy", false, Ui.inside(mx, my, x, by, bw, 18));
+			Ui.button(g, x + bw + 4, by, bw, 18, drawn() ? "Copy" : "Paste", false, Ui.inside(mx, my, x + bw + 4, by, bw, 18));
+			String s = System.currentTimeMillis() - noteAt < 2500 ? note : drawn() ? "Drag to draw" : "Real size and 3x";
 			if (by + 34 <= y + h) Ui.text(g, Ui.clip(s, lw), x, by + 25, Ui.MUTED);
 		}
 
@@ -139,8 +139,8 @@ final class CrosshairPage {
 		boolean one = Ui.inside(mx, my, x, by, bw, 18), two = Ui.inside(mx, my, x + bw + 4, by, bw, 18);
 		var keys = Minecraft.getInstance().keyboardHandler;
 		if (one && drawn()) java.util.Arrays.fill(Crosshair.look.pixels, false);
-		else if (one || two && drawn()) { keys.setClipboard(Crosshair.code()); say("Copied. Send it to a friend."); }
-		else if (two) say(Crosshair.fromCode(keys.getClipboard()) ? "Crosshair added." : "No crosshair code copied.");
+		else if (one || two && drawn()) { keys.setClipboard(Crosshair.code()); say("Code copied"); }
+		else if (two) say(Crosshair.fromCode(keys.getClipboard()) ? "Crosshair added" : "No code copied");
 		else return panel.mouseClicked(mx, my, button);
 		return true;
 	}

@@ -59,14 +59,6 @@ export async function readEntry(file: string, name: string): Promise<Buffer | un
   return out
 }
 
-export async function listEntries(file: string): Promise<string[]> {
-  const names: string[] = []
-  await forEachEntry(file, async (e) => {
-    names.push(e.fileName)
-  })
-  return names
-}
-
 /**
  * Extracts entries into `dest`. `map` turns an entry name into a relative output path
  * (or undefined to skip it). Every output path goes through safeJoin (no zip-slip).

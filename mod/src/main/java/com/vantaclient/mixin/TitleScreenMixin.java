@@ -2,9 +2,11 @@ package com.vantaclient.mixin;
 
 import com.vantaclient.config.VantaConfig;
 import com.vantaclient.screen.MainMenu;
+import com.vantaclient.screen.Shortcuts;
 import com.vantaclient.screen.TitleLayout;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -35,6 +37,7 @@ public abstract class TitleScreenMixin extends Screen {
 
 	@Inject(method = "init", at = @At("HEAD"))
 	private void vanta$before(CallbackInfo ci) {
+		MainMenu.syncDesign();
 		MainMenu.syncModMenu();
 	}
 
@@ -47,6 +50,7 @@ public abstract class TitleScreenMixin extends Screen {
 			for (AbstractWidget w : vanta$menu.widgets()) this.addRenderableWidget(w);
 			return;
 		}
+		if (MainMenu.original()) return;
 		TitleLayout.addTitle(this, w -> this.addRenderableWidget(w), this.width, this.height);
 		if (!TitleLayout.enabled()) return;
 		AbstractWidget realms = null;
@@ -57,12 +61,17 @@ public abstract class TitleScreenMixin extends Screen {
 			if (w.getMessage().getString().startsWith("Copyright Mojang")) w.setX(2);
 			if (w.getMessage().getContents() instanceof TranslatableContents t && t.getKey().equals("menu.online")) realms = w;
 		}
-		// Realms lives in the Vanta menu; without its button the row stays free for Mod Menu's
-		if (realms != null && !VantaConfig.get().realmsButton) this.removeWidget(realms);
+		// Realms lives in the Vanta menu; its place goes to the Mods button
+		if (realms != null && !VantaConfig.get().realmsButton) {
+			this.removeWidget(realms);
+			this.addRenderableWidget(Button.builder(Component.translatableWithFallback("modmenu.title", "Mods"), b -> Shortcuts.openMods(this))
+					.bounds(realms.getX(), realms.getY(), realms.getWidth(), realms.getHeight()).build());
+		}
 	}
 
 	@Inject(method = "render", at = @At("HEAD"), cancellable = true)
 	private void vanta$render(GuiGraphics g, int mx, int my, float delta, CallbackInfo ci) {
+		MainMenu.watchDesign(this);
 		if (vanta$menu == null) return;
 		// buttons other mods add to Minecraft's own menu have no place in these designs (Classic keeps them)
 		if (this.children().size() != vanta$menu.widgets().size())

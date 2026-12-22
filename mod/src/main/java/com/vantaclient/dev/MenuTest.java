@@ -87,6 +87,8 @@ public final class MenuTest {
 		VantaConfig c = VantaConfig.get();
 		mc.options.pauseOnLostFocus = false;
 		mc.options.tutorialStep = net.minecraft.client.tutorial.TutorialSteps.NONE;
+		skins();
+		if ("accounts".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { step(45, () -> { c.menuStyle = "rail"; title(); }); step(4, () -> shot("main-rail")); accountList(mc, c); step(4, () -> { log(problems + " problems"); log("DONE"); }); return; }
 		log("title bar: " + com.vantaclient.util.TitleBar.NAMES[c.titleBar]);
 		for (MainMenu.Style s : MainMenu.STYLES) {
 			step(45, () -> { c.menuStyle = s.id(); title(); });
@@ -99,7 +101,7 @@ public final class MenuTest {
 		}
 		for (int[] size : new int[][]{{854, 480}, {960, 540}, {800, 800}}) {
 			step(30, () -> { mc.options.guiScale().set(0); mc.getWindow().setWindowed(size[0], size[1]); });
-			for (String id : new String[]{"centred", "cinematic", "minecraft", "side", "mono", "bar", "classic"}) {
+			for (String id : new String[]{"centred", "rail", "cinematic", "minecraft", "side", "mono", "bar", "classic"}) {
 				step(25, () -> { c.menuStyle = id; title(); });
 				step(3, () -> { if (id.equals("centred")) log("window " + mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight()); shot("size-" + size[0] + "-" + id); });
 			}
@@ -109,9 +111,61 @@ public final class MenuTest {
 		step(4, () -> shot("hidden-title"));
 		step(30, () -> { c.hideClient = false; mc.setScreen(new VantaMenuScreen(new TitleScreen(), VantaMenuScreen.Page.APPEARANCE)); });
 		step(4, () -> shot("page-appearance"));
-		step(4, () -> { if (mc.screen instanceof VantaMenuScreen v) v.pressLook("realms"); });
+		step(4, () -> { if (mc.screen instanceof VantaMenuScreen v && v.realmsAt() != null) { int[] at = v.realmsAt(); v.mouseClicked(new MouseButtonEvent(at[0], at[1], new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false); } });
 		step(4, () -> { if (mc.screen != null && !(mc.screen instanceof VantaMenuScreen)) log("Open Realms opens " + mc.screen.getClass().getName()); else bad("Open Realms opened " + mc.screen); });
+		// another design picked in the launcher shows while the main menu is open
+		step(40, () -> { c.menuStyle = "centred"; title(); choose("bar"); });
+		step(10, () -> { if (c.menuStyle.equals("bar")) log("the launcher's choice shows at once"); else bad("the launcher's choice isn't read"); choose("centred"); });
+		// a big GUI scale: the pages keep room for their text
+		step(30, () -> { mc.options.guiScale().set(4); mc.resizeDisplay(); mc.setScreen(new VantaMenuScreen(new TitleScreen(), VantaMenuScreen.Page.APPEARANCE)); });
+		step(4, () -> shot("page-appearance-big"));
+		step(30, () -> { mc.options.guiScale().set(0); mc.resizeDisplay(); });
+		// the account menu out of the button of every design, and the shadow of a turned player
+		for (MainMenu.Style s : MainMenu.STYLES) {
+			if (s.id().equals("original")) continue;
+			step(20, () -> { c.menuStyle = s.id(); title(); });
+			step(20, () -> { for (var w : mc.screen.children()) if (w instanceof AbstractWidget b && (b.getMessage().getString().equals("Switch account") || b.getMessage().getString().equals("Account"))) { b.mouseClicked(new MouseButtonEvent(b.getX() + 3, b.getY() + 3, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false); return; } bad(s.id() + ": no account button"); });
+			step(4, () -> shot("account-" + s.id()));
+		}
+		accountList(mc, c);
+		step(20, MenuTest::title);
+		step(40, () -> { for (var w : mc.screen.children()) if (w instanceof com.vantaclient.screen.AvatarWidget a) a.turnForTest(60, 25); });
+		step(4, () -> shot("turned"));
 		step(20, () -> { title(); world(mc); });
+	}
+
+	/** Several accounts, one that needs a new sign-in, and the question before signing one out. */
+	private static void accountList(Minecraft mc, VantaConfig c) {
+		step(20, () -> { c.menuStyle = "centred"; title(); });
+		step(20, () -> { for (var w : mc.screen.children()) if (w instanceof AbstractWidget b && b.getMessage().getString().equals("Switch account")) { b.mouseClicked(new MouseButtonEvent(b.getX() + 3, b.getY() + 3, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false); break; } });
+		// after the launcher's own answer, which would replace the made-up list
+		step(10, () -> { if (mc.screen instanceof com.vantaclient.screen.AccountScreen a) a.showForTest(com.google.gson.JsonParser.parseString(("{'accounts':[{'id':'1','name':'Flamefrags03942'},{'id':'2','name':'ullc','needsReauth':true},{'id':'" + mc.getUser().getProfileId() + "','name':'VantaSelfTest'},{'id':'4','name':'SixteenLetters16'}]}").replace('\'', '"')).getAsJsonObject(), "4"); else bad("no account menu"); });
+		step(4, () -> shot("account-list"));
+	}
+
+	private static void choose(String id) {
+		String f = System.getProperty("vanta.menu");
+		if (f == null) { bad("no -Dvanta.menu"); return; }
+		try { java.nio.file.Files.writeString(java.nio.file.Path.of(f), "{\"design\":\"" + id + "\"}"); } catch (java.io.IOException e) { bad(e.toString()); }
+	}
+
+	/** The same skin packed another way counts as the same one; another picture doesn't. */
+	private static void skins() {
+		try (var img = new com.mojang.blaze3d.platform.NativeImage(64, 64, true)) {
+			for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) img.setPixel(x, y, y < 16 && x < 32 ? 0xFF000000 | x * 7 << 16 | y * 9 : 0);
+			java.nio.file.Path f = java.nio.file.Files.createTempFile("vanta", ".png");
+			img.writeToFile(f);
+			String a = com.vantaclient.skin.SkinStore.look(java.nio.file.Files.readAllBytes(f));
+			img.setPixel(2, 2, 0x00123456); // a spot no model shows
+			img.setPixel(40, 4, 0x00FFFFFF); // an empty hat pixel
+			img.writeToFile(f);
+			String b = com.vantaclient.skin.SkinStore.look(java.nio.file.Files.readAllBytes(f));
+			img.setPixel(10, 10, 0xFFFFFFFF);
+			img.writeToFile(f);
+			String d = com.vantaclient.skin.SkinStore.look(java.nio.file.Files.readAllBytes(f));
+			java.nio.file.Files.deleteIfExists(f);
+			if (a == null || !a.equals(b) || a.equals(d)) bad("skins are compared wrong: " + a + " " + b + " " + d); else log("skins are compared right");
+		} catch (Exception e) { bad("skin check: " + e); }
 	}
 
 	/** Every button must open something and come back without an error. */
@@ -131,6 +185,8 @@ public final class MenuTest {
 			seen.add(name + " > " + to);
 			if (to.equals("nothing") && !name.isBlank() && !(w instanceof com.vantaclient.screen.AvatarWidget)) bad(s.id() + ": " + name + " does nothing");
 		}
+		if (s.id().equals("original")) { if (seen.stream().anyMatch(x -> x.startsWith("Mods") || x.startsWith("Vanta") || x.startsWith("Wardrobe")) || seen.stream().noneMatch(x -> x.startsWith("Minecraft Realms"))) bad("the original menu isn't original: " + seen); }
+		else if (seen.stream().noneMatch(x -> x.startsWith("Mods"))) bad(s.id() + ": no Mods button");
 		log(s.id() + ": " + String.join(" | ", seen));
 		title();
 	}
@@ -174,9 +230,11 @@ public final class MenuTest {
 		step(4, () -> shot("cross-black"));
 		step(10, () -> { Crosshair.look.colorMode = Crosshair.INVERTED; Crosshair.look.outline = 0; Crosshair.look.outlineColor = 0xB0000000; });
 		step(4, () -> shot("cross-inverted"));
-		step(30, () -> { Crosshair.look.colorMode = Crosshair.WHITE; Crosshair.look.outline = 1; mc.setScreen(new VantaMenuScreen(null, VantaMenuScreen.Page.CROSSHAIR)); });
+		step(30, () -> { Crosshair.look.colorMode = Crosshair.WHITE; Crosshair.look.outline = 0; for (Crosshair.Preset p : Crosshair.PRESETS) if (p.look().outline != 0 || p.look().colorMode != Crosshair.WHITE) bad(p.name() + " isn't plain white"); mc.setScreen(new VantaMenuScreen(null, VantaMenuScreen.Page.CROSSHAIR)); });
 		step(4, () -> shot("page-crosshair"));
-		step(20, () -> { Crosshair.look.shape = Crosshair.DRAWN; });
+		step(20, () -> { mc.options.guiScale().set(4); mc.resizeDisplay(); });
+		step(4, () -> shot("page-crosshair-big"));
+		step(20, () -> { mc.options.guiScale().set(0); mc.resizeDisplay(); Crosshair.look.shape = Crosshair.DRAWN; });
 		step(4, () -> shot("page-crosshair-draw"));
 		step(30, () -> { Crosshair.look.shape = 0; mc.setScreen(new VantaMenuScreen(null, VantaMenuScreen.Page.HUD)); });
 		step(4, () -> shot("page-hud"));

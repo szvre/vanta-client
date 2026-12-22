@@ -26,7 +26,7 @@ import java.util.Locale;
 public final class VantaMenuScreen extends Screen {
 	public enum Page {
 		HUD("HUD modules", "layout-dashboard", true),
-		CROSSHAIR("Crosshair", "crosshair", false),
+		CROSSHAIR("Crosshair", "crosshair", true),
 		VANILLA("Vanilla HUD", "monitor", true),
 		PERFORMANCE("Performance", "gauge", false),
 		APPEARANCE("Appearance", "palette", false);
@@ -46,7 +46,8 @@ public final class VantaMenuScreen extends Screen {
 	private final long openedAt = System.currentTimeMillis();
 
 	private int px, py, pw, ph;
-	private static final int SIDE = 128;
+	/** The sidebar gets narrower in a small window (or at a big GUI scale), so the pages keep room for their text. */
+	private int side() { return pw < 380 ? 38 : pw < 480 ? 108 : 128; }
 
 	public VantaMenuScreen() { this(null, null); }
 
@@ -90,13 +91,11 @@ public final class VantaMenuScreen extends Screen {
 		int cw = contentW(), cols = cw > 400 ? 3 : 2, cardW = (cw - 6 * (cols - 1)) / cols;
 		return new int[]{contentX() + cardW - 20, contentY() + 28 + 13};
 	}
-	/** Presses a button of the Appearance page by its key (for the developer test). */
-	public void pressLook(String key) {
-		for (Setting<?> s : buildLook()) if (s instanceof Setting.Action a && a.key.equals(key)) { a.run.run(); return; }
-	}
-	private int contentX() { return px + SIDE + 14; }
+	/** The middle of the Realms button, or null in a world (for the developer test). */
+	public int[] realmsAt() { return inWorld() ? null : new int[]{px + 20, py + Frame.HEAD + 10 + pages().size() * 25 + 11}; }
+	private int contentX() { return px + side() + 14; }
 	private int contentY() { return py + Frame.HEAD + 12; }
-	private int contentW() { return pw - SIDE - 28; }
+	private int contentW() { return pw - side() - 28; }
 	private int contentH() { return ph - Frame.HEAD - 22; }
 
 	private boolean showEdit() { return section == Page.HUD && open == null && inWorld(); }
@@ -113,15 +112,11 @@ public final class VantaMenuScreen extends Screen {
 		// sidebar
 		int sy = py + Frame.HEAD + 10;
 		for (Page s : pages()) {
-			boolean on = s == section;
-			boolean h = Ui.inside(mx, my, px + 8, sy, SIDE - 16, 22);
-			if (on) Ui.round(g, px + 8, sy, SIDE - 16, 22, 6, Ui.alpha(Ui.accent(), 0x2A));
-			else if (h) Ui.round(g, px + 8, sy, SIDE - 16, 22, 6, 0x12FFFFFF);
-			Ui.icon(g, s.icon, px + 16, sy + 6, 10, on ? Ui.accent() : Ui.MUTED);
-			Ui.text(g, s.label, px + 32, sy + 7, on ? Ui.TEXT : Ui.TEXT_2);
+			sideItem(g, s.icon, s.label, sy, s == section, mx, my);
 			sy += 25;
 		}
-		Ui.rect(g, px + SIDE, py + Frame.HEAD + 1, 1, ph - Frame.HEAD - 2, 0xFF1F1F26);
+		if (!inWorld()) sideItem(g, "server", "Realms", sy, false, mx, my);
+		Ui.rect(g, px + side(), py + Frame.HEAD + 1, 1, ph - Frame.HEAD - 2, 0xFF1F1F26);
 
 		int cx = contentX(), cy = contentY(), cw = contentW(), ch = contentH();
 		if (open != null) renderModuleSettings(g, mx, my, cx, cy, cw, ch);
@@ -130,7 +125,25 @@ public final class VantaMenuScreen extends Screen {
 			case CROSSHAIR -> crosshair.render(g, mx, my, cx, cy, cw, ch);
 			default -> renderSettingsSection(g, mx, my, cx, cy, cw, ch);
 		}
+		if (side() < 60) { // icons only: the name shows beside the one you point at
+			List<String> names = new ArrayList<>();
+			for (Page s : pages()) names.add(s.label);
+			if (!inWorld()) names.add("Realms");
+			for (int i = 0; i < names.size(); i++) if (Ui.inside(mx, my, px + 8, py + Frame.HEAD + 10 + i * 25, side() - 16, 22)) {
+				int ty = py + Frame.HEAD + 10 + i * 25, tw = Ui.width(names.get(i)) + 14;
+				Ui.round(g, px + side() + 2, ty + 2, tw, 18, 5, 0xFF24242C);
+				Ui.text(g, names.get(i), px + side() + 9, ty + 7, Ui.TEXT);
+			}
+		}
 		g.pose().popMatrix();
+	}
+
+	private void sideItem(GuiGraphics g, String icon, String label, int y, boolean on, int mx, int my) {
+		int w = side() - 16;
+		if (on) Ui.round(g, px + 8, y, w, 22, 6, Ui.alpha(Ui.accent(), 0x2A));
+		else if (Ui.inside(mx, my, px + 8, y, w, 22)) Ui.round(g, px + 8, y, w, 22, 6, 0x12FFFFFF);
+		Ui.icon(g, icon, px + (side() < 60 ? 14 : 16), y + 6, 10, on ? Ui.accent() : Ui.MUTED);
+		if (side() >= 60) Ui.text(g, label, px + 32, y + 7, on ? Ui.TEXT : Ui.TEXT_2);
 	}
 
 	// ---------------- HUD module cards ----------------
@@ -277,12 +290,9 @@ public final class VantaMenuScreen extends Screen {
 		var c = VantaConfig.get();
 		List<Setting<?>> l = new ArrayList<>();
 		l.add(new Setting.Header("Main menu"));
-		l.add(new Setting.Choice("menuStyle", "Design", MainMenu.STYLES.stream().map(MainMenu.Style::name).toArray(String[]::new),
-				MainMenu::styleIndex, v -> c.menuStyle = MainMenu.STYLES.get(v).id()).when(() -> !c.hideClient));
 		l.add(new Setting.Bool("hide", "Hide the client on Minecraft's menus", () -> c.hideClient, v -> c.hideClient = v));
 		l.add(new Setting.Bool("title", "Vanta buttons on the main and game menu", () -> c.titleScreen, v -> c.titleScreen = v).when(() -> !c.hideClient));
 		l.add(new Setting.Bool("logo", "Vanta logo in menu corners", () -> c.cornerLogo, v -> c.cornerLogo = v).when(() -> !c.hideClient));
-		if (!inWorld()) l.add(new Setting.Action("realms", "Open Realms", () -> minecraft.setScreen(new com.mojang.realmsclient.RealmsMainScreen(this))));
 		l.add(new Setting.Header("Colours and shape"));
 		l.add(new Setting.Color("accent", "Accent colour", () -> c.accent, v -> c.accent = v | 0xFF000000));
 		l.add(new Setting.Num("roundness", "Corner roundness", 0f, 1.5f, 0.25f, "x", () -> c.roundness, v -> c.roundness = v));
@@ -302,7 +312,6 @@ public final class VantaMenuScreen extends Screen {
 		l.add(new Setting.Num("refresh", "HUD text updates per second", 4, 60, 1, "/s", () -> (float) c.hudRefresh, v -> c.hudRefresh = Math.round(v)));
 		l.add(new Setting.Header("Friends"));
 		l.add(new Setting.Bool("online", "Show friends that I'm playing", () -> c.showOnline, v -> c.showOnline = v));
-		l.add(new Setting.Header("Cape"));
 		return l;
 	}
 
@@ -341,7 +350,7 @@ public final class VantaMenuScreen extends Screen {
 		}
 		int sy = py + Frame.HEAD + 10;
 		for (Page s : pages()) {
-			if (Ui.inside(mx, my, px + 8, sy, SIDE - 16, 22)) {
+			if (Ui.inside(mx, my, px + 8, sy, side() - 16, 22)) {
 				section = s;
 				open = null;
 				scroll = 0;
@@ -349,6 +358,10 @@ public final class VantaMenuScreen extends Screen {
 				return true;
 			}
 			sy += 25;
+		}
+		if (!inWorld() && Ui.inside(mx, my, px + 8, sy, side() - 16, 22)) {
+			minecraft.setScreen(new com.mojang.realmsclient.RealmsMainScreen(this));
+			return true;
 		}
 
 		int cx = contentX(), cy = contentY(), cw = contentW(), ch = contentH();

@@ -1,26 +1,5 @@
 import type { PerformanceProfileId } from '@shared/types'
 
-export interface ProfileInfo {
-  id: PerformanceProfileId
-  label: string
-  description: string
-}
-
-export const PROFILES: ProfileInfo[] = [
-  { id: 'balanced', label: 'Balanced', description: "Java's standard memory settings, and the in-game Lowest latency mode (unlimited FPS, no VSync, direct mouse input)." },
-  {
-    id: 'high-fps',
-    label: 'High FPS',
-    description: 'Tuned G1 memory settings for short, even pauses, and the in-game High FPS + lowest latency mode (no clouds, fewer particles, no entity shadows).'
-  },
-  {
-    id: 'competitive',
-    label: 'Competitive',
-    description: 'High FPS, plus the game runs at above-normal Windows priority so background apps steal less frame time.'
-  },
-  { id: 'custom', label: 'Custom', description: 'Only your own JVM arguments are used.' }
-]
-
 /**
  * JVM flags for a profile. These are standard HotSpot options; nothing here claims more than it
  * does: GC choice changes pause behaviour (stutter), not raw throughput.

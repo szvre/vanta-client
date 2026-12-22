@@ -486,6 +486,7 @@ export function registerIpc(): void {
       return await fn(...args)
     } catch (e) {
       log.error(`${String(method)} failed`, e)
+      if (/^(EBUSY|EPERM|EACCES)\b/.test(errorText(e))) throw new Error('Windows says this file is in use. Close Minecraft (or the program using it) and try again.')
       throw new Error(errorText(e))
     }
   })

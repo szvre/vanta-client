@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Users, Box, Camera, FileText, Folder, Gamepad2, Pencil, Play, Plus, Square, Terminal, Wifi, Wrench, X } from 'lucide-react'
-import type { BedrockStatus, Screenshot, WifiModeStatus } from '@shared/types'
+import { AlertTriangle, Box, Camera, FileText, Folder, Pencil, Play, Plus, Square, Terminal, Wrench, X } from 'lucide-react'
+import type { Screenshot } from '@shared/types'
 import { api } from '../lib/api'
 import { useStore, isActive } from '../lib/store'
 import { ago, cls, duration, loaderLine } from '../lib/format'
@@ -12,7 +12,7 @@ import { SignIn } from '../dialogs/SignIn'
 import { Servers } from '../components/Servers'
 
 export function Home() {
-  const { social, settings, selected, sessions, tasks, run, openModal, accounts, go, consoleOf, consoleVersion, shotsTick, wifiTick } = useStore()
+  const { settings, selected, sessions, tasks, run, openModal, accounts, go, consoleOf, consoleVersion, shotsTick } = useStore()
   const [heroImg, setHeroImg] = useState<string>()
   useEffect(() => {
     const load = (): void => void api.getHeroImage().then(setHeroImg).catch(() => setHeroImg(undefined))
@@ -24,7 +24,6 @@ export function Home() {
   const [showConsole, setShowConsole] = useState(false)
   const [shots, setShots] = useState<Screenshot[]>([])
   const [thumbs, setThumbs] = useState<Record<string, string>>({})
-  const [wifi, setWifi] = useState<WifiModeStatus>()
   const consoleRef = useRef<HTMLDivElement>(null)
 
   const session = selected ? sessions[selected.id] : undefined
@@ -38,22 +37,6 @@ export function Home() {
     return first
   })
   const hello = greeting(account?.name, firstVisit)
-
-  useEffect(() => {
-    api.wifiStatus().then(setWifi).catch(() => undefined)
-  }, [wifiTick])
-
-  const [bedrock, setBedrock] = useState<BedrockStatus>()
-  const [bedrockRunning, setBedrockRunning] = useState(false)
-  useEffect(() => {
-    let dead = false
-    api.bedrockStatus().then((b) => !dead && (setBedrock(b), setBedrockRunning(!!b.running))).catch(() => undefined)
-    const t = setInterval(() => document.visibilityState === 'visible' && api.bedrockRunning().then((r) => !dead && setBedrockRunning(r.running)).catch(() => undefined), 5000)
-    return () => {
-      dead = true
-      clearInterval(t)
-    }
-  }, [])
 
   useEffect(() => {
     if (!selected) return
@@ -126,15 +109,15 @@ export function Home() {
         <div className="hero-top">
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="hero-pills">
-              <span className="hero-pill strong">Vanta Client</span>
               <span className="hero-pill">{loaderLine(selected)}</span>
             </div>
             <h1 className="ellipsis">{hello}</h1>
             <div className="hero-sub">
-              {selected.installed || task ? `Minecraft ${selected.mcVersion} is ready.` : `Minecraft ${selected.mcVersion} installs when you press Play.`}
-            </div>
-            <div className="hero-meta">
-              {selected.lastPlayed ? `Last played ${ago(selected.lastPlayed).toLowerCase()}` : 'Never played'} · {duration(selected.playTime)} played
+              {!selected.installed && !task
+                ? `Minecraft ${selected.mcVersion} installs when you press Play.`
+                : selected.lastPlayed
+                  ? `Last played ${ago(selected.lastPlayed).toLowerCase()} · ${duration(selected.playTime)} played`
+                  : `Minecraft ${selected.mcVersion} is ready.`}
             </div>
           </div>
           <button className="icon-btn" title="Customise the Home card" onClick={() => openModal(<HomeCard inst={selected} />)}>
@@ -246,46 +229,6 @@ export function Home() {
         </div>
       )}
 
-      <div className="tiles-box">
-      <div className="tiles">
-        <Tile
-          icon={<Plus size={22} />}
-          color="accent"
-          title="Add mods"
-          sub={selected.loader === 'vanilla' ? 'Needs a modded instance' : 'Browse Modrinth'}
-          disabled={selected.loader === 'vanilla'}
-          onClick={() => go('mods', { modsTab: 'browse' })}
-        />
-        <Tile
-          icon={<Users size={22} />}
-          color="blue"
-          title="Friends"
-          sub={
-            social.connection !== 'online'
-              ? 'Add & chat'
-              : social.incoming.length
-                ? `${social.incoming.length} request${social.incoming.length > 1 ? 's' : ''}`
-                : `${social.friends.filter((f) => f.state !== 'offline').length} online`
-          }
-          onClick={() => go('friends')}
-        />
-        <Tile
-          icon={<Wifi size={22} />}
-          color={wifi?.scansOff ? 'green' : 'amber'}
-          title="Wi-Fi mode"
-          sub={!wifi ? '…' : !wifi.enabled ? 'Off' : !wifi.helperInstalled ? 'Not set up' : wifi.scansOff ? 'Active now' : 'On when you play'}
-          onClick={() => go('settings', { settingsTab: 'network' })}
-        />
-        <Tile
-          icon={<Gamepad2 size={22} />}
-          color="green"
-          title="Bedrock"
-          sub={bedrock === undefined ? '…' : !bedrock.installed ? 'Not installed' : bedrockRunning ? 'Running now' : 'Play Bedrock Edition'}
-          onClick={() => go('bedrock')}
-        />
-      </div>
-      </div>
-
       <Servers inst={selected} />
       <div className="home-stack">
         <div className="card">
@@ -310,17 +253,5 @@ export function Home() {
         </div>
       </div>
     </div>
-  )
-}
-
-function Tile({ icon, color, title, sub, onClick, disabled }: { icon: React.ReactNode; color: string; title: string; sub: string; onClick: () => void; disabled?: boolean }) {
-  return (
-    <button className={cls('tile', color)} onClick={onClick} disabled={disabled}>
-      <span className="tile-icon">{icon}</span>
-      <span className="tile-text">
-        <span className="tile-title">{title}</span>
-        <span className="tile-sub">{sub}</span>
-      </span>
-    </button>
   )
 }

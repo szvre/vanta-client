@@ -30,6 +30,7 @@ def RENAMES = [
 	[/\brenderPanorama\(/, 'extractPanorama('],
 	[/method = "render", at = @At\("HEAD"\), cancellable/, 'method = "extractRenderState", at = @At("HEAD"), cancellable'],
 	[/\bw\.render\(g, mx, my, delta\)/, 'w.extractRenderState(g, mx, my, delta)'],
+	[/\bparent\.render\(g, -1, -1, d\)/, 'parent.extractRenderState(g, -1, -1, d)'],
 	[/\brenderWidget\(/, 'extractWidgetRenderState('],
 	[/PlayerFaceRenderer\.draw\(/, 'PlayerFaceExtractor.extractRenderState('],
 	[/\bPlayerFaceRenderer\b/, 'PlayerFaceExtractor'],

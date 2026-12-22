@@ -365,7 +365,7 @@ function SideStatus() {
       : active.length === 1
         ? `${starting(active[0]) ? 'Starting' : active[0].status === 'stopping' ? 'Closing' : 'Playing'} ${nameOf(active[0].instanceId)}`
         : `${active.length} Java games running`
-  const gameText = [javaText, bedrock ? { starting: 'Starting Bedrock', running: 'Bedrock running', stopping: 'Closing Bedrock', idle: '' }[bedrockState] : ''].filter(Boolean).join(' · ') || 'No game running'
+  const gameText = [javaText, bedrock ? { starting: 'Starting Bedrock', running: 'Bedrock running', stopping: 'Closing Bedrock', idle: '' }[bedrockState] : ''].filter(Boolean).join(' · ')
   const anyStarting = active.some(starting) || bedrockState === 'starting'
   const playing = active.length + (bedrock ? 1 : 0)
   let dot = 'off'
@@ -386,11 +386,11 @@ function SideStatus() {
         <span className="grow ellipsis">{text}</span>
         <span className={cls('dot', dot)} />
       </div>
-      <div className="status-line" style={{ cursor: 'default' }}>
-        {anyStarting ? <span className="spinner" style={{ width: 12, height: 12 }} /> : <Gamepad2 size={14} className={playing ? undefined : 'muted'} />}
+      {(playing > 0 || anyStarting) && <div className="status-line" style={{ cursor: 'default' }}>
+        {anyStarting ? <span className="spinner" style={{ width: 12, height: 12 }} /> : <Gamepad2 size={14} />}
         <span className="grow ellipsis" title={gameText}>{gameText}</span>
         {playing > 0 && !anyStarting && <span className="live-dot" />}
-      </div>
+      </div>}
     </div>
   )
 }

@@ -39,10 +39,6 @@ export function loaderLine(i: Pick<Instance, 'loader' | 'mcVersion' | 'loaderVer
   return i.loader === 'vanilla' ? `Vanilla ${i.mcVersion}` : `${LOADER_LABEL[i.loader]} ${i.mcVersion}`
 }
 
-export function headUrl(uuid: string, size = 64): string {
-  return `https://mc-heads.net/avatar/${uuid}/${size}`
-}
-
 export function cls(...parts: (string | false | undefined | null)[]): string {
   return parts.filter(Boolean).join(' ')
 }

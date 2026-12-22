@@ -18,8 +18,8 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class TitleVersionMixin {
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;drawString(Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)V"))
 	private void vanta$hideVersion(GuiGraphics g, Font font, String text, int x, int y, int color, Operation<Void> op) {
-		// hidden client: the plain version, as without any mods
-		if (com.vantaclient.config.VantaConfig.get().hideClient) op.call(g, font, "Minecraft " + net.minecraft.SharedConstants.getCurrentVersion().name(), x, y, color);
+		// hidden client or the original menu: the plain version, as without any mods
+		if (com.vantaclient.config.VantaConfig.get().hideClient || com.vantaclient.screen.MainMenu.original()) op.call(g, font, "Minecraft " + net.minecraft.SharedConstants.getCurrentVersion().name(), x, y, color);
 		else if (!TitleLayout.enabled()) op.call(g, font, text, x, y, color);
 	}
 }

@@ -11,6 +11,8 @@ import net.minecraft.resources.Identifier;
 /** The Vanta logo and name in a screen corner (title screen bottom-left, pause menu bottom-right). */
 public class VantaBadge extends AbstractWidget {
 	public static final Identifier LOGO = Identifier.fromNamespaceAndPath("vanta", "textures/gui/logo.png");
+	/** The same logo in white, for buttons (like the one in the tab list). */
+	public static final Identifier WHITE = Identifier.fromNamespaceAndPath("vanta", "textures/gui/logo_white.png");
 	private static final int SIZE = 22;
 
 	public VantaBadge(int screenWidth, int screenHeight, boolean left) {

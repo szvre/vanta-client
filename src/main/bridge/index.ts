@@ -18,6 +18,8 @@ const log = logger('bridge')
 const TOKEN = randomBytes(32).toString('hex')
 let server: Server | undefined
 let port = 0
+/** the "Add account" of the game's account menu: Microsoft's page is open, or how it ended */
+let signIn: { open: boolean; id?: string; error?: string } = { open: false }
 
 export function bridgeEnv(): { url?: string; token: string } {
   return { url: port ? `http://127.0.0.1:${port}` : undefined, token: TOKEN }
@@ -50,7 +52,31 @@ async function route(method: string, path: string, b: Record<string, unknown>): 
   switch (`${method} ${path}`) {
     case 'GET /accounts': {
       const s = accounts.getAccounts()
-      return { activeId: s.activeId, accounts: s.accounts.map((a) => ({ id: a.id, name: a.name, skinUrl: a.skinUrl, needsReauth: !!a.needsReauth, capes: a.capes ?? [] })) }
+      return { activeId: s.activeId, accounts: s.accounts.map((a) => ({ id: a.id, name: a.name, skinUrl: a.skinUrl, needsReauth: !!a.needsReauth, capes: a.capes ?? [] })), signIn }
+    }
+    case 'POST /accounts/add': {
+      if (signIn.open) return { ok: true }
+      signIn = { open: true }
+      // no parent window: the launcher may be minimised behind the game
+      accounts
+        .signInInteractive(undefined)
+        .then((a) => {
+          signIn = { open: false, id: a.id }
+          emit('accounts', null)
+          void social.reconnect(true)
+        })
+        .catch((e) => {
+          const cancelled = (e as { code?: string }).code === 'cancelled'
+          signIn = { open: false, error: cancelled ? undefined : errorText(e) }
+          emit('authProgress', { stage: cancelled ? 'cancelled' : 'error', message: errorText(e) })
+        })
+      return { ok: true }
+    }
+    case 'POST /accounts/remove': {
+      accounts.removeAccount(str(b.id, 64))
+      emit('accounts', null)
+      void social.reconnect(true)
+      return { ok: true }
     }
     case 'POST /accounts/session': {
       // the game switches to this account: it needs a fresh Minecraft token, like a launch does.

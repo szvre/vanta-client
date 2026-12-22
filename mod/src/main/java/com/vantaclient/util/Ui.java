@@ -121,6 +121,10 @@ public final class Ui {
 
 	/** A white icon sprite (assets/vanta/textures/gui/sprites/icon/<name>.png), tinted. */
 	public static void icon(GuiGraphics g, String name, int x, int y, int size, int c) {
+		if (name.startsWith("vanta")) { // the real logo: in its own colours, or white on buttons
+			g.blit(RenderPipelines.GUI_TEXTURED, name.equals("vanta") ? com.vantaclient.screen.VantaBadge.LOGO : com.vantaclient.screen.VantaBadge.WHITE, x, y, 0f, 0f, size, size, 128, 128, 128, 128);
+			return;
+		}
 		g.blitSprite(RenderPipelines.GUI_TEXTURED, Identifier.fromNamespaceAndPath("vanta", "icon/" + name), x, y, size, size, c);
 	}
 

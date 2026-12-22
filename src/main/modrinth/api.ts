@@ -92,10 +92,3 @@ export function updatesByHash(hashes: string[], loaders: string[], gameVersions:
   return postJson<Record<string, ModrinthVersion>>(`${API}/version_files/update`, { hashes, algorithm: 'sha1', loaders, game_versions: gameVersions })
 }
 
-export function gameVersionTags(): Promise<{ version: string; version_type: string; date: string; major: boolean }[]> {
-  return cachedJson(`${API}/tag/game_version`, 60 * 60 * 1000)
-}
-
-export function categoryTags(): Promise<{ icon: string; name: string; project_type: string; header: string }[]> {
-  return cachedJson(`${API}/tag/category`, 60 * 60 * 1000)
-}
