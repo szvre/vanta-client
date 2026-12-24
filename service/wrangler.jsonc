@@ -1,0 +1,12 @@
+{
+  // npx wrangler deploy   (from this folder)
+  "name": "vanta-online",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "request_signal_passthrough"],
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "version_metadata": { "binding": "VERSION" },
+  "durable_objects": { "bindings": [{ "name": "ONLINE", "class_name": "VantaOnline" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VantaOnline"] }]
+}

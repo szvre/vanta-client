@@ -1,6 +1,5 @@
-# Render blueprint: the Vanta online service (friends, chat, online status, tab badge) on
-# Render's free web tier. Free instances have no lasting disk, so friend lists and chats live
-# in a Postgres database (e.g. Neon's free tier): set DATABASE_URL in the Render dashboard.
+# The old address (Render's free web tier). It only passes requests on to the live service on Cloudflare, so
+# launchers up to 0.2.0 keep working. Set both values in the Render dashboard.
 services:
   - type: web
     name: vanta-online
@@ -11,5 +10,7 @@ services:
     startCommand: node server.mjs
     healthCheckPath: /health
     envVars:
-      - key: DATABASE_URL
+      - key: FORWARD_TO
+        sync: false
+      - key: FORWARD_KEY
         sync: false
