@@ -97,7 +97,7 @@ export async function copyImage(path: string): Promise<void> {
 /** Puts the file itself on the clipboard (paste into Explorer, Discord, etc.). */
 export async function copyFile(path: string): Promise<void> {
   assertScreenshot(path)
-  await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Set-Clipboard -LiteralPath $args[0]', path], { windowsHide: true, timeout: 10000 })
+  await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Set-Clipboard -LiteralPath $env:VANTA_FILE'], { windowsHide: true, timeout: 10000, env: { ...process.env, VANTA_FILE: path } })
 }
 
 export function reveal(path: string): void {

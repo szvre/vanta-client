@@ -13,6 +13,7 @@ public abstract class MinecraftMixin {
 	@Inject(method = "runTick", at = @At("HEAD"))
 	private void vanta$frame(boolean advance, CallbackInfo ci) {
 		Minecraft mc = (Minecraft) (Object) this;
+		com.vantaclient.perf.Windowed.frame(mc);
 		if (mc.level != null && !mc.isPaused()) com.vantaclient.perf.Freezes.frame(mc);
 		else com.vantaclient.perf.Freezes.pause();
 	}

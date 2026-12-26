@@ -86,7 +86,7 @@ public final class MoreModules {
 			}
 			g.fill(w / 2, 9, w / 2 + 1, 15, Ui.accent());
 			if (degrees) {
-				String s = Math.round((yaw + 180) % 360) + "°";
+				String s = Math.round(yaw + 180) % 360 + "°";
 				Ui.text(g, s, (w - Ui.width(s)) / 2, 17, textColor, shadow);
 			}
 		}

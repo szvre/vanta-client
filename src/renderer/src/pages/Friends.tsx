@@ -15,7 +15,8 @@ export function Friends() {
   const friend = social.friends.find((f) => f.uuid === openId)
 
   useEffect(() => {
-    if (!openId && social.friends.length) setOpenId(social.friends[0].uuid)
+    // also when the open one is not in the list any more (another account was picked)
+    if (social.friends.length && !social.friends.some((f) => f.uuid === openId)) setOpenId(social.friends[0].uuid)
   }, [social.friends, openId])
   useEffect(() => () => void api.closeChat(), [])
 

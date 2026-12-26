@@ -130,10 +130,39 @@ export function presetDataUrl(file: string): string {
 export async function textureDataUrl(url: string): Promise<string> {
   const u = new URL(url.replace(/^http:/, 'https:'))
   if (u.hostname !== 'textures.minecraft.net') throw new Error('Only Minecraft texture URLs are allowed')
-  const res = await request(u.toString())
-  if (!res.ok) throw new HttpError(res.status, u.toString(), '')
-  return `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`
+  // the address is the picture's own checksum, so a saved copy never goes out of date
+  const hash = /^\/texture\/([0-9a-f]{20,80})$/.exec(u.pathname)?.[1]
+  const file = hash && join(paths.textures(), `${hash}.png`)
+  if (file) {
+    try {
+      const saved = readFileSync(file)
+      if (saved.subarray(0, 8).equals(PNG_MAGIC)) return pngUrl(saved)
+    } catch {
+      /* not saved yet */
+    }
+  }
+  let job = fetching.get(u.toString())
+  if (!job) {
+    job = (async () => {
+      const res = await request(u.toString(), { timeoutMs: 10000 })
+      if (!res.ok) throw new HttpError(res.status, u.toString(), '')
+      const png = Buffer.from(await res.arrayBuffer())
+      if (file && png.subarray(0, 8).equals(PNG_MAGIC)) {
+        try {
+          writeFileSync(`${file}.tmp`, png)
+          renameSync(`${file}.tmp`, file)
+        } catch {
+          /* only the copy is missing */
+        }
+      }
+      return pngUrl(png)
+    })().finally(() => fetching.delete(u.toString()))
+    fetching.set(u.toString(), job)
+  }
+  return job
 }
+const pngUrl = (b: Buffer): string => `data:image/png;base64,${b.toString('base64')}`
+const fetching = new Map<string, Promise<string>>()
 
 /** Uploads a preset's skin to the Minecraft account (official Minecraft services API). */
 export async function applySkin(accountId: string, presetId: string) {

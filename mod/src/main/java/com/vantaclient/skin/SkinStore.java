@@ -43,6 +43,8 @@ public final class SkinStore {
 	public record Preset(String id, String name, boolean slim, Path file) {}
 
 	private static final Map<Path, ClientAsset.Texture> TEXTURES = new HashMap<>();
+	/** Saved skins whose picture can't be read: not tried again in every frame. */
+	private static final java.util.Set<Path> BROKEN = new java.util.HashSet<>();
 	/** The skin just applied from Vanta, shown until the game restarts and Mojang's copy loads. */
 	private static volatile PlayerSkin ownOverride;
 
@@ -113,7 +115,9 @@ public final class SkinStore {
 			try {
 				JsonElement root = JsonParser.parseString(Files.readString(json, StandardCharsets.UTF_8));
 				if (root.isJsonArray()) arr = root.getAsJsonArray();
-			} catch (Exception ignored) {
+			} catch (RuntimeException e) {
+				// damaged: keep it aside instead of writing over the whole list
+				Files.copy(json, json.resolveSibling("presets.json.unreadable"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 			}
 		}
 		JsonObject o = new JsonObject();
@@ -150,6 +154,7 @@ public final class SkinStore {
 
 	/** A preview skin for a preset (textures are loaded once and kept). */
 	public static PlayerSkin preview(Preset p, boolean slim) {
+		if (BROKEN.contains(p.file())) return null; // said so once already
 		ClientAsset.Texture tex = TEXTURES.computeIfAbsent(p.file(), f -> {
 			try (InputStream in = Files.newInputStream(f)) {
 				NativeImage img = NativeImage.read(in);
@@ -159,6 +164,7 @@ public final class SkinStore {
 				return new ClientAsset.ResourceTexture(id, id);
 			} catch (IOException e) {
 				VantaClient.LOG.warn("Vanta: could not load skin {}: {}", f, e.toString());
+				BROKEN.add(f);
 				return null;
 			}
 		});

@@ -194,18 +194,128 @@ public final class Bench implements ClientModInitializer {
 		if (sec >= SOAK) { Files.writeString(Path.of(OUT), "{\"soak\":" + sec + "}"); step = 5; }
 	}
 
+	// ---- what you do matters: -Dvantabench.moods="turn,still,chat,type,still,turn" measures each for a while, with what the render thread was busy with
+	private static final String[] MOODS = System.getProperty("vantabench.moods", "").isEmpty() ? new String[0] : System.getProperty("vantabench.moods").split(",");
+	private static final double MOOD_S = Double.parseDouble(System.getProperty("vantabench.moodSeconds", "12"));
+	private static volatile int mood = -1;
+	private static long moodStart, moodType;
+	private static int openFrames, typed;
+	private static final java.util.List<java.util.List<Double>> moodMs = new java.util.ArrayList<>();
+	private static final java.util.List<java.util.Map<String, Integer>> moodBusy = new java.util.ArrayList<>();
+	static { for (int i = 0; i < MOODS.length; i++) { moodMs.add(new java.util.ArrayList<>()); moodBusy.add(new java.util.concurrent.ConcurrentHashMap<>()); } }
+
+	private static boolean turning() { return mood >= 0 && mood < MOODS.length && MOODS[mood].startsWith("w-") || mood < 0 || mood >= MOODS.length || MOODS[mood].startsWith("turn"); }
+
+	private static void moods(Minecraft mc, long now) {
+		if (MOODS.length == 0 || measureStart == 0 || mood >= MOODS.length) return;
+		if (mood < 0 || (now - moodStart) / 1e9 >= MOOD_S) {
+			if (mood < 0) moodWatch(Thread.currentThread());
+			mood++;
+			moodStart = now;
+			Feel.mood(mood > 0 ? MOODS[mood - 1] : null, mc, mood < MOODS.length ? MOODS[mood] : null);
+			if (mood >= MOODS.length) { mc.setScreen(null); return; }
+			String m = MOODS[mood];
+			long h = mc.getWindow().handle();
+			if (Boolean.getBoolean("vantabench.f3")) mc.debugEntries.setOverlayVisible(true);
+			if (m.equals("min")) org.lwjgl.glfw.GLFW.glfwIconifyWindow(h);
+			else if (org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(h, org.lwjgl.glfw.GLFW.GLFW_ICONIFIED) != 0) org.lwjgl.glfw.GLFW.glfwRestoreWindow(h);
+			if (m.matches("p[\\da].*")) Share.set(m);
+			if (m.startsWith("w-")) System.setProperty("vanta.windowTest", m.substring(2));
+			LOG.info("Vanta bench: mood {} at {}", m, System.currentTimeMillis());
+			mc.options.framerateLimit().set(m.equals("cap") ? 30 : m.startsWith("cap") ? Integer.parseInt(m.substring(3)) : 260); // "cap": is a long slow stretch noticed?
+			if (m.startsWith("chat") || m.startsWith("type")) mc.setScreen(new net.minecraft.client.gui.screens.ChatScreen("", false));
+			else if (m.startsWith("cmd")) { typed = 1; mc.setScreen(new net.minecraft.client.gui.screens.ChatScreen("/", false)); }
+			else if (m.equals("mods") || m.equals("wardrobe")) {
+				try {
+					long a = System.nanoTime();
+					if (m.equals("mods")) Class.forName("com.vantaclient.screen.Shortcuts").getMethod("openMods", net.minecraft.client.gui.screens.Screen.class).invoke(null, (Object) null);
+					else mc.setScreen((net.minecraft.client.gui.screens.Screen) Class.forName("com.vantaclient.screen.WardrobeScreen").getConstructor(net.minecraft.client.gui.screens.Screen.class).newInstance((Object) null));
+					LOG.info("Vanta bench: opening {} took {} ms", m, (System.nanoTime() - a) / 1_000_000);
+					openFrames = 6;
+				} catch (Exception e) { LOG.error("Vanta bench: could not open {}", m, e); }
+			}
+			else mc.setScreen(null);
+			return;
+		}
+		if (openFrames > 0) { openFrames--; LOG.info("Vanta bench:   frame after opening: {} ms", (now - lastFrame) / 1_000_000); }
+		if (MOODS[mood].startsWith("type") && now - moodType > 120_000_000L && mc.screen != null) {
+			moodType = now;
+			mc.screen.charTyped(new net.minecraft.client.input.CharacterEvent('a' + (int) (now / 1000 % 26), 0));
+		}
+		if (MOODS[mood].startsWith("cmd") && now - moodType > 150_000_000L && mc.screen != null) {
+			moodType = now;
+			String text = "/gamemode creative @s ";
+			if (typed >= text.length()) { typed = 1; mc.setScreen(new net.minecraft.client.gui.screens.ChatScreen("/", false)); }
+			else mc.screen.charTyped(new net.minecraft.client.input.CharacterEvent(text.charAt(typed++), 0));
+		}
+		if (MOODS[mood].startsWith("tab") != mc.options.keyPlayerList.isDown()) mc.options.keyPlayerList.setDown(MOODS[mood].startsWith("tab"));
+		if ((now - moodStart) / 1e9 > 1.5 && mc.isWindowActive() && org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(mc.getWindow().handle(), org.lwjgl.glfw.GLFW.GLFW_ICONIFIED) == 0) moodMs.get(mood).add((now - lastFrame) / 1e6);
+	}
+
+	private static void moodWatch(Thread game) {
+		Thread t = new Thread(() -> {
+			while (mood < MOODS.length) {
+				java.util.concurrent.locks.LockSupport.parkNanos(4_000_000);
+				int m = mood;
+				if (m < 0 || m >= MOODS.length) continue;
+				StackTraceElement[] st = game.getStackTrace();
+				if (st.length == 0) continue;
+				StringBuilder b = new StringBuilder(st[0].getClassName() + "." + st[0].getMethodName());
+				int k = 0;
+				for (StackTraceElement e : st) {
+					String c = e.getClassName();
+					if (c.startsWith("org.lwjgl") || c.startsWith("java.") || c.startsWith("jdk.") || c.contains("blaze3d")) continue;
+					b.append(" < ").append(c.substring(c.lastIndexOf('.') + 1)).append('.').append(e.getMethodName());
+					if (++k == 3) break;
+				}
+				moodBusy.get(m).merge(b.toString(), 1, Integer::sum);
+			}
+		}, "moods");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	private static JsonArray moodResult() {
+		JsonArray all = new JsonArray();
+		for (int i = 0; i < MOODS.length; i++) {
+			double[] a = moodMs.get(i).stream().mapToDouble(d -> d).sorted().toArray();
+			if (a.length == 0) continue;
+			JsonObject r = new JsonObject();
+			r.addProperty("mood", MOODS[i]);
+			r.addProperty("fps", Math.round(1000.0 * a.length / Arrays.stream(a).sum()));
+			r.addProperty("low1", Math.round(1000.0 / tailMean(a, 0.01)));
+			r.addProperty("frames", a.length);
+			r.addProperty("median", Math.round(a[a.length / 2] * 1000) / 1000.0);
+			r.addProperty("p999", Math.round(a[(int) (a.length * 0.999)] * 100) / 100.0);
+			r.addProperty("over8ms", Arrays.stream(a).filter(v -> v > 8.4).count());
+			r.addProperty("worstMs", Math.round(a[a.length - 1] * 10) / 10.0);
+			JsonArray busy = new JsonArray();
+			int total = moodBusy.get(i).values().stream().mapToInt(x -> x).sum();
+			moodBusy.get(i).entrySet().stream().sorted((x, y) -> y.getValue() - x.getValue()).limit(12).forEach(e -> busy.add(100 * e.getValue() / Math.max(1, total) + "% " + e.getKey()));
+			r.add("busy", busy);
+			all.add(r);
+		}
+		return all;
+	}
+
 	/** Every frame (start of Minecraft.runTick). */
 	public static void frame(Minecraft mc) {
+		Feel.frame(mc);
 		long now = System.nanoTime();
 		soakFrame(now);
+		Passes.frame(measureStart != 0 && step == 4);
 		if (t0 == 0 || mc.player == null) { lastFrame = now; return; }
+		Joined.frame(now);
 		double s = (now - t0) / 1e9;
-		float yaw = (float) ((s * TURN_DEG_PER_S) % 360.0);
-		mc.player.setYRot(yaw);
-		mc.player.yRotO = yaw;
-		mc.player.setYHeadRot(yaw);
-		mc.player.setXRot(5f);
-		mc.player.xRotO = 5f;
+		moods(mc, now);
+		float yaw = turning() ? (float) ((s * TURN_DEG_PER_S) % 360.0) : 90f;
+		if (mood < 0 || mood >= MOODS.length || !MOODS[mood].startsWith("mouse")) { // there the fake mouse turns the view
+			mc.player.setYRot(yaw);
+			mc.player.yRotO = yaw;
+			mc.player.setYHeadRot(yaw);
+			mc.player.setXRot(5f);
+			mc.player.xRotO = 5f;
+		}
 		ab(now);
 		if (measureStart != 0 && n < frames.length) {
 			frames[n++] = now - lastFrame;
@@ -280,6 +390,8 @@ public final class Bench implements ClientModInitializer {
 							mc.options.gamma().set(0.5);
 						}
 						mc.options.broadcastOptions(); // the server sends chunks for the distance it was told
+						if (Boolean.getBoolean("vantabench.max")) org.lwjgl.glfw.GLFW.glfwSetWindowPos(mc.getWindow().handle(), 200, 200);
+						if (Boolean.getBoolean("vantabench.max")) org.lwjgl.glfw.GLFW.glfwMaximizeWindow(mc.getWindow().handle());
 						if (Boolean.getBoolean("vantabench.window")) org.lwjgl.glfw.GLFW.glfwSetWindowSize(mc.getWindow().handle(), 1280, 720);
 						mc.player.connection.sendCommand("time set 6000");
 						mc.player.connection.sendCommand("weather clear 100000");
@@ -314,7 +426,7 @@ public final class Bench implements ClientModInitializer {
 						measureStart = System.nanoTime();
 						lastSample = 0;
 						// a covered or hidden game is slowed down: bring it to the front, and count frames without focus
-						org.lwjgl.glfw.GLFW.glfwRestoreWindow(mc.getWindow().handle());
+						if (!Boolean.getBoolean("vantabench.max")) org.lwjgl.glfw.GLFW.glfwRestoreWindow(mc.getWindow().handle());
 						org.lwjgl.glfw.GLFW.glfwFocusWindow(mc.getWindow().handle());
 						LOG.info("Vanta bench: measuring {} s", MEASURE_S);
 						step = 4;
@@ -432,6 +544,8 @@ public final class Bench implements ClientModInitializer {
 			}
 			o.add("ab", r);
 		}
+		if (MOODS.length > 0) o.add("moods", moodResult());
+		if (Passes.ON) o.add("gpu", Passes.result());
 		o.addProperty("seconds", elapsed / 1e9);
 		o.addProperty("avgFps", n / (elapsed / 1e9));
 		o.addProperty("low1Fps", 1000.0 / tailMean(sorted, 0.01));

@@ -7,7 +7,10 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
-import java.io.InputStream;
+import com.vantaclient.config.VantaConfig;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -22,7 +25,7 @@ public final class Heads {
 	private Heads() {}
 
 	private static final Map<String, Identifier> LOADED = new ConcurrentHashMap<>();
-	private static final Map<String, Boolean> PENDING = new ConcurrentHashMap<>();
+	private static final Map<String, Long> PENDING = new ConcurrentHashMap<>();
 	private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
 	/** Draws the head (with hat layer), or a neutral tile while it loads. */
@@ -42,20 +45,50 @@ public final class Heads {
 		if (id != null) return id;
 		String u = url.replace("http://", "https://");
 		if (!u.startsWith("https://textures.minecraft.net/texture/")) return null;
-		if (PENDING.putIfAbsent(url, true) != null) return null;
-		HTTP.sendAsync(HttpRequest.newBuilder(URI.create(u)).timeout(Duration.ofSeconds(10)).build(), HttpResponse.BodyHandlers.ofInputStream())
+		// a picture that didn't arrive (no internet for a moment) is asked for again after half a minute
+		Long asked = PENDING.get(url);
+		long now = System.currentTimeMillis();
+		if (asked != null && now - asked < 30_000) return null;
+		PENDING.put(url, now);
+		String hash = u.substring("https://textures.minecraft.net/texture/".length());
+		Path file = hash.matches("[0-9a-f]{20,80}") ? VantaConfig.dir().resolve("textures").resolve(hash + ".png") : null;
+		// the address is the picture's own checksum: a saved copy never goes out of date
+		java.util.concurrent.CompletableFuture.runAsync(() -> {
+			if (file != null && Files.isRegularFile(file)) {
+				try {
+					show(url, NativeImage.read(new java.io.ByteArrayInputStream(Files.readAllBytes(file))));
+					return;
+				} catch (Exception e) {
+					// a damaged copy: downloaded again
+				}
+			}
+			download(url, u, file);
+		});
+		return null;
+	}
+
+	private static void show(String url, NativeImage img) {
+		Minecraft.getInstance().execute(() -> {
+			Identifier tex = Identifier.fromNamespaceAndPath("vanta", "head/" + Integer.toHexString(url.hashCode()).toLowerCase(Locale.ROOT));
+			Minecraft.getInstance().getTextureManager().register(tex, new DynamicTexture(() -> "vanta head", img));
+			LOADED.put(url, tex);
+		});
+	}
+
+	private static void download(String url, String u, Path file) {
+		HTTP.sendAsync(HttpRequest.newBuilder(URI.create(u)).timeout(Duration.ofSeconds(10)).build(), HttpResponse.BodyHandlers.ofByteArray())
 				.thenAccept(r -> {
 					if (r.statusCode() != 200) return;
-					try (InputStream in = r.body()) {
-						NativeImage img = NativeImage.read(in);
-						Minecraft.getInstance().execute(() -> {
-							Identifier tex = Identifier.fromNamespaceAndPath("vanta", "head/" + Integer.toHexString(url.hashCode()).toLowerCase(Locale.ROOT));
-							Minecraft.getInstance().getTextureManager().register(tex, new DynamicTexture(() -> "vanta head", img));
-							LOADED.put(url, tex);
-						});
+					try {
+						show(url, NativeImage.read(new java.io.ByteArrayInputStream(r.body())));
+						if (file == null) return;
+						Files.createDirectories(file.getParent());
+						Path part = file.resolveSibling(file.getFileName() + "." + Thread.currentThread().threadId() + ".tmp");
+						Files.write(part, r.body());
+						Files.move(part, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 					} catch (Exception ignored) {
+						// no picture this time, or only the saved copy is missing
 					}
 				});
-		return null;
 	}
 }

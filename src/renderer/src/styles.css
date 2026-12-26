@@ -138,7 +138,7 @@ button {
 /* ============ App shell ============ */
 .app {
   display: grid;
-  grid-template-rows: 48px 1fr;
+  grid-template-rows: 48px minmax(0, 1fr);
   grid-template-columns: 64px 1fr 300px;
   grid-template-areas: 'title title title' 'nav main side';
   height: 100%;
@@ -1322,7 +1322,7 @@ textarea.input {
   gap: 11px;
   padding: 12px 14px;
   border-radius: 12px;
-  background: var(--panel-2);
+  background: linear-gradient(var(--panel-2), var(--panel-2)), var(--bg); /* nothing shows through */
   border: 1px solid var(--border-2);
   box-shadow: var(--shadow);
   animation: toastIn 220ms var(--ease);
@@ -1528,11 +1528,40 @@ textarea.input {
   cursor: zoom-in;
   background: var(--panel-2);
 }
+/* a mod's page: the text gets the width, the button moves under it when there is little room */
+.proj-box { container-type: inline-size; }
+.proj-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'icon name act' 'icon about about';
+  grid-template-rows: auto 1fr;
+  column-gap: 18px;
+  row-gap: 8px;
+  margin-bottom: 22px;
+}
+.proj-head > .mod-icon { grid-area: icon; }
+.proj-name { grid-area: name; min-width: 0; }
+.proj-name h1 { margin: 0; font-size: 26px; line-height: 1.2; font-family: var(--font-display); overflow-wrap: break-word; }
+.proj-about { grid-area: about; min-width: 0; line-height: 1.5; }
+.proj-act { grid-area: act; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+@container (max-width: 760px) {
+  .proj-head { grid-template-areas: 'icon name' 'about about' 'act act'; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: none; align-items: center; row-gap: 14px; }
+  .proj-act { flex-direction: row-reverse; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; }
+}
 .detail-layout {
   display: grid;
-  grid-template-columns: 1fr 280px;
+  grid-template-columns: minmax(0, 1fr) 280px;
   gap: 22px;
   align-items: start;
+}
+.detail-layout .tabs button { white-space: nowrap; }
+.proj-side { gap: 14px; position: sticky; top: 0; }
+@container (max-width: 760px) {
+  .detail-layout { grid-template-columns: minmax(0, 1fr); }
+  .proj-side { position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; }
+}
+@container (max-width: 420px) {
+  .tab-more { display: none; }
 }
 .kv {
   display: flex;
@@ -2110,10 +2139,88 @@ textarea.input {
 }
 
 
-/* bigger home tiles, full-width servers, screenshots below */
-
-
-/* the tiles follow the width they really have (window size and interface size), not the screen's */
+/* the big buttons on Home; they follow the width they really have (window and interface size), not the screen's */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  min-height: 70px;
+  text-align: left;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color var(--t), background var(--t), transform var(--t);
+}
+.tile:hover:not(:disabled) {
+  border-color: var(--border-2);
+  background: var(--panel-2);
+  transform: translateY(-1px);
+}
+.tile:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.tile-icon {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
+}
+.tile.accent { --c: var(--accent); }
+.tile.blue { --c: #60a5fa; }
+.tile.green { --c: var(--ok); }
+.tile.amber { --c: var(--warn); }
+.tile.violet { --c: #c084fc; }
+.tile-title {
+  font-weight: 650;
+  font-size: 13.5px;
+}
+.tile-sub {
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 100%;
+}
+.tiles { gap: 14px; margin-top: 16px; }
+.tile { min-height: 92px; padding: 18px; gap: 16px; }
+.tile-icon { width: 52px; height: 52px; border-radius: 13px; }
+.tile-title { font-size: 15.5px; }
+.tile-sub { font-size: 12.5px; }
+.tiles-box { container-type: inline-size; }
+.tile { min-width: 0; overflow: hidden; }
+.tile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.tile-title { line-height: 1.25; overflow-wrap: break-word; }
+.tile-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.3; }
+/* always one row: a smaller window gets smaller buttons, a very narrow one the icon above the name */
+@container (max-width: 860px) {
+  .tiles { gap: 10px; }
+  .tile { min-height: 76px; padding: 12px 10px; gap: 9px; }
+  .tile-icon { width: 39px; height: 39px; border-radius: 10px; }
+  .tile-icon svg { width: 20px; height: 20px; }
+  .tile-title { font-size: 14px; }
+  .tile-sub { font-size: 11.5px; }
+}
+@container (max-width: 640px) {
+  .tiles { gap: 8px; }
+  .tile { flex-direction: column; justify-content: center; gap: 8px; padding: 13px 4px; text-align: center; }
+  .tile-icon { width: 42px; height: 42px; }
+  .tile-text { flex: none; width: 100%; }
+  .tile-title { font-size: 13px; }
+  .tile-sub { display: none; }
+}
 
 
 .servers-card { margin-top: 16px; }
@@ -2195,7 +2302,8 @@ textarea.input {
 .friends-page { display: flex; flex-direction: column; height: 100%; }
 .friends-layout {
   display: grid;
-  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
+  /* the list gives way first in a small window or at a big interface size, so the chat stays readable */
+  grid-template-columns: clamp(190px, 40%, 320px) minmax(0, 1fr);
   gap: 14px;
   flex: 1;
   min-height: 460px;
@@ -2304,6 +2412,9 @@ textarea.input {
   color: var(--accent-ink);
   border-radius: 14px 14px 5px 14px;
 }
+.chat-head { flex-wrap: wrap; }
+.join-found { flex-wrap: wrap; }
+.join-found > .grow { flex: 1 1 240px; min-width: 0; overflow-wrap: break-word; }
 .chat-input {
   display: flex;
   gap: 8px;
@@ -2578,7 +2689,9 @@ html[data-theme='christmas-red'] body {
 /* ---------------------------------------------------------------- big Home card */
 .hero.hero-big { padding: 34px 36px 32px; min-height: 300px; display: flex; flex-direction: column; }
 .hero.hero-big .hero-top { align-items: flex-start; }
-.hero.hero-big h1 { font-size: 46px; letter-spacing: -0.03em; line-height: 1.18; padding-bottom: 3px; margin-top: 10px; }
+/* the greeting shrinks with the card, and a long name goes on a second line instead of being cut */
+.hero-hello { container-type: inline-size; }
+.hero.hero-big h1 { font-size: clamp(26px, 9cqi, 46px); overflow-wrap: anywhere; letter-spacing: -0.03em; line-height: 1.18; padding-bottom: 3px; margin-top: 10px; }
 .hero.hero-big .hero-sub { font-size: 16px; color: var(--text); opacity: 0.85; margin-top: 4px; }
 
 .hero.hero-big .hero-bottom { margin-top: auto; padding-top: 28px; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -2717,9 +2830,8 @@ html.game-running *:not(.spinner), html.game-running *::before, html.game-runnin
 :root.narrower .hero.hero-big { padding: 18px; min-height: 200px; }
 :root.narrower .hero.hero-big h1 { font-size: 27px; }
 :root.narrower .side-block { padding: 12px 10px 8px; }
-:root.narrow .settings-layout { grid-template-columns: 150px minmax(0, 1fr); gap: 16px; }
-:root.narrower .settings-layout { grid-template-columns: 1fr; }
-:root.narrower .settings-nav { flex-direction: row; flex-wrap: wrap; position: static; }
+:root.tight .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+:root.tight .settings-nav { flex-direction: row; flex-wrap: wrap; position: static; }
 :root.narrower .nav-label { display: none; }
 :root.narrower .inst-play { font-size: 0; gap: 0; padding: 0 9px; }
 
@@ -2807,3 +2919,86 @@ html.game-running *:not(.spinner), html.game-running *::before, html.game-runnin
   .aim-moves { grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); }
 }
 html[lang='de'] .nav-label { font-size: 9.6px; }
+.hero-bottom { flex-wrap: wrap; row-gap: 10px; }
+:root.narrow .host-grid { grid-template-columns: 1fr; }
+.host-head { flex-wrap: wrap; }
+.host-head > .grow { flex: 1 1 140px; min-width: 0; }
+:root.narrower .skin-layout { grid-template-columns: clamp(150px, 34%, 220px) minmax(0, 1fr); }
+.chat-head > .grow { flex: 1 1 130px; }
+/* no room for two columns: friends on top, the chat below */
+:root.narrower .friends-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(300px, 1fr); }
+:root.narrower .friends-list { max-height: 190px; }
+/* big interface size in a small window: things move to a line of their own, text is never squeezed */
+:root.narrower .page-head { flex-wrap: wrap; gap: 12px; }
+:root.narrower .page-head > :first-child { flex: 1 1 260px; }
+:root.narrower .join-box > .row:first-child { flex-wrap: wrap; }
+:root.narrower .join-box > .row:first-child > .grow { flex: 1 1 100%; }
+:root.narrower .join-box .join-input { flex: 1 1 130px; }
+:root.narrower .join-found .select { flex: 1 1 200px; }
+:root.narrower .inst-row { position: relative; }
+:root.narrower .inst-play { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
+:root.narrower .inst-row.selected .meta { padding-right: 34px; }
+
+/* files dragged onto the Mods page */
+/* full height, or the page inside has nothing to scroll in */
+.drop-area { height: 100%; }
+.drop-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+}
+.drop-cover > div {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 40px 56px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  border: 2px dashed var(--accent);
+  border-radius: 18px;
+  background: var(--bg-2);
+}
+.drop-cover svg { color: var(--accent); }
+.drop-cover b { font-size: 17px; }
+.drop-cover span { color: var(--muted); }
+.icon-btn.update { color: var(--ok); }
+.icon-btn.update:hover { background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.update-box {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 18px;
+  height: 440px;
+  min-height: 0;
+}
+.modal-body:has(> .update-box) { display: flex; flex-direction: column; overflow: hidden; }
+.update-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.update-list button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.update-list button .ellipsis { flex: 1; min-width: 0; }
+.update-list button:hover { background: var(--bg-2); }
+.update-list button.on { color: var(--text); background: var(--accent-soft); }
+.update-info { min-width: 0; padding-right: 6px; overflow-y: auto; overflow-wrap: anywhere; }
+.update-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+.update-head b { font-size: 15px; }
+.update-warn { display: flex; align-items: center; gap: 8px; color: var(--warn); font-size: 12.5px; }
+.narrower .update-box { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.narrower .update-list { max-height: 120px; }

@@ -85,6 +85,7 @@ public final class Stats {
 		lastPongSent = sentAt;
 		long rtt = net.minecraft.util.Util.getMillis() - sentAt;
 		if (rtt < 0 || rtt > 60000) return;
+		spike((int) rtt);
 		synchronized (recent) {
 			recent[recentI] = (int) rtt;
 			history[historyN++ % history.length] = (int) rtt;
@@ -97,6 +98,18 @@ public final class Stats {
 		livePingAt = System.currentTimeMillis();
 	}
 
+	private static double usualPing;
+	private static long lastSpikeLog;
+	/** A ping far above the usual goes in the log. It is timed off the render thread, so a freeze of the game (its own line) is not in it. */
+	private static void spike(int rtt) {
+		if (usualPing == 0) usualPing = Math.min(rtt, 150);
+		if (rtt < 150 || rtt < usualPing * 3) { usualPing = usualPing * 0.9 + rtt * 0.1; return; }
+		long now = System.currentTimeMillis();
+		if (now - lastSpikeLog < 2000) return;
+		lastSpikeLog = now;
+		com.vantaclient.VantaClient.LOG.info("Vanta ping spike: {} ms instead of about {}", rtt, Math.round(usualPing));
+	}
+
 	/** The measured ping in ms, or -1 if there's no recent measurement. */
 	public static int livePing() {
 		return System.currentTimeMillis() - livePingAt < 5000 ? livePing : -1;
@@ -106,12 +119,12 @@ public final class Stats {
 		var conn = mc.getConnection();
 		boolean want = wantPing;
 		wantPing = false; // the Ping module sets it again while it is shown
-		if (!want || conn == null || mc.hasSingleplayerServer()) {
-			if (conn == null) { livePing = -1; recentN = 0; historyN = 0; }
+		if (conn == null || mc.hasSingleplayerServer()) {
+			if (conn == null) { usualPing = 0; livePing = -1; recentN = 0; historyN = 0; }
 			return;
 		}
 		long now = net.minecraft.util.Util.getMillis();
-		if (now - lastPingRequest < 1000) return;
+		if (now - lastPingRequest < (want ? 1000 : 3000)) return; // without the HUD only now and then, for the log
 		lastPingRequest = now;
 		conn.send(new net.minecraft.network.protocol.ping.ServerboundPingRequestPacket(now));
 	}

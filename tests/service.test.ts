@@ -4,11 +4,50 @@ import { mkdtempSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { AddressInfo } from 'net'
+import { createPrivateKey, generateKeyPairSync, sign } from 'crypto'
+import { certificateProof } from '../src/main/social/proof'
 
 // fake Mojang: two players and no skins
 const ALICE = '11111111-1111-1111-1111-111111111111'
 const BOB = '22222222-2222-2222-2222-222222222222'
+/** Stand-ins for Mojang's two signing keys (VANTA_TEST_KEYS: the ones a running service was started with). */
+const pair = () => {
+  const k = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'der' }, privateKeyEncoding: { type: 'pkcs8', format: 'der' } })
+  return { pub: k.publicKey.toString('base64'), priv: k.privateKey.toString('base64') }
+}
+const KEYS = process.env.VANTA_TEST_KEYS ? (JSON.parse(process.env.VANTA_TEST_KEYS) as { profile: ReturnType<typeof pair>; certificate: ReturnType<typeof pair> }) : { profile: pair(), certificate: pair() }
+const mojangSigns = (key: { priv: string }, data: Buffer) => sign('RSA-SHA1', data, createPrivateKey({ key: Buffer.from(key.priv, 'base64'), format: 'der', type: 'pkcs8' })).toString('base64')
+function profileOf(uuid: string, name: string, at = Date.now()) {
+  const value = Buffer.from(JSON.stringify({ timestamp: at, profileId: uuid.replace(/-/g, ''), profileName: name, textures: {} })).toString('base64')
+  return { value, signature: mojangSigns(KEYS.profile, Buffer.from(value)) }
+}
+function certificateOf(uuid: string, expiresAt = Date.now() + 3600e3) {
+  const mine = pair()
+  const head = Buffer.alloc(24)
+  Buffer.from(uuid.replace(/-/g, ''), 'hex').copy(head)
+  head.writeBigInt64BE(BigInt(expiresAt), 16)
+  const pem = (b64: string, kind: string) => `-----BEGIN RSA ${kind} KEY-----\n${b64}\n-----END RSA ${kind} KEY-----\n`
+  return { keyPair: { privateKey: pem(mine.priv, 'PRIVATE'), publicKey: pem(mine.pub, 'PUBLIC') }, publicKeySignatureV2: mojangSigns(KEYS.certificate, Buffer.concat([head, Buffer.from(mine.pub, 'base64')])), expiresAt: new Date(expiresAt).toISOString() }
+}
+const PROBE = process.env.VANTA_TEST_PROBE ? { 'x-probe': process.env.VANTA_TEST_PROBE } : undefined
+/** The live service can't ask Mojang, so what older launchers send only works on Node and through the forwarder. */
+const OLD_CLIENTS = process.env.VANTA_TEST_OLD !== '0'
+
 const mojang = createServer((req, res) => {
+  // the check Minecraft servers do; 'refused' is a serverId nobody joined with
+  const joined = /hasJoined\?username=(\w+)&serverId=[0-9a-f]{32}$/.exec(req.url ?? '')?.[1]
+  if (joined === 'Alice') {
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ id: ALICE.replace(/-/g, ''), name: 'Alice' }))
+    return
+  }
+  const wanted = /\/session\/minecraft\/profile\/([0-9a-f]{32})\?unsigned=false/.exec(req.url ?? '')?.[1]
+  if (wanted) {
+    const isAlice = wanted === ALICE.replace(/-/g, '')
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ properties: [{ name: 'textures', ...profileOf(isAlice ? ALICE : BOB, isAlice ? 'Alice' : 'Bob') }] }))
+    return
+  }
   const name = /\/users\/profiles\/minecraft\/(\w+)/.exec(req.url ?? '')?.[1]
   const players: Record<string, string> = { alice: ALICE, bob: BOB }
   if (name && players[name.toLowerCase()]) {
@@ -21,18 +60,25 @@ const mojang = createServer((req, res) => {
 })
 
 let base = ''
-let service: Server
+let service: Server | undefined
+/** VANTA_TEST_BASE: run against a service that is already up (wrangler dev, or a forwarding server.mjs). */
+const RUNNING = process.env.VANTA_TEST_BASE
 beforeAll(async () => {
-  await new Promise<void>((r) => mojang.listen(0, '127.0.0.1', r))
+  await new Promise<void>((r) => mojang.listen(Number(process.env.VANTA_TEST_MOJANG ?? 0), '127.0.0.1', r))
+  if (RUNNING) {
+    base = RUNNING
+    return
+  }
   const mport = (mojang.address() as AddressInfo).port
   process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'vanta-service-'))
   process.env.VANTA_DEV_AUTH = '1'
+  process.env.TEST_KEYS = JSON.stringify({ profileKeys: [KEYS.profile.pub], certificateKeys: [KEYS.certificate.pub] })
   process.env.MOJANG_API = `http://127.0.0.1:${mport}`
   process.env.MOJANG_SESSION = `http://127.0.0.1:${mport}`
   // @ts-expect-error plain JS module
   service = (await import('../service/server.mjs')).server as Server
-  await new Promise<void>((r) => service.listen(0, '127.0.0.1', r))
-  base = `http://127.0.0.1:${(service.address() as AddressInfo).port}`
+  await new Promise<void>((r) => service!.listen(0, '127.0.0.1', r))
+  base = `http://127.0.0.1:${(service!.address() as AddressInfo).port}`
 })
 afterAll(() => {
   service?.close()
@@ -40,7 +86,7 @@ afterAll(() => {
 })
 
 async function post(path: string, body: unknown, token?: string) {
-  const r = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })
+  const r = await fetch(base + path, { method: 'POST', headers: { ...PROBE, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })
   return { status: r.status, body: (await r.json()) as Record<string, unknown> }
 }
 async function login(uuid: string, name: string) {
@@ -51,7 +97,7 @@ function listen(token: string) {
   const events: { ev: string; data: Record<string, unknown> }[] = []
   const ctrl = new AbortController()
   void (async () => {
-    const res = await fetch(base + '/v1/events', { headers: { Authorization: `Bearer ${token}` }, signal: ctrl.signal })
+    const res = await fetch(base + '/v1/events', { headers: { ...PROBE, Authorization: `Bearer ${token}` }, signal: ctrl.signal })
     const reader = res.body!.getReader()
     const dec = new TextDecoder()
     let buf = ''
@@ -96,9 +142,11 @@ describe('Vanta online service', () => {
     // nobody can message a stranger
     expect((await post('/v1/messages/send', { to: BOB, text: 'hi' }, a)).status).toBe(403)
     // unknown player
-    expect((await post('/v1/friends/request', { name: 'Nobody' }, a)).status).toBe(404)
+    if (OLD_CLIENTS) expect((await post('/v1/friends/request', { name: 'Nobody' }, a)).status).toBe(404)
+    // a profile that is somebody else's
+    expect((await post('/v1/friends/request', { name: 'Nobody', profile: profileOf(BOB, 'Bob') }, a)).status).toBe(400)
 
-    expect((await post('/v1/friends/request', { name: 'Bob' }, a)).body.status).toBe('requested')
+    expect((await post('/v1/friends/request', { name: 'Bob', profile: profileOf(BOB, 'Bob') }, a)).body.status).toBe('requested')
     await until(() => eb.events.some((e) => e.ev === 'state' && (e.data.incoming as { uuid: string }[]).some((r) => r.uuid === ALICE)))
     expect((await post('/v1/friends/accept', { uuid: ALICE }, b)).body.status).toBe('friends')
     await until(() => ea.events.some((e) => e.ev === 'state' && (e.data.friends as { uuid: string; online: boolean }[]).some((f) => f.uuid === BOB && f.online)))
@@ -122,5 +170,92 @@ describe('Vanta online service', () => {
     eb.close()
     await until(() => ea.events.some((e) => e.ev === 'presence' && e.data.uuid === BOB && e.data.online === false))
     ea.close()
+  })
+
+  it('signs in with what Mojang signed, and with nothing else', async () => {
+    const challenge = async () => (await post('/v1/auth/challenge', {})).body.serverId as string
+    const cert = certificateOf(ALICE)
+    const profile = profileOf(ALICE, 'Alice')
+    const attempt = async (over: (id: string) => object) => {
+      const serverId = await challenge()
+      return post('/v1/auth/verify', { name: 'Alice', serverId, profile, certificate: certificateProof(cert, serverId), ...over(serverId) })
+    }
+    const ok = await attempt(() => ({}))
+    expect(ok.body).toMatchObject({ uuid: ALICE, name: 'Alice' })
+    expect((await post('/v1/status', { state: 'online' }, ok.body.token as string)).status).toBe(200)
+    const refused = [
+      () => ({ certificate: undefined }), // only the public profile
+      () => ({ profile: profileOf(BOB, 'Bob') }), // Bob's profile with Alice's key
+      () => ({ profile: { ...profile, signature: certificateOf(ALICE).publicKeySignatureV2 } }), // not Mojang's signature
+      () => ({ profile: profileOf(ALICE, 'Alice', Date.now() - 2 * 864e5) }), // an old profile
+      () => ({ certificate: certificateProof(cert, 'f'.repeat(32)) }), // an answer to another challenge
+      (id: string) => ({ certificate: certificateProof(certificateOf(ALICE, Date.now() - 1000), id) }), // run out
+      (id: string) => ({ certificate: certificateProof({ ...cert, keyPair: certificateOf(ALICE).keyPair }, id) }) // a key Mojang never signed
+    ]
+    for (const r of refused) expect((await attempt(r)).status).toBe(401)
+  })
+
+  it.runIf(OLD_CLIENTS)('older launchers: signs in with the check Minecraft servers use, once per challenge', async () => {
+    const { serverId } = (await post('/v1/auth/challenge', {})).body
+    expect(serverId).toMatch(/^[0-9a-f]{32}$/)
+    const r = await post('/v1/auth/verify', { name: 'Alice', serverId })
+    expect(r.body).toMatchObject({ uuid: ALICE, name: 'Alice' })
+    expect((await post('/v1/status', { state: 'online' }, r.body.token as string)).status).toBe(200)
+    expect((await post('/v1/auth/verify', { name: 'Alice', serverId })).status).toBe(400)
+    const other = (await post('/v1/auth/challenge', {})).body.serverId
+    expect((await post('/v1/auth/verify', { name: 'Bob', serverId: other })).status).toBe(401)
+  })
+
+  it.runIf(OLD_CLIENTS)('older launchers: friend request by name only', async () => {
+    const b = await login(BOB, 'Bob')
+    expect((await post('/v1/friends/request', { name: 'Alice' }, b)).body.status).toBe('friends')
+  })
+
+  it('unread messages, removing friends and declining requests', async () => {
+    const a = await login(ALICE, 'Alice')
+    const b = await login(BOB, 'Bob')
+    const state = async (t: string) => (await (await fetch(base + '/v1/state', { headers: { ...PROBE, Authorization: `Bearer ${t}` } })).json()) as { friends: { uuid: string; unread: number }[]; incoming: unknown[]; outgoing: unknown[] }
+    expect((await state(b)).friends).toMatchObject([{ uuid: ALICE, unread: 1 }])
+    await post('/v1/messages/read', { with: ALICE }, b)
+    expect((await state(b)).friends).toMatchObject([{ uuid: ALICE, unread: 0 }])
+    await post('/v1/friends/remove', { uuid: ALICE }, b)
+    expect((await state(a)).friends).toEqual([])
+    await post('/v1/friends/request', { name: 'Bob', profile: profileOf(BOB, 'Bob') }, a)
+    expect((await state(b)).incoming).toHaveLength(1)
+    await post('/v1/friends/decline', { uuid: ALICE }, b)
+    expect((await state(a)).outgoing).toEqual([])
+    expect((await state(b)).incoming).toEqual([])
+  })
+
+  it('join codes: host, look up, pass the handshake both ways, stop', async () => {
+    const a = await login(ALICE, 'Alice')
+    const b = await login(BOB, 'Bob')
+    const ea = listen(a)
+    const eb = listen(b)
+    await until(() => ea.events.length > 0 && eb.events.length > 0)
+    const code = (await post('/v1/p2p/host', { name: 'My server', version: '1.21.11' }, a)).body.code as string
+    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/)
+    expect((await post('/v1/p2p/lookup', { code: code.toLowerCase() }, b)).body).toEqual({ name: 'My server', version: '1.21.11', host: 'Alice' })
+    const sid = 'session-0001'
+    await post('/v1/p2p/signal', { code, sid, data: { sdp: 'offer' } }, b)
+    await until(() => ea.events.some((e) => e.ev === 'p2p' && e.data.from === BOB && e.data.sid === sid))
+    await post('/v1/p2p/signal', { sid, data: { sdp: 'answer' } }, a)
+    await until(() => eb.events.some((e) => e.ev === 'p2p' && (e.data.data as { sdp: string }).sdp === 'answer'))
+    await post('/v1/p2p/unhost', {}, a)
+    expect((await post('/v1/p2p/lookup', { code }, b)).status).toBe(404)
+    ea.close()
+    eb.close()
+  })
+
+  it('port check answers with the caller address, in-game heartbeats count as online, bad input is refused', async () => {
+    const pc = (await (await fetch(base + '/v1/portcheck?port=25565', { headers: PROBE })).json()) as { ip: string; open: boolean | null }
+    expect(typeof pc.ip).toBe('string')
+    expect((await fetch(base + '/v1/portcheck?port=22', { headers: PROBE })).status).toBe(400)
+    const a = await login(ALICE, 'Alice')
+    await until(() => true)
+    await post('/v1/status', { heartbeat: true, state: 'playing', game: 'Java 1.21.11' }, a)
+    expect((await post('/v1/vanta-players', { uuids: [ALICE] })).body.vanta).toEqual([ALICE])
+    const r = await fetch(base + '/v1/auth/verify', { method: 'POST', headers: PROBE, body: '{nope' })
+    expect(r.status).toBe(400)
   })
 })

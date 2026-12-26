@@ -203,6 +203,16 @@ export interface AimStats {
   time: number
 }
 
+/**
+ * Does this press count as a shot? The second press of a double click lands where the orb just was,
+ * which would make every hit cost a miss (always 50 %). So a miss right after a hit is not counted,
+ * and neither is a press the mouse sends twice.
+ */
+export function countsAsShot(hit: boolean, sincePress: number, sinceHit: number): boolean {
+  if (sincePress < 25) return false
+  return hit || sinceHit > 180
+}
+
 export function score(mode: AimMode, s: AimStats): number {
   if (mode === 'track') return s.time > 0 ? Math.round((s.onTarget / s.time) * 1000) : 0
   return Math.max(0, s.hits * 100 - (s.shots - s.hits + s.lost) * 30)

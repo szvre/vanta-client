@@ -106,14 +106,15 @@ public final class Boost {
 	private static final long GAP = 10_000_000L; // 10 ms: at most 100 times a second
 	private static long lastMapWork, lastWriting, lastSprites;
 
-	private static boolean screenOpen() {
+	/** The map itself is open: only then it needs every frame (chat, inventory and menus don't). */
+	private static boolean mapOpen() {
 		Minecraft mc = Minecraft.getInstance();
-		return mc.screen != null;
+		return mc.screen != null && mc.screen.getClass().getName().startsWith("xaero.");
 	}
 
-	/** True when the map did its background work less than 10 ms ago and no screen is open. */
+	/** True when the map did its background work less than 10 ms ago and the map is not open. */
 	public static boolean skipMapWork() {
-		if (!maps || screenOpen()) return false;
+		if (!maps || mapOpen()) return false;
 		long now = System.nanoTime();
 		if (now - lastMapWork < GAP) return true;
 		lastMapWork = now;
@@ -121,7 +122,7 @@ public final class Boost {
 	}
 
 	public static boolean skipMapWriting() {
-		if (!writer || screenOpen()) return false;
+		if (!writer || mapOpen()) return false;
 		long now = System.nanoTime();
 		if (now - lastWriting < GAP) return true;
 		lastWriting = now;

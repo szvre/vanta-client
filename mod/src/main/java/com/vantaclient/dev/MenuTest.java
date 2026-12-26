@@ -6,6 +6,7 @@ import com.vantaclient.hud.Crosshair;
 import com.vantaclient.hud.Hud;
 import com.vantaclient.hud.HudModule;
 import com.vantaclient.hud.modules.WidgetModules;
+import com.vantaclient.perf.Modes;
 import com.vantaclient.screen.MainMenu;
 import com.vantaclient.screen.VantaMenuScreen;
 import net.minecraft.client.Minecraft;
@@ -83,12 +84,79 @@ public final class MenuTest {
 		if (wait == 0) wait = s.pause;
 	}
 
+	/** Adding, cancelling, accepting and removing friends in game; needs a stand-in for the launcher (VANTA_SELFTEST_BRIDGE). */
+	private static void friends(Minecraft mc) {
+		List<net.minecraft.client.multiplayer.PlayerInfo> here = new ArrayList<>();
+		String[][] p = {{"00000000-0000-4000-8000-000000000001", "Rowan_B"}, {"00000000-0000-4000-8000-000000000006", "CopperJay"}, {"00000000-0000-4000-8000-000000000007", "FernHollow"}, {"00000000-0000-2000-8000-000000000008", "NPC_Shop"}};
+		for (String[] s : p) here.add(new net.minecraft.client.multiplayer.PlayerInfo(new com.mojang.authlib.GameProfile(java.util.UUID.fromString(s[0]), s[1]), false));
+		step(40, () -> { mc.options.guiScale().set(0); mc.getWindow().setWindowed(1280, 720); com.vantaclient.screen.FriendsScreen.playersForTest = here; mc.setScreen(new VantaMenuScreen(new TitleScreen())); });
+		step(4, () -> shot("friends-menu"));
+		step(40, () -> { VantaMenuScreen v = (VantaMenuScreen) mc.screen; int[] at = v.friendsAt(); v.mouseClicked(new MouseButtonEvent(at[0], at[1], new MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT, 0)), false); });
+		step(4, () -> shot("friends-offline"));
+		act(mc, "retry", null, "online | Friend requests: | BlueHeron | Friends: | Rowan_B | mossy | Quartzite99 | Sent requests: | tallgrass | On this server: | CopperJay | FernHollow | ");
+		step(4, () -> shot("friends-list"));
+		step(20, () -> mc.screen.mouseScrolled(30, 150, 0, -20));
+		step(4, () -> shot("friends-list-end"));
+		step(2, () -> ((com.vantaclient.screen.FriendsScreen) mc.screen).typeForTest("nobody"));
+		act(mc, "add", null, "There is no Minecraft player called nobody.");
+		step(2, () -> ((com.vantaclient.screen.FriendsScreen) mc.screen).typeForTest("NewPal"));
+		act(mc, "add", null, "tallgrass | NewPal | On this server: | CopperJay | FernHollow | Friend request sent to NewPal");
+		act(mc, "plus", "FernHollow", "NewPal | FernHollow | On this server: | CopperJay | Friend request sent to FernHollow");
+		act(mc, "cancel", "tallgrass", "Sent requests: | NewPal | FernHollow | On this server:");
+		act(mc, "yes", "BlueHeron", "online | Rowan_B | mossy | Quartzite99 | BlueHeron | Sent");
+		act(mc, "open", "mossy", "mossy");
+		act(mc, "remove", null, "mossy");
+		step(4, () -> shot("friends-remove"));
+		act(mc, "remove", null, "online | Rowan_B | Quartzite99 | BlueHeron | Sent");
+		step(30, () -> mc.getWindow().setWindowed(854, 480));
+		step(4, () -> shot("friends-small"));
+		step(20, () -> { VantaMenuScreen v = new VantaMenuScreen(new TitleScreen()); mc.setScreen(v); int[] at = v.realmsAt(); v.mouseClicked(new MouseButtonEvent(at[0], at[1], new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false); });
+		step(4, () -> { String n = mc.screen == null ? "nothing" : mc.screen.getClass().getName(); if (!n.contains("ealms") && !n.endsWith("class_4394") && !n.endsWith("class_4325")) bad("the Realms button opened " + n); });
+		step(4, () -> { log(problems + " problems"); log("DONE"); });
+	}
+	private static void act(Minecraft mc, String what, String name, String expect) {
+		step(30, () -> ((com.vantaclient.screen.FriendsScreen) mc.screen).clickForTest(what, name));
+		step(2, () -> { String l = ((com.vantaclient.screen.FriendsScreen) mc.screen).listForTest(); log("friends " + what + ": " + l); if (!l.contains(expect)) bad("after " + what + " the list is: " + l); });
+	}
+
 	private static void plan(Minecraft mc) {
 		VantaConfig c = VantaConfig.get();
 		mc.options.pauseOnLostFocus = false;
 		mc.options.tutorialStep = net.minecraft.client.tutorial.TutorialSteps.NONE;
+		menuSpeed(mc);
+		if ("speed".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { for (int i = 0; i < 12; i++) step(20, () -> log("menu second: limit " + mc.getFramerateLimitTracker().getFramerateLimit() + ", FPS " + mc.getFps())); step(20, () -> { log(problems + " problems"); log("DONE"); }); step(0, mc::stop); return; }
 		skins();
 		if ("accounts".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { step(45, () -> { c.menuStyle = "rail"; title(); }); step(4, () -> shot("main-rail")); accountList(mc, c); step(4, () -> { log(problems + " problems"); log("DONE"); }); return; }
+		if ("friends".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { friends(mc); return; }
+		if ("rejoin".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { // joined from the list, so Minecraft's own "last server" stays the old one
+			var d = new net.minecraft.client.multiplayer.ServerData("My test server", "localhost:25598", net.minecraft.client.multiplayer.ServerData.Type.OTHER);
+			step(45, () -> { mc.options.lastMpIp = "localhost"; c.menuStyle = "rail"; title(); });
+			step(4, () -> { if (com.vantaclient.util.LastServer.get(mc) != null) bad("offers a server before any was joined"); });
+			step(200, () -> net.minecraft.client.gui.screens.ConnectScreen.startConnecting(mc.screen, mc, net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(d.ip), d, false, null));
+			step(200, () -> { if (mc.level == null) bad("did not get into the server"); });
+			step(120, () -> log("ping " + com.vantaclient.hud.Stats.livePing()));
+			step(10, () -> { mc.disconnectFromWorld(net.minecraft.network.chat.Component.literal("test")); });
+			step(40, () -> title());
+			step(10, () -> shot("rejoin"));
+			step(200, () -> {
+				for (var w : mc.screen.children()) if (w instanceof AbstractWidget b && b.getMessage().getString().endsWith("My test server")) { log("button: " + b.getMessage().getString()); b.mouseClicked(new MouseButtonEvent(b.getX() + 3, b.getY() + 3, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false); return; }
+				bad("no button for the last server");
+			});
+			step(200, () -> { if (mc.level == null) bad("the button did not join"); else log("the button joined " + mc.getCurrentServer().ip); });
+			step(4, () -> { log(problems + " problems"); log("DONE"); });
+			return;
+		}
+		if ("mono".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { // the grey background comes and goes with its design
+			for (String id : new String[]{"mono", "centred", "mono"}) {
+				step(45, () -> { c.menuStyle = id; title(); });
+				step(4, () -> { if (MainMenu.panoramaIsGrey != id.equals("mono")) bad("the background is " + (MainMenu.panoramaIsGrey ? "grey" : "in colour") + " with " + id); shot("main-" + id); });
+			}
+			step(30, () -> { mc.options.guiScale().set(0); mc.getWindow().setWindowed(854, 480); });
+			step(30, () -> title());
+			step(4, () -> shot("size-854-mono"));
+			step(4, () -> { log(problems + " problems"); log("DONE"); });
+			return;
+		}
 		log("title bar: " + com.vantaclient.util.TitleBar.NAMES[c.titleBar]);
 		for (MainMenu.Style s : MainMenu.STYLES) {
 			step(45, () -> { c.menuStyle = s.id(); title(); });
@@ -234,9 +302,9 @@ public final class MenuTest {
 		step(4, () -> shot("page-crosshair"));
 		step(20, () -> { mc.options.guiScale().set(4); mc.resizeDisplay(); });
 		step(4, () -> shot("page-crosshair-big"));
-		step(20, () -> { mc.options.guiScale().set(0); mc.resizeDisplay(); Crosshair.look.shape = Crosshair.DRAWN; });
-		step(4, () -> shot("page-crosshair-draw"));
-		step(30, () -> { Crosshair.look.shape = 0; mc.setScreen(new VantaMenuScreen(null, VantaMenuScreen.Page.HUD)); });
+		step(20, () -> { mc.options.guiScale().set(0); mc.resizeDisplay(); });
+		crosshairPage(mc);
+		step(30, () -> { mc.setScreen(new VantaMenuScreen(null, VantaMenuScreen.Page.HUD)); });
 		step(4, () -> shot("page-hud"));
 		input(mc);
 		step(30, () -> mc.setScreen(new PauseScreen(true)));
@@ -245,6 +313,130 @@ public final class MenuTest {
 		step(4, () -> shot("pause-hidden"));
 		step(40, () -> { VantaConfig.get().hideClient = false; Crosshair.enabled = false; mc.setScreen(null); log(problems + " problems"); log("DONE"); });
 		step(0, mc::stop);
+	}
+
+	private static void click(Minecraft mc, String what, int a, int b) {
+		if (!(mc.screen instanceof VantaMenuScreen v)) { bad("the Vanta menu is closed"); return; }
+		int[] at = v.crosshairAt(what, a, b);
+		var e = new MouseButtonEvent(at[0], at[1], new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+		v.mouseClicked(e, false);
+		v.mouseReleased(e);
+	}
+
+	private static void drag(Minecraft mc, int a, int b, int a2, int b2) {
+		VantaMenuScreen v = (VantaMenuScreen) mc.screen;
+		int[] at = v.crosshairAt("grid", a, b), to = v.crosshairAt("grid", a2, b2);
+		var button = new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0);
+		v.mouseClicked(new MouseButtonEvent(at[0], at[1], button), false);
+		var e = new MouseButtonEvent(to[0], to[1], button);
+		v.mouseDragged(e, to[0] - at[0], to[1] - at[1]);
+		v.mouseReleased(e);
+	}
+
+	/** The main menu follows the screen, connecting stays at Minecraft's 60. */
+	private static void menuSpeed(Minecraft mc) {
+		step(80, MenuTest::title);
+		step(4, () -> {
+			int hz = Math.max(60, mc.getWindow().getRefreshRate()), limit = mc.getFramerateLimitTracker().getFramerateLimit(), want = mc.isWindowActive() ? Math.min(hz, mc.options.framerateLimit().get()) : 60;
+			log("main menu: screen " + hz + " Hz, limit " + limit + ", FPS " + mc.getFps() + ", window in front " + mc.isWindowActive());
+			if (limit != want) bad("the main menu's limit is " + limit + " instead of " + want);
+			mc.setScreen(new net.minecraft.client.gui.screens.GenericMessageScreen(net.minecraft.network.chat.Component.literal("Connecting")));
+			if (mc.getFramerateLimitTracker().getFramerateLimit() != 60) bad("loading screens don't stay at 60");
+			title();
+		});
+	}
+
+	private static int width(int[] rows) { int a = 0, b = 0; for (int i = 0; i < rows.length; i += 4) { a = Math.min(a, rows[i]); b = Math.max(b, rows[i] + rows[i + 2]); } return b - a; }
+	private static int drawn() { int n = 0; for (boolean p : Crosshair.look.pixels) if (p) n++; return n; }
+
+	/** The crosshair page with real clicks: choose, draw, undo, clear, reset. */
+	private static void crosshairPage(Minecraft mc) {
+		step(2, () -> {
+			for (int i = 0; i < Crosshair.PRESETS.size(); i++) {
+				var p = Crosshair.PRESETS.get(i);
+				var d = new Crosshair.Look();
+				d.shape = Crosshair.DRAWN;
+				d.pixels = Crosshair.toPixels(p.look());
+				int[] a = Crosshair.picture(p.look()), b = Crosshair.picture(d);
+				if (!java.util.Arrays.equals(a, b)) bad(p.name() + " isn't the same on the board: " + width(b) + " wide instead of " + width(a));
+			}
+			// a saved drawing from an older version keeps its size, an unused one gets the normal size, codes keep both
+			for (boolean used : new boolean[]{true, false}) {
+				var o = com.google.gson.JsonParser.parseString("{\"shape\":\"Draw your own\",\"size\":2,\"version\":2,\"enabled\":" + used + "}").getAsJsonObject();
+				Crosshair.look = new Crosshair.Look();
+				Crosshair.load(o);
+				if (Crosshair.look.px != (used ? 2 : 0)) bad("an older drawing, used " + used + ", is now " + Crosshair.look.px);
+			}
+			Crosshair.look.px = 7;
+			if (!Crosshair.fromCode(Crosshair.code()) || Crosshair.look.px != 7) bad("the size doesn't survive a code");
+			Crosshair.look.shape = Crosshair.DRAWN;
+			var one = "0".repeat(16) + "1" + "0".repeat(208); // from an older version: one square, now four quarters
+			Crosshair.load(com.google.gson.JsonParser.parseString("{\"shape\":\"Draw your own\",\"version\":2,\"pixels\":\"" + one + "\"}").getAsJsonObject());
+			if (drawn() != 4 || !Crosshair.look.pixels[2 * Crosshair.FINE + 2]) bad("an older drawing comes back with " + drawn() + " quarters");
+			Crosshair.look.pixels[5] = true;
+			boolean[] was = Crosshair.look.pixels.clone();
+			if (!Crosshair.fromCode(Crosshair.code()) || !java.util.Arrays.equals(was, Crosshair.look.pixels)) bad("quarter pixels don't survive a code");
+			int most = 0;
+			Modes.forgetMenu();
+			for (int i = 0; i < 9; i++) most = Modes.reachable(240, 240);
+			if (most != 240) bad("a fast card gets " + most + " in the menu");
+			for (int i = 0; i < 3; i++) most = Modes.reachable(130, 240);
+			if (most != 100) bad("a card that reaches 130 gets " + most + " in the menu");
+			for (int i = 0; i < 5; i++) most = Modes.reachable(40, 240);
+			if (most != 60) bad("a slow card gets " + most + " in the menu");
+			int full = 0;
+			for (int i = 0; i < 300; i++) if ((most = Modes.reachable(Math.min(most, 100), 240)) == 240) full++;
+			if (full > 25) bad("a slow card tries full speed for " + full + " of 300 seconds");
+			for (int i = 0; i < 400; i++) most = Modes.reachable(most, 240);
+			if (most != 240) bad("a card that is fast again stays at " + most);
+			Modes.forgetMenu();
+		});
+		for (int scale : new int[]{2, 3, 4}) {
+			step(6, () -> { mc.options.guiScale().set(scale); mc.resizeDisplay(); Crosshair.look = new Crosshair.Look(); Crosshair.enabled = false; Crosshair.forgetOriginal(); });
+			step(4, () -> { int gui = (int) mc.getWindow().getGuiScale(); if (Crosshair.look.pixel() != gui) bad("a pixel is " + Crosshair.look.pixel() + " wide at GUI scale " + gui); click(mc, "draw", 0, 0); click(mc, "tile", 1, 0); });
+			step(4, () -> shot("page-crosshair-scale" + scale));
+		}
+		step(6, () -> { mc.options.guiScale().set(0); mc.resizeDisplay(); click(mc, "choose", 0, 0); });
+		step(10, () -> { Crosshair.look = new Crosshair.Look(); Crosshair.enabled = false; Crosshair.forgetOriginal(); });
+		step(4, () -> shot("page-crosshair-original"));
+		step(4, () -> { click(mc, "tile", 4, 0); if (!Crosshair.active() || Crosshair.look.shape != 2) bad("a ready-made crosshair isn't used after a click"); });
+		step(4, () -> shot("page-crosshair-circle"));
+		step(4, () -> { click(mc, "draw", 0, 0); if (Crosshair.look.shape != 2) bad("an empty sheet is used as the crosshair"); });
+		step(4, () -> shot("page-crosshair-draw-empty"));
+		step(4, () -> { click(mc, "grid", 7, 3); if (drawn() != 4 || !Crosshair.look.pixels[6 * Crosshair.FINE + 14] || Crosshair.look.shape != Crosshair.DRAWN) bad("one click draws " + drawn() + " squares"); });
+		step(4, () -> { drag(mc, 2, 5, 9, 12); if (drawn() != 36) bad("a stroke over 8 squares leaves " + drawn() + " instead of 36"); });
+		step(4, () -> { click(mc, "brush", 1, 0); click(mc, "fine", 20, 3); click(mc, "fine", 21, 4); if (drawn() != 38) bad("two quarter pixels: " + drawn() + " instead of 38"); });
+		step(4, () -> shot("page-crosshair-draw-fine"));
+		step(4, () -> { click(mc, "undo", 0, 0); click(mc, "undo", 0, 0); click(mc, "brush", 0, 0); if (drawn() != 36) bad("Undo of quarter pixels leaves " + drawn()); });
+		step(4, () -> shot("page-crosshair-draw"));
+		step(4, () -> { click(mc, "undo", 0, 0); if (drawn() != 4) bad("Undo leaves " + drawn() + " squares"); });
+		step(4, () -> { click(mc, "eraser", 0, 0); click(mc, "grid", 7, 3); if (drawn() != 0 || !Crosshair.active() || Crosshair.look.shape == Crosshair.DRAWN) bad("an erased drawing leaves no crosshair"); click(mc, "pencil", 0, 0); });
+		for (int i = 0; i < Crosshair.PRESETS.size(); i++) {
+			int n = i;
+			step(3, () -> { click(mc, "tile", n, 0); if (drawn() == 0) bad("nothing to draw on from " + Crosshair.PRESETS.get(n).name()); });
+			if (i == 4 || i == 6 || i == 7) step(3, () -> shot("page-crosshair-from-" + Crosshair.PRESETS.get(n).name().toLowerCase()));
+		}
+		step(4, () -> { String code = Crosshair.code(); int n = drawn(); if (!Crosshair.fromCode(code) || drawn() != n) bad("a drawing doesn't survive its code"); });
+		step(4, () -> { int n = drawn(); click(mc, "reset", 0, 0); if (Crosshair.active()) bad("Reset to original keeps your crosshair"); if (drawn() != n) bad("Reset to original throws the drawing away"); });
+		step(4, () -> shot("page-crosshair-reset"));
+		step(4, () -> { click(mc, "reset", 0, 0); if (!Crosshair.active() || Crosshair.look.shape != Crosshair.DRAWN) bad("Undo reset doesn't bring it back"); });
+		step(4, () -> { mc.options.guiScale().set(4); mc.resizeDisplay(); });
+		step(10, () -> shot("page-crosshair-draw-big"));
+		step(4, () -> { mc.options.guiScale().set(0); mc.resizeDisplay(); });
+		step(10, () -> { click(mc, "clear", 0, 0); if (drawn() != 0) bad("Clear leaves something"); click(mc, "choose", 0, 0); log("the crosshair page works"); });
+		step(4, () -> { // someone who already had one of their own gets that one back, also after a restart
+			Crosshair.look = new Crosshair.Look(); Crosshair.look.gap = 9; Crosshair.enabled = true; Crosshair.forgetOriginal();
+			click(mc, "tile", 3, 0);
+			var saved = Crosshair.save();
+			Crosshair.look = new Crosshair.Look(); Crosshair.forgetOriginal();
+			Crosshair.load(saved);
+			if (Crosshair.look.shape != 5) bad("the crosshair isn't saved");
+			click(mc, "tile", 8, 0);
+			if (Crosshair.active()) bad("Minecraft's own crosshair can't be chosen");
+			click(mc, "reset", 0, 0);
+			if (!Crosshair.active() || Crosshair.look.shape != 0 || Crosshair.look.gap != 9) bad("Reset to original doesn't bring your first crosshair back");
+			Crosshair.look = new Crosshair.Look(); Crosshair.enabled = false; Crosshair.forgetOriginal();
+		});
 	}
 
 	/** Right Shift and mouse clicks through Minecraft's own handlers (their numbers differ between versions). */

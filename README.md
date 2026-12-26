@@ -48,20 +48,21 @@ It is not affiliated with or endorsed by Mojang Studios or Microsoft.
 ## Features
 
 - **Instances**: vanilla, Fabric, Forge and NeoForge, for any version. Game files come from Mojang's official servers, loaders from their official metadata, and downloads are checked against their SHA-1 hashes.
-- **Modrinth browser**: search the whole Modrinth catalogue, install mods with their dependencies, and import `.mrpack` modpacks. Mods for other loaders or versions are refused.
+- **Modrinth browser**: search the whole Modrinth catalogue, install mods with their dependencies, drag in files from Windows, update mods with one click, and import `.mrpack` modpacks. Mods for other loaders or versions are refused.
 - **In-game client** (Fabric 1.21.11 and 26.3): Right Shift opens the Vanta menu and a drag-and-drop HUD editor with modules like FPS, a frame-time graph, ping, coordinates, keystrokes and armour (as a list, or in hotbar boxes next to your hotbar), plus a Performance page with one-click setups that never change how the game looks (Lowest latency, Steady FPS, Restore visuals) and a 30-second in-game benchmark.
-- **Main menu**: eight designs plus Minecraft's original one, picked from pictures in the launcher (*Settings → Main menu*); a running game changes at once. Or hide every Vanta button so all menus look like plain Minecraft. The Windows title bar can be black (default), white or your own colour.
-- **Crosshair editor**: shape, size, gap, colour (white by default, black, inverted, your own or rainbow) and an optional outline, or draw one pixel by pixel. Crosshairs can be shared as a code.
+- **Main menu**: eight designs plus Minecraft's original one, picked from pictures in the launcher (*Settings → Main menu*); a running game changes at once. Or hide every Vanta button so all menus look like plain Minecraft. The Windows title bar can be dark grey (default), black, white or your own colour.
+- **Crosshair editor**: shape, size, gap, colour (white by default, black, inverted, your own or rainbow) and an optional outline, or draw one on a big board with pixels as big as Minecraft's own, or quarters of them. Crosshairs can be shared as a code.
 - **Speed mods by default**: new Fabric, NeoForge and Forge instances get Sodium (Embeddium on Forge) and the other optimisation mods that exist for their version. Remove or switch one off and Vanta leaves it that way. If a mod you add needs another version of one of them (Voxy and Nvidium need an older Sodium), Vanta swaps it; if they can't run together (VulkanMod and Sodium), Vanta's one is switched off until yours is gone.
 - **Screenshots**: a gallery for every instance.
 - **Skins**: a 3D preview, saved skin presets, and applying a skin to your own account through Mojang's skin API. The launcher and the open game show the same skins.
 - **Accounts**: switch, add or remove Microsoft accounts in the launcher, or from the account button in the game's main menu.
-- **Friends**: add friends by Minecraft username, chat, and see who is online and what they're playing.
+- **Friends**: add friends by Minecraft username or from the server you are on, in the launcher or in game, chat, and see who is online and what they're playing.
 - **Servers**: host a Paper server on your PC with a dashboard, console and files. Friends join on your Wi-Fi, from anywhere with a Vanta join code, or through playit.gg like a normal server.
 - **Aim trainer**: a 3D trainer in the launcher with seven orb movements, using your own Minecraft sensitivity and field of view.
 - **Bedrock Edition**: launches the official Minecraft for Windows, with a Right Shift HUD overlay (FPS, CPS, keystrokes, ping and more) that shows only while you are playing, and an optional performance boost. Bedrock itself is never modified.
 - **Customisable**: themes, accent and card colours, interface size, Home card backgrounds (including your own picture), English and German.
 - **Vanta Boost** (1.21.11, on by itself): takes repeated waiting for the graphics card out of every frame, and lets NVIDIA's driver use a second processor core. Nothing looks different. On our test PC (i5-12400F, RTX 4060, 1280x720, a server with 80 mobs around, one run each) a plain Vanta instance went from 900 to 1767 FPS. Yours will differ, and big mod packs gain less.
+- **Smooth picture**: Windows goes first on the graphics card, so what the game draws really reaches your screen, and heavy programs beside it share the card. It uses a part of Windows, not one graphics card maker's driver (tested on NVIDIA so far), and costs a few percent FPS; you can switch it off.
 - **Performance modes** (Competitive, High FPS, Balanced), chosen by measured benchmarks, a list of the mods that cost you the most FPS, and an optional Wi-Fi helper that pauses Windows background Wi-Fi scans while the game runs.
 
 | Mod browser | HUD editor |
@@ -71,6 +72,8 @@ It is not affiliated with or endorsed by Mojang Studios or Microsoft.
 | <img src="images/skins.png" alt="Skins page"> | <img src="images/wardrobe.png" alt="Wardrobe"> |
 | **Servers** | **Bedrock** |
 | <img src="images/servers.png" alt="Servers page"> | <img src="images/bedrock.png" alt="Bedrock page"> |
+| **Crosshair drawing board** | **Aim trainer** |
+| <img src="images/crosshair.png" alt="Crosshair drawing board in Minecraft"> | <img src="images/aim-trainer.png" alt="Aim trainer"> |
 | **Home card settings** | **Main menu in game** |
 | <img src="images/home-card.png" alt="Home card settings"> | <img src="images/main-menu.webp" alt="Main menu in Minecraft"> |
 
@@ -86,7 +89,7 @@ Vanta signs in **only** with Microsoft's official OAuth 2.0 flow:
 
 Security:
 
-- Tokens are encrypted with Windows DPAPI (`safeStorage`) and kept on the user's PC only. Account tokens are never sent anywhere except Microsoft and Mojang. The optional friends service only receives your Minecraft username and UUID (checked with Mojang's session server, like joining a Minecraft server), your friend list, chat messages and online status. It never receives an account token.
+- Tokens are encrypted with Windows DPAPI (`safeStorage`) and kept on the user's PC only. Account tokens are never sent anywhere except Microsoft and Mojang. The optional friends service only receives your Minecraft username and UUID (proven with a certificate signed by Mojang), your friend list, chat messages and online status. It never receives an account token.
 - There is no offline or "cracked" mode, and no way to skip the authentication, ownership or licence checks.
 - Vanta has no telemetry, and crash logs stay on the user's PC.
 - Modpack imports are checked for path traversal and only download from allowed hosts.
@@ -102,12 +105,11 @@ Security:
 
 ## Status
 
-Version 0.2.0, in active development. Microsoft sign-in is approved for the Minecraft services APIs. Every loader is tested by booting it to the title screen: vanilla 1.21.11, Fabric 1.21.11 and 26.3, NeoForge 1.21.1 and Forge 1.20.1.
+Version 0.3.0, in active development. Microsoft sign-in is approved for the Minecraft services APIs. Every loader is tested by booting it to the title screen: vanilla 1.21.11, Fabric 1.21.11 and 26.3, NeoForge 1.21.1 and Forge 1.20.1.
 
 ## Legal
 
 *Minecraft* is a trademark of Mojang Studios. Vanta Client is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft. It follows the [Minecraft EULA and Usage Guidelines](https://aka.ms/mcusageguidelines).
-
 ## Source code and licence
 
 Vanta Client is open source under the **[GNU General Public License v3.0](LICENSE)**. You can use, study, change and share it; if you share a changed version, you have to publish its source under the same licence.

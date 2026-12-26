@@ -190,7 +190,24 @@ function upsert(refreshToken: string, mc: McSession): StoredAccount {
  * Returns a valid Minecraft session for an account, refreshing tokens when they are close to
  * expiry. Marks the account as needing a new sign-in when Microsoft refuses the refresh token.
  */
-export async function getSession(id: string): Promise<{ uuid: string; name: string; accessToken: string; xuid?: string }> {
+interface Session {
+  uuid: string
+  name: string
+  accessToken: string
+  xuid?: string
+}
+const renewing = new Map<string, Promise<Session>>()
+
+/** A valid Minecraft session. Several askers at once share one renewal instead of signing in side by side. */
+export function getSession(id: string): Promise<Session> {
+  const now = renewing.get(id)
+  if (now) return now
+  const p = readSession(id).finally(() => renewing.delete(id))
+  renewing.set(id, p)
+  return p
+}
+
+async function readSession(id: string): Promise<Session> {
   const s = load()
   const a = s.accounts.find((x) => x.id === id)
   if (!a) throw new AuthError('Account not found. Add it again.', 'missing')
@@ -266,7 +283,8 @@ export async function xboxOf(id: string): Promise<{ xuid?: string; gamertag?: st
 export async function refreshProfile(id: string): Promise<Account> {
   const sess = await getSession(id)
   const profile = await getProfile(sess.accessToken)
-  const a = load().accounts.find((x) => x.id === id)!
+  const a = load().accounts.find((x) => x.id === id)
+  if (!a) throw new AuthError('This account was removed.', 'missing')
   if (profile) {
     a.profile = profile
     a.name = profile.name

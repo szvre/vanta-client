@@ -5,6 +5,7 @@ import { join as pathJoin } from 'path'
 import type { P2PState } from '@shared/types'
 import { emit, toast } from '../core/events'
 import { logger, errorText } from '../core/log'
+import { mainWindow } from '../core/windows'
 import { p2pCall, onP2PSignal, onSocialOnline } from '../social'
 import { pingServer } from '../servers'
 import { setTunnelActive } from '../performance/quiet'
@@ -167,6 +168,7 @@ async function fromWorker(m: Msg): Promise<void> {
       if (m.state === 'failed' || m.state === 'closed') {
         for (const s of hostSockets.get(m.sid)?.values() ?? []) s.destroy()
         hostSockets.delete(m.sid)
+        if (joined?.sid !== m.sid) toWorker({ t: 'end', sid: m.sid }) // or failed guests would pile up
         countPlayers()
       }
       break
@@ -213,6 +215,7 @@ export async function stopHosting(): Promise<void> {
   hostSockets.clear()
   publish({ hosting: undefined, players: 0 })
   await p2pCall('/v1/p2p/unhost', {}).catch(() => undefined)
+  if (!mainWindow()) closeIdleWorker()
 }
 
 // The service keeps codes in memory only, so after it restarts or the connection drops, the host
@@ -347,6 +350,11 @@ export async function join(code: string): Promise<string> {
   return address
 }
 
+/** The launcher's window closed: the hidden one must not keep Vanta running when nobody needs it. */
+export function closeIdleWorker(): void {
+  if (!hosting && !joined && worker && !worker.isDestroyed()) worker.destroy()
+}
+
 export async function leave(): Promise<void> {
   if (ownJoin) {
     ownJoin = false
@@ -359,4 +367,5 @@ export async function leave(): Promise<void> {
   j.server.close()
   toWorker({ t: 'end', sid: j.sid })
   publish({ joined: undefined })
+  if (!mainWindow()) closeIdleWorker()
 }

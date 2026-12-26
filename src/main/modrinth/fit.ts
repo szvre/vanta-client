@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, renameSync, unlinkSync } from 'fs'
 import { join } from 'path'
-import type { Instance, ModrinthVersion } from '@shared/types'
+import type { InstalledMod, Instance, ModrinthVersion } from '@shared/types'
 import { downloadFile } from '../core/download'
 import { emit } from '../core/events'
 import { errorText, logger } from '../core/log'
@@ -9,7 +9,7 @@ import { readEntry } from '../core/zip'
 import { getInstance, saveInstance } from '../instances/store'
 import * as api from './api'
 import { fits, parseVersion } from './fabricver'
-import { contentDir, isCompatible, listInstalled, loadersFor } from './mods'
+import { contentDir, isCompatible, listInstalled, loadersFor, type ContentType } from './mods'
 
 const log = logger('fit-mods')
 type Rules = Record<string, string | string[]>
@@ -64,6 +64,51 @@ export function chooseVersion(list: ModrinthVersion[], rules: (string | string[]
   return good.find((v) => pinned.includes(v.id)) ?? good.find((v) => v.version_type === 'release') ?? good[0]
 }
 
+/** The rules the other mods have for one mod's version. */
+const rulesFor = (jars: Pick<Jar, 'id' | 'depends' | 'breaks'>[], id: string): { needs: (string | string[])[]; breaks: (string | string[])[] } => ({
+  needs: jars.filter((x) => x.id !== id && x.depends[id] !== undefined).map((x) => x.depends[id]),
+  breaks: jars.filter((x) => x.id !== id && x.breaks[id] !== undefined).map((x) => x.breaks[id])
+})
+
+/** Is this really a step forward? Not when it is older, or a test version in place of a finished one. */
+export function isStepForward(now: ModrinthVersion | undefined, next: ModrinthVersion, inst: Instance, type: ContentType): boolean {
+  if (!now || !isCompatible(now, inst, type)) return true // what is there is made for another Minecraft version
+  if (now.version_type === 'release' && next.version_type !== 'release') return false
+  return Date.parse(next.date_published) > Date.parse(now.date_published)
+}
+
+/** Installed content with the updates that are worth offering: not one that another installed mod can't work with. */
+export async function listWithUpdates(id: string, type: ContentType, fresh: boolean): Promise<InstalledMod[]> {
+  const list = await listInstalled(id, type, fresh ? true : 'known')
+  const some = list.filter((m) => m.updateAvailable)
+  if (!some.length) return list
+  const inst = getInstance(id)
+  const ids = some.flatMap((m) => [m.versionId, m.updateAvailable!.versionId]).filter((v): v is string => !!v)
+  const infos = await versionInfos(ids).catch(() => new Map<string, ModrinthVersion>())
+  const jars = type === 'mod' && inst.loader === 'fabric' ? await readAll(contentDir(inst, 'mod')) : []
+  for (const m of some) {
+    const next = infos.get(m.updateAvailable!.versionId)
+    if (!next) continue
+    const jar = jars.find((j) => j.file === m.fileName)
+    const guess = jar && guessVersion(next, inst.mcVersion)
+    const rules = jar && rulesFor(jars, jar.id)
+    const clash = guess && rules && (rules.needs.some((r) => fits(r, guess) === false) || rules.breaks.some((r) => fits(r, guess) === true))
+    if (clash || !isStepForward(m.versionId ? infos.get(m.versionId) : undefined, next, inst, type)) m.updateAvailable = undefined
+  }
+  return list
+}
+
+/** A version on Modrinth never changes, so each is asked for once. */
+const infoCache = new Map<string, ModrinthVersion>()
+async function versionInfos(ids: string[]): Promise<Map<string, ModrinthVersion>> {
+  const ask = [...new Set(ids)].filter((i) => !infoCache.has(i))
+  if (ask.length) for (const v of await api.versions(ask)) infoCache.set(v.id, v)
+  return infoCache
+}
+
+const inUse = (e: unknown): boolean => /^(EBUSY|EPERM|EACCES)\b/.test(errorText(e))
+const LATER = 'Some mods need another version. Vanta changes them when you start the game again.'
+
 const busy = new Map<string, Promise<void>>()
 
 /**
@@ -73,7 +118,7 @@ const busy = new Map<string, Promise<void>>()
  * while the other one is there (VulkanMod replaces Sodium). Mods the player chose are never removed.
  */
 export function fitMods(id: string, say: (line: string) => void = () => {}): Promise<void> {
-  const p = (busy.get(id) ?? Promise.resolve()).then(() => run(id, say)).catch((e) => say(`Mods not checked: ${errorText(e)}`))
+  const p = (busy.get(id) ?? Promise.resolve()).then(() => run(id, say)).catch((e) => say(inUse(e) ? LATER : `Mods not checked: ${errorText(e)}`))
   busy.set(id, p)
   return p.finally(() => busy.get(id) === p && busy.delete(id))
 }
@@ -150,13 +195,18 @@ async function run(id: string, say: (line: string) => void): Promise<void> {
         unlinkSync(join(dir, temp))
         throw new Error('no version suits all of them')
       }
-      unlinkSync(join(dir, j.file))
+      try {
+        unlinkSync(join(dir, j.file))
+      } catch (e) {
+        unlinkSync(join(dir, temp)) // the game is open and holds the old file: nothing changes until the next start
+        throw e
+      }
       renameSync(join(dir, temp), safeJoin(dir, f.filename))
       jars[jars.indexOf(j)] = { ...got, file: f.filename }
       changed = true
       say(`${j.name} ${j.version} changed to ${got.version}, which ${who} needs`)
     } catch (e) {
-      say(`${who} may not start with ${j.name} ${j.version}: ${errorText(e)}`)
+      say(inUse(e) ? LATER : `${who} may not start with ${j.name} ${j.version}: ${errorText(e)}`)
     }
   }
 

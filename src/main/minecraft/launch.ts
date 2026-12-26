@@ -2,7 +2,7 @@ import { execFile, spawn, type ChildProcess } from 'child_process'
 import { app } from 'electron'
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join } from 'path'
-import { constants, setPriority } from 'os'
+import { constants, cpus, setPriority } from 'os'
 import type { GameSession, Instance } from '@shared/types'
 import { emit, runningTasks, Task, toast } from '../core/events'
 import { logger, redact, errorText } from '../core/log'
@@ -17,7 +17,7 @@ import { Log4jParser } from './log4j'
 import { ensureRuntime, probeJava } from '../java/runtime'
 import { getAccounts, getSession, msaClientId, refreshProfile } from '../auth/accounts'
 import { getSettings, menuFile } from '../settings'
-import { profileJvmArgs, profileUsesHighPriority } from '../performance/profiles'
+import { compilerArgs, profileJvmArgs, profileUsesHighPriority } from '../performance/profiles'
 import { setBackgroundQuiet, setLauncherQuiet } from '../performance/quiet'
 import { ensureVantaMod, removeVantaMod } from '../vanta/mod'
 import { ensureDefaultMods } from '../performance/defaults'
@@ -36,6 +36,8 @@ interface Running {
   proc?: ChildProcess
   tail: string[]
   stopRequested: boolean
+  /** Minecraft logged that it is closing: it is saving the world now */
+  closing?: boolean
   /** a server this game was asked to join, until it is in (or could not get in) */
   joining?: { address: string; name: string; connecting: boolean; pushed: boolean }
 }
@@ -51,15 +53,28 @@ function update(r: Running, patch: Partial<GameSession>): void {
   emit('game', r.session)
   onGameSession(r.session)
   setLauncherQuiet([...running.values()].some((x) => x.session.status === 'launching' || x.session.status === 'running'))
-  void setBackgroundQuiet([...running.values()].some((x) => x.session.status === 'running'), getSettings().quietBackground ?? true)
+  void setBackgroundQuiet([...running.values()].some((x) => x.session.status === 'running'), getSettings().quietBackground ?? false)
 }
 
 function consoleLine(instanceId: string, stream: 'out' | 'err' | 'vanta', text: string): void {
   emit('console', { instanceId, stream, text: redact(text), time: Date.now() })
 }
 
-/** Downloads/repairs everything an instance needs. `deep` re-hashes every file. */
-export async function installInstance(id: string, deep = false): Promise<Instance> {
+const installs = new Map<string, Promise<Instance>>()
+
+/** The install that is running for this instance, if any. */
+export const installOf = (id: string): Promise<Instance> | undefined => installs.get(id)
+
+/** Downloads/repairs everything an instance needs. `deep` re-hashes every file. One at a time per instance. */
+export function installInstance(id: string, deep = false): Promise<Instance> {
+  const now = installs.get(id)
+  if (now && !deep) return now
+  const p: Promise<Instance> = (now ? now.catch(() => undefined).then(() => install(id, deep)) : install(id, deep)).finally(() => installs.get(id) === p && installs.delete(id))
+  installs.set(id, p)
+  return p
+}
+
+async function install(id: string, deep: boolean): Promise<Instance> {
   const inst = getInstance(id)
   const task = new Task(`${deep ? 'Repairing' : 'Installing'} ${inst.name}`, { instanceId: id })
   try {
@@ -248,6 +263,7 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
   // the launch mode also picks the in-game Performance mode (read by the Vanta mod at start)
   const gameMode = profile === 'competitive' || profile === 'high-fps' ? 'high' : profile === 'balanced' ? 'latency' : ''
   const extraJvm = [...profileJvmArgs(profile, javaMajor), ...(gameMode ? [`-Dvanta.perfMode=${gameMode}`] : []), ...splitArgs(settings.defaultJvmArgs), ...splitArgs(inst.jvmArgs)]
+  extraJvm.unshift(...compilerArgs(cpus().length, extraJvm))
   extraJvm.push(`-Dvanta.launcher=${app.getVersion()}`, `-Dvanta.instance=${inst.id}`, `-Dvanta.skins=${paths.skins()}`, `-Dvanta.menu=${menuFile()}`)
   const service = serviceUrl()
   if (service) extraJvm.push(`-Dvanta.service=${service}`)
@@ -303,7 +319,10 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
           update(r, { status: 'running' })
         }
         // Minecraft logs "Stopping!" when it starts to quit (Quit Game, window X, or Vanta's Stop)
-        if (r.session.status === 'running' && /\bStopping!$/.test(text.trim())) update(r, { status: 'stopping' })
+        if (/\bStopping!$/.test(text.trim())) {
+          r.closing = true
+          if (r.session.status === 'running') update(r, { status: 'stopping' })
+        }
       }
     }
   }
@@ -364,7 +383,8 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
 /**
  * Stops an instance. While it is still preparing (downloads, Java), the launch is cancelled.
  * A running game is asked to close its window first, which lets Minecraft save the world;
- * if it is still running after 8 seconds (or is still loading), the process is ended.
+ * a game that doesn't react within 10 seconds (or is still loading) is ended. One that is closing gets
+ * a full minute: ending it while it saves would damage the world.
  */
 export function stopGame(id: string): void {
   const r = running.get(id)
@@ -391,7 +411,13 @@ export function stopGame(id: string): void {
   // graceful: close the game window like clicking X (Minecraft saves and quits)
   const ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$p = Get-Process -Id ${proc.pid} -ErrorAction SilentlyContinue; if ($p) { [void]$p.CloseMainWindow() }`], { windowsHide: true })
   ps.once('error', kill)
-  setTimeout(kill, 8000)
+  const asked = Date.now()
+  const watch = setInterval(() => {
+    if (proc.exitCode !== null || proc.signalCode !== null) return clearInterval(watch)
+    if (Date.now() - asked < (r.closing ? 60000 : 10000)) return
+    clearInterval(watch)
+    kill()
+  }, 500)
 }
 
 export function clearSession(id: string): void {

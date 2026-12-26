@@ -65,6 +65,7 @@ export const paths = {
   instances: () => sub('instances'),
   cache: () => sub('cache'),
   thumbs: () => sub('cache', 'thumbs'),
+  textures: () => sub('cache', 'textures'),
   skins: () => sub('skins'),
   logs: () => sub('logs'),
   temp: () => sub('cache', 'tmp'),

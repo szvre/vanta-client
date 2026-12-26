@@ -23,7 +23,6 @@ import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import com.google.gson.JsonParser;
 import net.minecraft.client.multiplayer.ServerData;
-import net.minecraft.client.multiplayer.ServerList;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -103,6 +102,17 @@ public final class MainMenu {
 
 	/** Minecraft's own main menu, with nothing of Vanta on it. The game menu keeps its Vanta buttons. */
 	public static boolean original() { return STYLES.get(styleIndex()).id().equals("original"); }
+
+	/** Minecraft's moving background picture. */
+	public static final Identifier PANORAMA = Identifier.withDefaultNamespace("textures/gui/title/background/panorama");
+	/** How it was loaded last (see PanoramaMixin). */
+	public static volatile boolean panoramaIsGrey;
+	public static boolean greyPanorama() { return active() && STYLES.get(styleIndex()).id().equals("mono"); }
+	/** Loads the background again when it has to lose its colours, or get them back. */
+	public static void syncPanorama() {
+		if (panoramaIsGrey == greyPanorama()) return;
+		Minecraft.getInstance().getTextureManager().registerAndLoad(PANORAMA, new net.minecraft.client.renderer.texture.CubeMapTexture(PANORAMA));
+	}
 
 	/**
 	 * Mod Menu puts a button on the title screen and the game menu. Vanta's designs have their own, and
@@ -348,20 +358,8 @@ public final class MainMenu {
 		return i;
 	}
 
-	/** The server you were on last: its name from your server list, or its address. */
-	private ServerData lastServer() {
-		String ip = mc.options.lastMpIp;
-		if (ip == null || ip.isBlank() || multiplayerOff != null) return null;
-		try {
-			ServerList l = new ServerList(mc);
-			l.load();
-			ServerData d = l.get(ip);
-			if (d != null) return d;
-		} catch (RuntimeException ignored) {
-			// no readable list: the address alone will do
-		}
-		return new ServerData(ip, ip, ServerData.Type.OTHER);
-	}
+	/** The server you played on last, whichever way you joined it. */
+	private ServerData lastServer() { return multiplayerOff != null ? null : com.vantaclient.util.LastServer.get(mc); }
 	private void join(ServerData d) {
 		ConnectScreen.startConnecting(screen, mc, ServerAddress.parseString(d.ip), d, false, null);
 	}
@@ -680,11 +678,15 @@ public final class MainMenu {
 	}
 
 	// ---------------- F: black and white ----------------
+	private static final int INK = 0xF00D0E10;
 	private void mono() {
 		int cx = W / 2;
 		back = g -> {
-			g.fill(0, -top, W + 2, H + top + 2, 0xD6000000);
-			spot(g, cx - 800, 40, 1600, 900, 0x8C000000);
+			// the world behind it is grey too (syncPanorama): dark, but still there, and black towards the top
+			g.fill(0, -top, W + 2, H + top + 2, 0xB4060607);
+			g.fillGradient(0, -top, W + 2, 420, 0xD0000000, 0x00000000);
+			g.fillGradient(0, H - 300, W + 2, H + top + 2, 0x00000000, 0x90000000);
+			spot(g, cx - 800, 100, 1600, 860, 0x66000000);
 			word(g, true, cx - 316, 318 - up, 632, 0xFFFFFFFF);
 		};
 		Painter solid = (g, x, y, w, h, hv) -> {
@@ -692,8 +694,8 @@ public final class MainMenu {
 			spaced(g, "SINGLEPLAYER", x + w / 2f, y + h / 2f, 17, 0xFF000000);
 		};
 		Painter line = (g, x, y, w, h, hv) -> {
-			if (hv > 0.02f) g.fill(x, y, x + w, y + h, Ui.alpha(0xFFFFFFFF, Math.round(255 * hv)));
-			Ui.pixelOutline(g, x, y, w, h, 0, 0x66FFFFFF);
+			g.fill(x, y, x + w, y + h, Ui.mix(INK, 0xFFFFFFFF, hv));
+			Ui.pixelOutline(g, x, y, w, h, 0, 0x2EFFFFFF);
 			spaced(g, "MULTIPLAYER", x + w / 2f, y + h / 2f, 17, Ui.mix(0xFFFFFFFF, 0xFF000000, hv));
 		};
 		add(cx - 402, 512 - up, 393, 70, "Singleplayer", solid, this::single);
@@ -702,24 +704,25 @@ public final class MainMenu {
 		Runnable[] r = {this::mods, this::wardrobe, this::friends, this::photos, this::options, this::quit};
 		float all = 0;
 		for (String s : n) all += width(s, 18, false) + 52;
-		int x = Math.round(cx - all / 2);
+		int gap = Math.max(6, Math.round((804 - all) / (n.length - 1))); // as wide as the two buttons above
+		int x = Math.round(cx - (all + gap * (n.length - 1)) / 2);
 		for (int i = 0; i < n.length; i++) {
 			String s = n[i];
 			int w = Math.round(width(s, 18, false)) + 52;
-			add(x, 618 - up, w, 50, s, (g, xx, yy, ww, hh, hv) -> {
-				text(g, s, xx + 26, yy + 25, 18, Ui.mix(0xFFB8B8B8, 0xFFFFFFFF, hv), false);
-				int lw = Math.round((ww - 52) * hv);
-				g.fill(xx + ww / 2 - lw / 2, yy + 41, xx + ww / 2 - lw / 2 + lw, yy + 43, 0xFFFFFFFF);
+			add(x, 600 - up, w, 56, s, (g, xx, yy, ww, hh, hv) -> {
+				g.fill(xx, yy, xx + ww, yy + hh, Ui.mix(INK, 0xFF26272A, hv));
+				Ui.pixelOutline(g, xx, yy, ww, hh, 0, Ui.mix(0x1EFFFFFF, 0x70FFFFFF, hv));
+				text(g, s, xx + 26, yy + hh / 2f, 18, Ui.mix(0xFFD6D6D8, 0xFFFFFFFF, hv), false);
 			}, r[i]);
-			x += w;
+			x += w + gap;
 		}
 		ServerData last = lastServer();
 		if (last != null) {
 			String s = "Rejoin " + fit(last.name, 17, false, 420);
 			int w = Math.round(width(s, 17, false)) + 60;
-			add(cx - w / 2, 700 - up, w, 48, s, (g, xx, yy, ww, hh, hv) -> {
-				icon(g, "play", xx + 20, yy + 24, 17, Ui.mix(0xFF808080, 0xFFFFFFFF, hv));
-				text(g, s, xx + 40, yy + 24, 17, Ui.mix(0xFF909090, 0xFFFFFFFF, hv), false);
+			add(cx - w / 2, 684 - up, w, 48, s, (g, xx, yy, ww, hh, hv) -> {
+				icon(g, "play", xx + 20, yy + 24, 17, Ui.mix(0xFF9A9A9C, 0xFFFFFFFF, hv));
+				text(g, s, xx + 40, yy + 24, 17, Ui.mix(0xFFB4B4B6, 0xFFFFFFFF, hv), false);
 			}, () -> join(last));
 		}
 		add(48, 48, 180, 44, "Vanta menu", (g, xx, yy, w, h, hv) -> {

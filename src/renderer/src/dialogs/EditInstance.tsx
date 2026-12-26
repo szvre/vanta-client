@@ -8,7 +8,7 @@ import { Modal, Seg, Slider, Toggle } from '../components/ui'
 import { BlockIcon, BUILTIN_ICONS, InstanceIcon } from '../components/InstanceIcon'
 
 export function EditInstance({ inst }: { inst: Instance }) {
-  const { closeModal, info, run, refreshInstances, settings } = useStore()
+  const { closeModal, info, run, notify, refreshInstances, settings } = useStore()
   const [name, setName] = useState(inst.name)
   const [mem, setMem] = useState(inst.memoryMb ?? settings?.defaultMemoryMb ?? 4096)
   const [jvm, setJvm] = useState(inst.jvmArgs ?? '')
@@ -128,6 +128,7 @@ export function EditInstance({ inst }: { inst: Instance }) {
               if (!f) return
               const probe = await api.probeJava(f)
               if (probe) setJava(f)
+              else notify('error', 'That is not a working Java', 'Pick the java.exe or javaw.exe in the bin folder of a Java installation.')
             }}
           >
             <FolderOpen size={13} /> Browse for java.exe

@@ -146,6 +146,13 @@ export function startFps(): void {
         }
       })
       p.stderr?.on('data', (b: Buffer) => (errText += b.toString('utf8')))
+      p.on('error', (e) => {
+        if (proc === p) proc = undefined
+        state = 'failed'
+        failedAt = Date.now()
+        message = e.message
+        log.warn(`PresentMon: ${e.message}`)
+      })
       p.on('exit', (code) => {
         if (proc === p) proc = undefined
         frames.length = 0

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'fs'
+import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { DEFAULT_SETTINGS, THEMES, christmasSeason, MENU_DESIGNS, type Settings } from '@shared/types'
 import { paths } from './core/paths'
@@ -25,6 +25,11 @@ export function getSettings(): Settings {
       if (current.language !== 'de') current.language = 'en'
     } catch (e) {
       log.error('settings.json is unreadable; using defaults', e)
+      try {
+        copyFileSync(f, `${f}.unreadable`) // the next change writes over it
+      } catch {
+        /* nothing more to do */
+      }
     }
   }
   return current

@@ -44,8 +44,14 @@ export function setLauncherQuiet(want: boolean): void {
  * audio tools, overlays, Windows itself and the game.
  */
 const KEEP = /^(discord.*|medal.*|obs\d*|obs64|streamlabs.*|nvcontainer|nvidia.*|nvsphelper64|shadowplay.*|amdrs.*|radeon.*|xboxgamebar.*|gamebar.*|teamspeak.*|ts3client.*|mumble.*|guilded.*|slack|teams|ms-teams|zoom|skype.*|spotify|voicemeeter.*|vb-audio.*|steelseries.*|lghub.*|razer.*|icue|wallpaper.*|explorer|dwm|ctfmon|textinputhost|searchhost|startmenuexperiencehost|shellexperiencehost|sihost|taskmgr|java|javaw|vanta client|electron|node|minecraft.*|playit.*|powershell|conhost|cmd|windowsterminal|openconsole|claude)$/i
+/**
+ * Windows' own helpers. Some of them bring the picture to the screen or record it: with a lower priority
+ * the game was drawn hundreds of times a second while the picture stood still for 0.2-0.3 s at a time.
+ */
+const WINDOWS = /^(svchost|runtimebroker|dllhost|taskhostw|rundll32|conhost|csrss|winlogon|fontdrvhost|audiodg|wudfhost|shellhost|applicationframehost|backgroundtaskhost|systemsettings.*|snippingtool|screenclippinghost|screensketch|gameinput.*|gamebar.*|gamingservices.*|crossdevice.*|widget.*|lockapp|smartscreen|securityhealth.*|useroobebroker|dataexchangehost|unsecapp|nv.*)$/i
 
 const lowered = new Map<number, number>() // pid -> priority before
+let lower = false
 
 /**
  * While a game runs, the user's other programs that are at normal priority drop to below-normal,
@@ -54,7 +60,8 @@ const lowered = new Map<number, number>() // pid -> priority before
  */
 export async function setBackgroundQuiet(on: boolean, enabled: boolean): Promise<void> {
   if (process.platform !== 'win32') return
-  if (!on || !enabled) {
+  lower = on && enabled
+  if (!lower) {
     if (lowered.size === 0) return
     let n = 0
     for (const [pid, prio] of lowered) {
@@ -76,12 +83,13 @@ export async function setBackgroundQuiet(on: boolean, enabled: boolean): Promise
   )
   const own = new Set(app.getAppMetrics().map((m) => m.pid))
   const { getPriority } = await import('os')
+  if (!lower) return // the game closed while Windows was listing the programs
   for (const line of out.split(/\r?\n/)) {
     const m = /^"([^"]+)","(\d+)"/.exec(line)
     if (!m) continue
     const name = m[1].replace(/\.exe$/i, '')
     const pid = Number(m[2])
-    if (pid <= 4 || own.has(pid) || KEEP.test(name)) continue
+    if (pid <= 4 || own.has(pid) || KEEP.test(name) || WINDOWS.test(name)) continue
     try {
       const prio = getPriority(pid)
       if (prio !== constants.priority.PRIORITY_NORMAL) continue // only programs at normal priority

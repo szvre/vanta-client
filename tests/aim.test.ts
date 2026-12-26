@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => import('./electron-mock'))
-import { AIM_DEFAULTS, area, degreesPerCount, recordKey, score, spawn, step, target, type AimConfig, type AimMove, type Orb } from '../src/renderer/src/lib/aim'
+import { AIM_DEFAULTS, area, countsAsShot, degreesPerCount, recordKey, score, spawn, step, target, type AimConfig, type AimMove, type Orb } from '../src/renderer/src/lib/aim'
 import { parseMouse } from '../src/main/instances/aim'
 
 /** The same numbers every time. */
@@ -46,6 +46,31 @@ describe('aim trainer', () => {
           if (move !== 'still' && move !== 'shrink') expect(far / 60).toBeGreaterThan(speed * 0.55) // soft turns cost some of it at 12 m/s
         }
     })
+  it('a double click on an orb is one hit, not a hit and a miss', () => {
+    let shots = 0
+    let hits = 0
+    let pressed = -1e4
+    let hitAt = -1e4
+    const press = (t: number, hit: boolean): void => {
+      if (countsAsShot(hit, t - pressed, t - hitAt)) {
+        shots++
+        if (hit) {
+          hits++
+          hitAt = t
+        }
+      }
+      pressed = t
+    }
+    for (const gap of [8, 60, 120]) for (let i = 0; i < 10; i++) {
+      press(gap * 1e5 + i * 700, true)
+      press(gap * 1e5 + i * 700 + gap, false)
+    }
+    expect([hits, shots]).toEqual([30, 30])
+    press(5e7, false) // real misses still count
+    press(5e7 + 300, false)
+    press(5e7 + 400, false)
+    expect([hits, shots]).toEqual([30, 33])
+  })
   it('a player jumps as high as in the game', () => {
     const r = rnd(3)
     const cfg: AimConfig = { ...AIM_DEFAULTS, move: 'player', speed: 5.6 }

@@ -188,6 +188,11 @@ export async function start(port: number, name: string): Promise<string> {
   if (!agent || agentFor !== port) {
     stopAgent()
     const p = spawn(exe, ['--secret-path', secretFile(), '--ipc', 'stdio', '--log-path', join(dir(), 'playitd.log')], { windowsHide: true })
+    p.stdin.on('error', () => {}) // it ended by itself just before Vanta stopped it
+    p.on('error', (e) => {
+      log.warn(`playitd: ${e.message}`)
+      if (agent === p) agent = undefined
+    })
     p.stdout.on('data', () => undefined) // stdio IPC messages; Vanta only needs it running
     p.stderr.on('data', (b: Buffer) => log.info(b.toString('utf8').trim().slice(0, 300)))
     p.on('exit', (code) => {

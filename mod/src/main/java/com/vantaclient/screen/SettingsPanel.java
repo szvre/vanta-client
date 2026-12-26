@@ -255,15 +255,13 @@ public final class SettingsPanel {
 
 	private void dragNum(double mx) {
 		float t = (float) ((mx - dragX) / dragW);
-		dragging.set(dragging.clamp(dragging.min + (dragging.max - dragging.min) * Math.max(0, Math.min(1, t))));
-		onChange.run();
+		dragging.set(dragging.clamp(dragging.min + (dragging.max - dragging.min) * Math.max(0, Math.min(1, t)))); // saved when the click ends, not on every mouse move
 	}
 
 	private void dragAlpha(double mx) {
 		float t = (float) Math.max(0, Math.min(1, (mx - alphaX) / alphaW));
 		int a = Math.round(t * 255);
 		dragAlpha.set((dragAlpha.get() & 0x00FFFFFF) | (a << 24));
-		onChange.run();
 	}
 
 	public boolean mouseDragged(double mx, double my) {

@@ -65,8 +65,8 @@ public final class VantaOnline {
 		for (PlayerInfo p : players) ids.add(p.getProfile().id());
 		int hash = ids.hashCode();
 		long now = System.currentTimeMillis();
-		if (hash == lastHash && now - lastAsk < 60_000) return;
-		if (now - lastAsk < 20_000) return;
+		if (hash == lastHash && now - lastAsk < 180_000) return;
+		if (now - lastAsk < 60_000) return; // the service counts requests per day
 		lastAsk = now;
 		lastHash = hash;
 		if (ids.size() <= 1) return;

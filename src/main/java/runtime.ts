@@ -48,13 +48,21 @@ export async function ensureRuntime(
   component: string,
   opts: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void } = {}
 ): Promise<string> {
-  const index = await getJson<Record<string, Record<string, RuntimeEntry[]>>>(RUNTIME_INDEX)
+  const dir = join(paths.runtimes(), component)
+  const marker = join(dir, '.vanta-runtime')
+  const installed = existsSync(marker) && existsSync(runtimeJava(component))
+  let index: Record<string, Record<string, RuntimeEntry[]>>
+  try {
+    index = await getJson(RUNTIME_INDEX, installed ? { retries: 1, timeoutMs: 8000 } : {})
+  } catch (e) {
+    if (!installed || opts.signal?.aborted) throw e
+    log.warn(`could not check for a newer Java, using the installed one: ${String(e)}`)
+    return runtimeJava(component)
+  }
   const entries = index[platformKey()]?.[component]
   if (!entries || entries.length === 0) throw new Error(`Mojang has no Java runtime "${component}" for this platform`)
   const entry = entries[0]
-  const dir = join(paths.runtimes(), component)
-  const marker = join(dir, '.vanta-runtime')
-  if (existsSync(marker) && readFileSync(marker, 'utf8').trim() === entry.manifest.sha1 && existsSync(runtimeJava(component))) {
+  if (installed && readFileSync(marker, 'utf8').trim() === entry.manifest.sha1) {
     return runtimeJava(component)
   }
   log.info(`installing Java runtime ${component} ${entry.version.name}`)

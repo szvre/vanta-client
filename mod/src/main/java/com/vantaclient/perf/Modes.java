@@ -25,6 +25,53 @@ public final class Modes {
 		return Math.max(30, Math.min(250, Math.round(hz / 10f) * 10)); // your refresh rate (the limit moves in steps of 10)
 	}
 
+	private static long hzAt;
+	private static int hz = 60;
+
+	/**
+	 * The frame limit in the main menu and the menus you open from it: the screen's refresh rate instead of
+	 * Minecraft's 60, never more than the player's own limit. Loading and connecting stay at 60, so nothing
+	 * takes time away from them.
+	 */
+	public static int menuLimit(Minecraft mc, int minecrafts, int players) {
+		if (mc.level != null) forgetMenu();
+		if (minecrafts != 60 || players <= 60 || mc.level != null || mc.getOverlay() != null || !mc.isWindowActive()) return minecrafts;
+		if (!(mc.screen instanceof net.minecraft.client.gui.screens.TitleScreen) && (mc.screen == null || !mc.screen.shouldCloseOnEsc())) return minecrafts;
+		long now = System.nanoTime();
+		if (hzAt == 0 || now - hzAt > 1_000_000_000L) { // the window may have moved to another screen
+			hzAt = now;
+			hz = Math.max(60, mc.getWindow().getRefreshRate());
+			reachable(mc.getFps(), Math.min(players, hz));
+		}
+		return Math.min(players, menuMost > 0 ? Math.min(hz, menuMost) : hz);
+	}
+
+	private static int menuMost, missed; // 0 = not limited
+	private static int again = 10, held; // seconds until full speed is tried again, and how many have passed
+
+	/**
+	 * Once a second in the menus: a graphics card that can't keep up with the screen for three seconds gets a
+	 * limit it reaches with a fifth to spare, never below Minecraft's 60, instead of working at 100 % in a menu.
+	 * It may only have been busy (the first seconds after the start), so full speed is tried again after 10 seconds,
+	 * then after 20, 40 and so on.
+	 */
+	public static int reachable(int fps, int wanted) {
+		int now = menuMost > 0 ? Math.min(wanted, menuMost) : wanted;
+		if (menuMost > 0 && ++held >= again) {
+			again = Math.min(600, again * 2);
+			menuMost = missed = held = 0;
+			return wanted;
+		}
+		if (fps >= now * 0.85f || now <= 60) missed = 0;
+		else if (++missed >= 3) {
+			missed = held = 0;
+			menuMost = now = Math.max(60, Math.min(now, Math.round(fps * 0.08f) * 10));
+		}
+		return now;
+	}
+
+	public static void forgetMenu() { menuMost = missed = held = 0; again = 10; }
+
 	public static boolean highLook(Minecraft mc) {
 		var o = mc.options;
 		return o.cloudStatus().get() == CloudStatus.OFF && o.particles().get() != ParticleStatus.ALL && !o.entityShadows().get();

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import type { InstallPlan, InstallPlanItem, InstalledMod, Instance, ModrinthVersion } from '@shared/types'
 import { downloadFile, hashFile } from '../core/download'
@@ -47,6 +47,9 @@ function primaryFile(v: ModrinthVersion) {
 
 interface IndexEntry {
   sha1: string
+  /** the file this was read from: a different one under the same name is looked at again */
+  size?: number
+  mtime?: number
   projectId?: string
   versionId?: string
   title?: string
@@ -54,31 +57,50 @@ interface IndexEntry {
   iconUrl?: string | null
   dependsOn?: string[]
   incompatible?: string[]
+  /** what the file says about itself, for files Modrinth doesn't know */
+  local?: { name?: string; version?: string }
   /** checked with Modrinth (even if unknown there) */
   checked?: boolean
 }
 
 type ModIndex = Record<string, IndexEntry> // file name (without .disabled) -> entry
 
-function indexPath(inst: Instance): string {
+function indexPath(inst: Instance, type: ContentType): string {
   const d = join(instanceDir(inst.id), '.vanta')
   mkdirSync(d, { recursive: true })
-  return join(d, 'mods-index.json')
+  return join(d, type === 'mod' ? 'mods-index.json' : `${type}s-index.json`)
 }
 
-function readIndex(inst: Instance): ModIndex {
+function readIndex(inst: Instance, type: ContentType): ModIndex {
   try {
-    return JSON.parse(readFileSync(indexPath(inst), 'utf8')) as ModIndex
+    return JSON.parse(readFileSync(indexPath(inst, type), 'utf8')) as ModIndex
   } catch {
     return {}
   }
 }
 
-function writeIndex(inst: Instance, idx: ModIndex): void {
-  writeFileSync(indexPath(inst), JSON.stringify(idx, null, 1))
+function writeIndex(inst: Instance, type: ContentType, idx: ModIndex): void {
+  writeFileSync(indexPath(inst, type), JSON.stringify(idx, null, 1))
+}
+
+async function inParallel<T>(items: T[], n: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let next = 0
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+    while (next < items.length) await fn(items[next++])
+  }))
 }
 
 const baseName = (f: string) => f.replace(/\.disabled$/, '')
+
+/** Windows keeps the files of a running game: say so instead of "EBUSY: resource busy or locked". */
+function change(file: string, fn: () => void): void {
+  try {
+    fn()
+  } catch (e) {
+    if (/^(EBUSY|EPERM|EACCES)$/.test((e as NodeJS.ErrnoException).code ?? '')) throw new Error(`${baseName(file)} is in use. Close Minecraft first, then try again.`)
+    throw e
+  }
+}
 
 /** Reads the name/version a jar declares for itself (Fabric, Quilt, Forge/NeoForge). */
 async function localMeta(file: string): Promise<{ name?: string; version?: string }> {
@@ -103,27 +125,51 @@ async function localMeta(file: string): Promise<{ name?: string; version?: strin
   return {}
 }
 
+/** Answers of the update check: asked again after 10 minutes, or after a minute when Modrinth could not be reached. */
+const updateAnswers = new Map<string, { until: number; version?: ModrinthVersion }>()
+
+async function findUpdates(inst: Instance, type: ContentType, hashes: string[], fresh: boolean): Promise<Record<string, ModrinthVersion>> {
+  const key = (h: string): string => `${inst.loader} ${inst.mcVersion} ${type} ${h}`
+  const ask = hashes.filter((h) => fresh || !((updateAnswers.get(key(h))?.until ?? 0) > Date.now()))
+  if (ask.length) {
+    try {
+      const got = await api.updatesByHash(ask, loadersFor(inst, type), [inst.mcVersion])
+      for (const h of ask) updateAnswers.set(key(h), { until: Date.now() + 600_000, version: got[h] })
+    } catch (e) {
+      log.warn(`update check failed: ${errorText(e)}`)
+      for (const h of ask) updateAnswers.set(key(h), { until: Date.now() + 60_000, version: updateAnswers.get(key(h))?.version })
+    }
+  }
+  return Object.fromEntries(hashes.flatMap((h) => (updateAnswers.get(key(h))?.version ? [[h, updateAnswers.get(key(h))!.version!]] : [])))
+}
+
 /** Lists installed content, identifying files through Modrinth by hash (cached). */
-export async function listInstalled(instanceId: string, type: ContentType = 'mod', checkUpdates = false): Promise<InstalledMod[]> {
+export async function listInstalled(instanceId: string, type: ContentType = 'mod', checkUpdates: boolean | 'known' = false, quick = false): Promise<InstalledMod[]> {
   const inst = getInstance(instanceId)
   const dir = contentDir(inst, type)
-  const idx = readIndex(inst)
+  const idx = readIndex(inst, type)
   const files = readdirSync(dir).filter((f) => {
     const b = baseName(f)
     return type === 'mod' ? b.endsWith('.jar') : b.endsWith('.zip') || statSync(join(dir, f)).isDirectory()
   })
 
-  // hash new or changed files
-  const unknown: string[] = []
+  // new or changed files: what the index says about them is from another file
+  const changed: { key: string; path: string; size: number; mtime: number }[] = []
   for (const f of files) {
     const p = join(dir, f)
-    if (statSync(p).isDirectory()) continue
+    const st = statSync(p)
+    if (st.isDirectory()) continue
     const key = baseName(f)
-    if (!idx[key]) {
-      idx[key] = { sha1: await hashFile(p, 'sha1') }
-    }
-    if (!idx[key].checked) unknown.push(idx[key].sha1)
+    const mtime = Math.round(st.mtimeMs)
+    if (!idx[key] || idx[key].size !== st.size || idx[key].mtime !== mtime) changed.push({ key, path: p, size: st.size, mtime })
   }
+  if (quick) for (const c of changed) delete idx[c.key]
+  else
+    await inParallel(changed, 6, async (c) => {
+      const sha1 = await hashFile(c.path, 'sha1')
+      idx[c.key] = { ...(idx[c.key]?.sha1 === sha1 ? idx[c.key] : { sha1 }), size: c.size, mtime: c.mtime }
+    })
+  const unknown = quick ? [] : [...new Set(Object.entries(idx).filter(([k, e]) => !e.checked && files.some((f) => baseName(f) === k)).map(([, e]) => e.sha1))]
   if (unknown.length) {
     try {
       const found = await api.versionsByHash(unknown)
@@ -150,25 +196,32 @@ export async function listInstalled(instanceId: string, type: ContentType = 'mod
       log.warn(`could not identify mods on Modrinth: ${errorText(e)}`)
     }
   }
-  // drop entries for removed files
-  for (const k of Object.keys(idx)) if (!files.some((f) => baseName(f) === k)) delete idx[k]
-  writeIndex(inst, idx)
-
-  let updates: Record<string, ModrinthVersion> = {}
-  if (checkUpdates) {
-    const hashes = Object.values(idx).filter((e) => e.projectId).map((e) => e.sha1)
-    try {
-      updates = await api.updatesByHash(hashes, loadersFor(inst, type), [inst.mcVersion])
-    } catch (e) {
-      log.warn(`update check failed: ${errorText(e)}`)
+  // names of files Modrinth doesn't know come out of the file itself, once
+  const names: Record<string, { name?: string; version?: string }> = {}
+  await inParallel(files, 6, async (f) => {
+    const e = idx[baseName(f)]
+    if (e?.title || type !== 'mod') return
+    if (e?.local) names[f] = e.local
+    else {
+      const p = join(dir, f)
+      if (!statSync(p).isFile()) return
+      names[f] = await localMeta(p)
+      if (e) e.local = names[f]
     }
+  })
+  if (!quick) {
+    // drop entries for removed files
+    for (const k of Object.keys(idx)) if (!files.some((f) => baseName(f) === k)) delete idx[k]
+    writeIndex(inst, type, idx)
   }
+
+  const updates = checkUpdates ? await findUpdates(inst, type, Object.values(idx).filter((e) => e.projectId).map((e) => e.sha1), checkUpdates === true) : {}
 
   const out: InstalledMod[] = []
   for (const f of files) {
     const p = join(dir, f)
     const e = idx[baseName(f)]
-    const meta = e?.title ? {} : statSync(p).isFile() && type === 'mod' ? await localMeta(p) : {}
+    const meta = names[f] ?? {}
     const upd = e ? updates[e.sha1] : undefined
     out.push({
       fileName: f,
@@ -271,7 +324,7 @@ export async function planInstall(instanceId: string, projectId: string, version
   for (const m of installed) {
     if (m.projectId && newIncompat.includes(m.projectId)) plan.conflicts.push(`${m.name} is marked incompatible with ${plan.items[0]?.title}.`)
   }
-  const idx = readIndex(inst)
+  const idx = readIndex(inst, type)
   for (const e of Object.values(idx)) {
     for (const bad of e.incompatible ?? []) {
       if (newIds.has(bad)) plan.conflicts.push(`Installed ${e.title ?? 'mod'} says it is incompatible with ${plan.items.find((i) => i.projectId === bad)?.title}.`)
@@ -292,25 +345,37 @@ export async function executePlan(instanceId: string, plan: InstallPlan, type: C
   const task = new Task(`Installing ${plan.items[0]?.title ?? 'content'}`, { instanceId })
   try {
     const vers = await api.versions(plan.items.map((i) => i.versionId))
-    const idx = readIndex(inst)
+    const idx = readIndex(inst, type)
+    // the files each item replaces. Checked before anything is downloaded: a running game keeps them,
+    // and the old and the new version side by side would stop the next start
+    const replaces = plan.items.map((item) => {
+      const names = new Set(Object.keys(idx).filter((f) => idx[f].projectId === item.projectId).flatMap((f) => [f, `${f}.disabled`]))
+      if (replaceFile && item.reason !== 'dependency') names.add(replaceFile)
+      return [...names].filter((f) => existsSync(safeJoin(dir, f)))
+    })
+    for (const f of replaces.flat()) {
+      const p = safeJoin(dir, f)
+      change(f, () => {
+        renameSync(p, `${p}.vanta-old`)
+        renameSync(`${p}.vanta-old`, p)
+      })
+    }
     let n = 0
-    for (const item of plan.items) {
+    for (const [i, item] of plan.items.entries()) {
       task.stage(`Downloading ${item.title}`, n++, plan.items.length)
       const v = vers.find((x) => x.id === item.versionId)!
       const f = primaryFile(v)!
-      const dest = safeJoin(dir, f.filename)
+      // a mod that is switched off gets its update and stays off
+      const off = item.reason !== 'dependency' && replaces[i].length > 0 && replaces[i].every((x) => x.endsWith('.disabled'))
+      const name = off ? `${f.filename}.disabled` : f.filename
+      const dest = safeJoin(dir, name)
       await downloadFile({ url: f.url, dest, sha1: f.hashes.sha1, sha512: f.hashes.sha512, size: f.size }, task.signal)
       // verify the installed file
       if ((await hashFile(dest, 'sha1')) !== f.hashes.sha1) throw new Error(`${item.title} failed verification after install`)
       // remove other files of the same project (an update replaces the old jar)
-      for (const [file, e] of Object.entries(idx)) {
-        if (e.projectId === item.projectId && file !== f.filename) {
-          for (const cand of [file, `${file}.disabled`]) {
-            const p = join(dir, cand)
-            if (existsSync(p)) unlinkSync(p)
-          }
-          delete idx[file]
-        }
+      for (const old of replaces[i]) {
+        if (old !== name) change(old, () => rmSync(safeJoin(dir, old), { recursive: true, force: true }))
+        delete idx[baseName(old)]
       }
       idx[f.filename] = {
         sha1: f.hashes.sha1,
@@ -323,16 +388,12 @@ export async function executePlan(instanceId: string, plan: InstallPlan, type: C
         checked: true
       }
     }
-    if (replaceFile && !plan.items.some((i) => i.fileName === replaceFile)) {
-      const p = safeJoin(dir, replaceFile)
-      if (existsSync(p)) unlinkSync(p)
-    }
     const projs = await api.projects(plan.items.map((i) => i.projectId)).catch(() => [])
     for (const e of Object.values(idx)) {
       const p = projs.find((x) => x.id === e.projectId)
       if (p) e.iconUrl = p.icon_url
     }
-    writeIndex(inst, idx)
+    writeIndex(inst, type, idx)
     task.finish()
     emit('mods', { instanceId })
   } catch (e) {
@@ -348,14 +409,14 @@ export function setEnabled(instanceId: string, fileName: string, enabled: boolea
   if (!existsSync(from)) throw new Error('File not found')
   const base = baseName(fileName)
   const to = safeJoin(dir, enabled ? base : `${base}.disabled`)
-  if (from !== to) renameSync(from, to)
+  if (from !== to) change(fileName, () => renameSync(from, to))
   emit('mods', { instanceId })
 }
 
 export function removeContent(instanceId: string, fileName: string, type: ContentType = 'mod'): void {
   const inst = getInstance(instanceId)
   const p = safeJoin(contentDir(inst, type), fileName)
-  if (existsSync(p)) unlinkSync(p)
+  if (existsSync(p)) change(fileName, () => rmSync(p, { recursive: true })) // a pack can be a folder
   emit('mods', { instanceId })
 }
 

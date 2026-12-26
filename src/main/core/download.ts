@@ -5,6 +5,9 @@ import { Readable } from 'stream'
 import { pipeline } from 'stream/promises'
 import { HttpError, isTrustedUrl, request } from './http'
 
+/** A connection that sends nothing for this long is given up and tried again. */
+const STALL_MS = 45000
+
 export interface DownloadItem {
   url: string
   dest: string
@@ -60,12 +63,19 @@ export async function downloadFile(item: DownloadItem, signal?: AbortSignal, onB
       const sha1 = createHash('sha1')
       const sha512 = item.sha512 ? createHash('sha512') : undefined
       const body = Readable.fromWeb(res.body as never)
+      let stall = setTimeout(() => undefined, 0)
+      const alive = (): void => {
+        clearTimeout(stall)
+        stall = setTimeout(() => body.destroy(new Error('The download stopped. Check your internet connection.')), STALL_MS)
+      }
+      alive()
       body.on('data', (chunk: Buffer) => {
+        alive()
         sha1.update(chunk)
         sha512?.update(chunk)
         onBytes?.(chunk.length)
       })
-      await pipeline(body, createWriteStream(tmp), { signal })
+      await pipeline(body, createWriteStream(tmp), { signal }).finally(() => clearTimeout(stall))
       const got1 = sha1.digest('hex')
       if (item.sha1 && got1 !== item.sha1.toLowerCase()) throw new IntegrityError(item.dest, item.sha1, got1)
       if (sha512 && item.sha512) {

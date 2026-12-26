@@ -26,6 +26,7 @@ public final class TextBox {
 		boolean empty = text.isEmpty();
 		String s = empty && !focused ? placeholder : text;
 		int maxW = w - 16;
+		if (empty && !focused) s = Ui.clip(s, maxW); // a hint is read from its start
 		while (Ui.width(s) > maxW && s.length() > 1) s = s.substring(1); // keep the end visible
 		Ui.text(g, s, x + 8, y + (h - 8) / 2, empty && !focused ? Ui.MUTED : Ui.TEXT);
 		if (focused && (System.currentTimeMillis() / 500) % 2 == 0) Ui.rect(g, x + 8 + (empty ? 0 : Ui.width(s)) + 1, y + 5, 1, h - 10, Ui.TEXT);

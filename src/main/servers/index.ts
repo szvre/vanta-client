@@ -204,7 +204,7 @@ export async function pingServer(address: string, timeoutMs = 5000): Promise<Ser
       done(s)
     }
     const timer = setTimeout(() => finish(status ?? { online: false, error: 'No answer (timed out)' }), timeoutMs)
-    sock.once('error', (e) => finish(status ?? { online: false, error: (e as NodeJS.ErrnoException).code === 'ENOTFOUND' ? 'Address not found' : 'Offline or unreachable' }))
+    sock.on('error', (e) => finish(status ?? { online: false, error: (e as NodeJS.ErrnoException).code === 'ENOTFOUND' ? 'Address not found' : 'Offline or unreachable' }))
     sock.connect(port, host, () => {
       const hostBuf = Buffer.from(rawHost, 'utf8')
       const portBuf = Buffer.alloc(2)
@@ -212,8 +212,9 @@ export async function pingServer(address: string, timeoutMs = 5000): Promise<Ser
       sock.write(packet(0x00, varint(767), varint(hostBuf.length), hostBuf, portBuf, varint(1)))
       sock.write(packet(0x00))
     })
-    sock.on('data', (d: Buffer) => {
+    const read = (d: Buffer): void => {
       buf = Buffer.concat([buf, d])
+      if (buf.length > 1 << 20) throw new Error('Too long for a server status')
       for (;;) {
         const len = readVarint(buf, 0)
         if (!len || buf.length < len[1] + len[0]) return
@@ -245,6 +246,14 @@ export async function pingServer(address: string, timeoutMs = 5000): Promise<Ser
           return finish({ ...status, latencyMs: Date.now() - sentPing })
         }
       }
+    }
+    sock.on('data', (d: Buffer) => {
+      try {
+        read(d)
+      } catch {
+        finish(status ?? { online: false, error: 'Bad answer from server' }) // something else listens there
+      }
     })
+    sock.on('close', () => finish(status ?? { online: false, error: 'Offline or unreachable' }))
   })
 }

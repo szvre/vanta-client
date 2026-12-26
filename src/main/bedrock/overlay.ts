@@ -88,6 +88,9 @@ function startHelper(): void {
   writeFileSync(file, helperScript(process.pid))
   const ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file], { windowsHide: true })
   helper = ps
+  seenLeft = seenRight = 0 // a new helper counts from the start
+  ps.on('error', (e) => log.warn(`HUD helper: ${e.message}`))
+  ps.stdin.on('error', () => {}) // it ended just as something was sent to it
   let partial = ''
   ps.stdout.on('data', (b: Buffer) => {
     const lines = (partial + b.toString('utf8')).split(/\r?\n/)

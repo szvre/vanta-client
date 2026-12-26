@@ -33,7 +33,7 @@ public final class TitleLayout {
 		Minecraft mc = Minecraft.getInstance();
 		Supplier<PlayerSkin> lookup = mc.getSkinManager().createLookup(mc.getGameProfile(), false);
 		return () -> {
-			PlayerSkin s = lookup.get();
+			PlayerSkin s = com.vantaclient.skin.LastSkin.orLast(lookup.get());
 			PlayerSkin o = SkinStore.ownOverride();
 			if (o != null) s = new PlayerSkin(o.body(), s.cape(), s.elytra(), o.model(), s.secure());
 			if (com.vantaclient.skin.Capes.officialChanged()) s = new PlayerSkin(s.body(), com.vantaclient.skin.Capes.officialNow(), s.elytra(), s.model(), s.secure());

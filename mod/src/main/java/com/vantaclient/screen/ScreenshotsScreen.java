@@ -424,7 +424,14 @@ public final class ScreenshotsScreen extends Screen {
 			case 0 -> windows("Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $i = [System.Drawing.Image]::FromFile($env:VANTA_FILE); [System.Windows.Forms.Clipboard]::SetImage($i); $i.Dispose()",
 					p, "Copied to the clipboard.");
 			case 1 -> Ui.openFolder(p);
-			case 2 -> { Ui.minimizeGame(); windows("explorer.exe /select,\"$env:VANTA_FILE\"", p, null); }
+			case 2 -> {
+				Ui.minimizeGame();
+				try {
+					new ProcessBuilder("explorer.exe", "/select,", p.toAbsolutePath().toString()).start();
+				} catch (java.io.IOException e) {
+					flash("That didn't work.");
+				}
+			}
 			case 3 -> minecraft.setScreen(new VantaConfirmScreen(this, "Delete screenshot?", p.getFileName() + " goes to the Recycle Bin.", () -> {
 				windows("Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($env:VANTA_FILE, 'OnlyErrorDialogs', 'SendToRecycleBin')", p, null)
 						.thenRun(() -> minecraft.execute(() -> {

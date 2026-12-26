@@ -65,6 +65,16 @@ public final class TitleBar {
 		applied = w;
 	}
 
+	/** Is the window really minimised? Minecraft only remembers the last message about it, which can be wrong. */
+	public static boolean minimised(boolean minecraftSays) {
+		if (hwnd == 0) return minecraftSays;
+		try {
+			return Function.getFunction("user32", "IsIconic").invokeInt(new Object[]{new Pointer(hwnd)}) != 0;
+		} catch (RuntimeException | LinkageError e) {
+			return minecraftSays;
+		}
+	}
+
 	private static void set(int attribute, int value) {
 		Function.getFunction("dwmapi", "DwmSetWindowAttribute").invokeInt(new Object[]{new Pointer(hwnd), attribute, new IntByReference(value), 4});
 	}

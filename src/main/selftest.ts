@@ -18,6 +18,7 @@ import { startSocial } from './social'
 import { spawn } from 'child_process'
 import { appendFileSync, existsSync, readdirSync, renameSync, rmSync } from 'fs'
 import { constants, setPriority } from 'os'
+import { setBackgroundQuiet } from './performance/quiet'
 import type { PerformanceProfileId } from '@shared/types'
 import { profileJvmArgs, profileUsesHighPriority } from './performance/profiles'
 import { join } from 'path'
@@ -94,7 +95,7 @@ async function boot(loader: Loader, mc: string, ingame = false) {
     auth: { name: process.env['VANTA_SELFTEST_NAME'] ?? 'VantaSelfTest', uuid: '00000000000000000000000000000000', accessToken: '0', userType: 'msa' },
     memoryMb: 3072,
     extraJvm: ingame
-      ? [`-Dvanta.selftest=${process.env['VANTA_SELFTEST_MODE'] ?? 'screens'}`, ...(process.env['VANTA_SELFTEST_SERVER'] ? [`-Dvanta.selftest.server=${process.env['VANTA_SELFTEST_SERVER']}`] : []), ...((process.env['VANTA_SELFTEST_JVM'] ?? '').split(' ').filter(Boolean)), `-Dvanta.launcher=${app.getVersion()}`, `-Dvanta.skins=${paths.skins()}`, `-Dvanta.menu=${menuFile()}`, ...(bridge.url ? [`-Dvanta.bridge=${bridge.url}`] : [])]
+      ? [`-Dvanta.selftest=${process.env['VANTA_SELFTEST_MODE'] ?? 'screens'}`, ...(process.env['VANTA_SELFTEST_JVM'] ?? '').split(' ').filter(Boolean), ...(process.env['VANTA_SELFTEST_SERVER'] ? [`-Dvanta.selftest.server=${process.env['VANTA_SELFTEST_SERVER']}`] : []), ...((process.env['VANTA_SELFTEST_JVM'] ?? '').split(' ').filter(Boolean)), `-Dvanta.launcher=${app.getVersion()}`, `-Dvanta.skins=${paths.skins()}`, `-Dvanta.menu=${menuFile()}`, ...(process.env['VANTA_SELFTEST_BRIDGE'] ?? bridge.url ? [`-Dvanta.bridge=${process.env['VANTA_SELFTEST_BRIDGE'] ?? bridge.url}`] : [])]
       : ['-Dvanta.selftest=true'],
     resolution: process.env['VANTA_SELFTEST_MODE'] === 'menus' ? { width: 1920, height: 1080, fullscreen: false } : { width: 960, height: 540, fullscreen: false },
     launcherName: 'vanta-client',
@@ -291,13 +292,16 @@ async function bench(name: string) {
   })
   say(`bench ${name}: vanta ${env['VANTA_BENCH_VANTA'] ?? 'on'}, profile ${profile}, hud ${env['VANTA_BENCH_HUD'] ?? '(as saved)'}`)
   const proc = spawn(java, args, { cwd: gdir, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, VANTA_BRIDGE_TOKEN: bridgeEnv().token } })
-  if (profile !== 'none' && proc.pid && profileUsesHighPriority(profile)) {
+  if (profile !== 'none' && proc.pid && profileUsesHighPriority(profile) && env['VANTA_BENCH_PRIO'] !== 'normal') {
     try {
       setPriority(proc.pid, constants.priority.PRIORITY_ABOVE_NORMAL)
     } catch {
       /* not fatal */
     }
   }
+  // VANTA_BENCH_QUIET=1: other programs get a lower priority while it runs, as in a real launch
+  const quiet = env['VANTA_BENCH_QUIET'] === '1'
+  if (quiet) void setBackgroundQuiet(true, true)
   const result = await new Promise<string>((resolve) => {
     let buf = ''
     const timer = setTimeout(() => resolve('TIMEOUT'), Number(env['VANTA_BENCH_LIMIT'] ?? 600) * 1000)
@@ -322,6 +326,7 @@ async function bench(name: string) {
     proc.stderr.on('data', onLine)
     proc.on('exit', (code) => { clearTimeout(timer); resolve(`EXITED ${code}`) })
   })
+  if (quiet) await setBackgroundQuiet(false, true)
   await new Promise((r) => setTimeout(r, 6000))
   try { proc.kill() } catch { /* gone */ }
   for (const f of readdirSync(modsDir)) if (/^vantabench-.*\.jar$/.test(f)) rmSync(join(modsDir, f))

@@ -36,7 +36,7 @@ public final class VantaConfig {
 	/** Corner roundness of Vanta panels and buttons (0 = square, 1 = normal, 1.5 = round). */
 	public float roundness = 0.75f;
 	/** config format, for one-time migrations */
-	public int configVersion = 2;
+	public int configVersion = 3;
 	/** How see-through Vanta panels are (0.6 - 1). */
 	public float panelOpacity = 0.95f;
 	public boolean cornerLogo = true;
@@ -47,7 +47,9 @@ public final class VantaConfig {
 	/** Minecraft's own Realms button on the classic main menu. */
 	public boolean realmsButton = false;
 	/** Colour of the window's title bar: an index into TitleBar.NAMES. */
-	public int titleBar = 0;
+	public int titleBar = 1;
+	/** In a window, leave room on the graphics card for Windows and other programs. */
+	public boolean windowRoom = true; // "Smooth picture": in fullscreen too since 1.6.9, the name in the file stayed
 	public int titleBarColor = 0xFF14141C;
 	/** How often text HUDs work out their values (per second); drawing is still every frame. */
 	public int hudRefresh = 20;
@@ -57,6 +59,8 @@ public final class VantaConfig {
 	public String perfPreset = "";
 	/** Clouds|particles|shadows from before High FPS was picked ("" when High FPS is not active). */
 	public String savedLook = "";
+	/** Minecraft's "30 FPS after a minute without input" was switched off once; what you choose later stays. */
+	public boolean idleFpsChecked;
 
 	public static VantaConfig get() { return INSTANCE; }
 
@@ -73,8 +77,14 @@ public final class VantaConfig {
 	public void load() {
 		Path f = file();
 		if (!Files.exists(f)) return;
+		boolean ok = true;
 		try {
 			JsonObject o = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
+			ok = part("crosshair", () -> { if (o.has("crosshair")) com.vantaclient.hud.Crosshair.load(o.getAsJsonObject("crosshair")); });
+			JsonObject mods = o.has("modules") && o.get("modules").isJsonObject() ? o.getAsJsonObject("modules") : new JsonObject();
+			for (HudModule m : Hud.MODULES) if (mods.has(m.id)) ok &= part(m.id, () -> m.load(mods.getAsJsonObject(m.id)));
+			JsonObject v = o.has("vanilla") && o.get("vanilla").isJsonObject() ? o.getAsJsonObject("vanilla") : new JsonObject();
+			for (VanillaElement e : VanillaElement.values()) if (v.has(e.name())) ok &= part(e.name(), () -> e.load(v.getAsJsonObject(e.name())));
 			if (o.has("accent")) accent = Ui.parseHex(o.get("accent").getAsString(), accent);
 			if (o.has("snapping")) snapping = o.get("snapping").getAsBoolean();
 			if (o.has("localCape")) localCape = o.get("localCape").getAsBoolean();
@@ -84,30 +94,42 @@ public final class VantaConfig {
 			if (o.has("roundness")) roundness = Math.max(0f, Math.min(1.5f, o.get("roundness").getAsFloat()));
 			int ver = o.has("configVersion") ? o.get("configVersion").getAsInt() : 1;
 			if (ver < 2 && roundness == 1f) roundness = 0.75f; // the new default
-			configVersion = 2;
+			configVersion = 3;
 			if (o.has("panelOpacity")) panelOpacity = Math.max(0.6f, Math.min(1f, o.get("panelOpacity").getAsFloat()));
 			if (o.has("showOnline")) showOnline = o.get("showOnline").getAsBoolean();
 			if (o.has("perfPreset")) perfPreset = o.get("perfPreset").getAsString();
 			if (o.has("savedLook")) savedLook = o.get("savedLook").getAsString();
+			if (o.has("idleFpsChecked")) idleFpsChecked = o.get("idleFpsChecked").getAsBoolean();
 			if (o.has("cornerLogo")) cornerLogo = o.get("cornerLogo").getAsBoolean();
 			if (o.has("menuStyle")) menuStyle = o.get("menuStyle").getAsString();
 			if (o.has("hideClient")) hideClient = o.get("hideClient").getAsBoolean();
 			if (o.has("realmsButton")) realmsButton = o.get("realmsButton").getAsBoolean();
 			if (o.has("titleBar")) titleBar = Math.floorMod(o.get("titleBar").getAsInt(), com.vantaclient.util.TitleBar.NAMES.length);
+			if (ver < 3 && titleBar == 0) titleBar = 1; // black was the default until dark grey became it
+			if (o.has("windowRoom")) windowRoom = o.get("windowRoom").getAsBoolean();
 			if (o.has("titleBarColor")) titleBarColor = Ui.parseHex(o.get("titleBarColor").getAsString(), titleBarColor);
-			if (o.has("crosshair")) com.vantaclient.hud.Crosshair.load(o.getAsJsonObject("crosshair"));
 			if (o.has("hudRefresh")) hudRefresh = Math.max(4, Math.min(60, o.get("hudRefresh").getAsInt()));
 			Ui.minecraftFont = minecraftMenus;
-			if (o.has("modules")) {
-				JsonObject mods = o.getAsJsonObject("modules");
-				for (HudModule m : Hud.MODULES) if (mods.has(m.id)) m.load(mods.getAsJsonObject(m.id));
-			}
-			if (o.has("vanilla")) {
-				JsonObject v = o.getAsJsonObject("vanilla");
-				for (VanillaElement e : VanillaElement.values()) if (v.has(e.name())) e.load(v.getAsJsonObject(e.name()));
-			}
 		} catch (Exception e) {
-			VantaClient.LOG.warn("Vanta: could not read {} ({}), using defaults", f, e.toString());
+			ok = false;
+			VantaClient.LOG.warn("Vanta: could not read all of {} ({}), using defaults for the rest", f, e.toString());
+		}
+		if (ok) return;
+		try { // the next save writes over it, so what was in there is kept beside it
+			Files.copy(f, f.resolveSibling(f.getFileName() + ".unreadable"), StandardCopyOption.REPLACE_EXISTING);
+		} catch (IOException e) {
+			VantaClient.LOG.warn("Vanta: could not keep a copy of {}: {}", f, e.toString());
+		}
+	}
+
+	/** One damaged part of the file must not take the rest with it. */
+	private static boolean part(String name, Runnable load) {
+		try {
+			load.run();
+			return true;
+		} catch (RuntimeException e) {
+			VantaClient.LOG.warn("Vanta: could not read the settings of {}: {}", name, e.toString());
+			return false;
 		}
 	}
 
@@ -128,11 +150,13 @@ public final class VantaConfig {
 		o.addProperty("hideClient", hideClient);
 		o.addProperty("realmsButton", realmsButton);
 		o.addProperty("titleBar", titleBar);
+		o.addProperty("windowRoom", windowRoom);
 		o.addProperty("titleBarColor", Ui.hex(titleBarColor));
 		o.add("crosshair", com.vantaclient.hud.Crosshair.save());
 		o.addProperty("showOnline", showOnline);
 		o.addProperty("perfPreset", perfPreset);
 		o.addProperty("savedLook", savedLook);
+		o.addProperty("idleFpsChecked", idleFpsChecked);
 		o.addProperty("hudRefresh", hudRefresh);
 		JsonObject mods = new JsonObject();
 		for (HudModule m : Hud.MODULES) mods.add(m.id, m.save());

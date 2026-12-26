@@ -187,8 +187,8 @@ public abstract class HudModule {
 			textColor = ownText;
 			labelColor = ownLabel;
 			Ui.minecraftFont = old;
+			g.pose().popMatrix(); // also when drawing failed, or everything after it would be drawn in the wrong place
 		}
-		g.pose().popMatrix();
 	}
 
 	/** x for a text line of width tw inside a content area of width w, honouring alignment. */

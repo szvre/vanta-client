@@ -6,6 +6,7 @@ import { getAccounts, getSession, refreshProfile } from '../auth/accounts'
 import { getSettings } from '../settings'
 import { getInstance } from '../instances/store'
 import { bedrockRunning } from '../bedrock'
+import { certificate, certificateProof, profileByName, signedProfile } from './proof'
 
 const log = logger('social')
 
@@ -29,7 +30,6 @@ let generation = 0
 const games = new Map<string, { name: string; version: string; server?: string; running: boolean }>()
 let bedrockOn = false
 let bedrockTimer: ReturnType<typeof setInterval> | undefined
-let awakeTimer: ReturnType<typeof setInterval> | undefined
 
 function publish(patch: Partial<SocialState>): void {
   state = { ...state, ...patch }
@@ -47,7 +47,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body ?? {}),
-    signal: AbortSignal.timeout(70000) // the free server can take up to a minute to wake
+    signal: AbortSignal.timeout(20000)
   })
   const data = (await res.json().catch(() => ({}))) as { error?: string }
   if (res.status === 401 && token) {
@@ -58,8 +58,8 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return data as T
 }
 
-/** Proves who we are like a Minecraft server join, and gets a service session token. */
-async function signIn(accountId: string): Promise<void> {
+/** Proves who we are with what Mojang signed for this account, and gets a service session token. */
+async function signIn(accountId: string, gen: number): Promise<void> {
   const url = serviceUrl()!
   if (!app.isPackaged && process.env['VANTA_SOCIAL_DEV'] === '1') {
     // local tests only: the service must also run with VANTA_DEV_AUTH=1 on this machine
@@ -73,15 +73,10 @@ async function signIn(accountId: string): Promise<void> {
   // the service checks the name with Mojang, so a changed username has to be known first
   await refreshProfile(accountId).catch(() => undefined)
   const session = await getSession(accountId)
+  const [cert, profile] = await Promise.all([certificate(session.accessToken), signedProfile(session.uuid)])
   const { serverId } = await call<{ serverId: string }>('/v1/auth/challenge')
-  const join = await fetch('https://sessionserver.mojang.com/session/minecraft/join', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ accessToken: session.accessToken, selectedProfile: session.uuid.replace(/-/g, ''), serverId }),
-    signal: AbortSignal.timeout(70000) // the free server can take up to a minute to wake
-  })
-  if (join.status !== 204 && !join.ok) throw new Error(`Mojang refused the online check (${join.status}). Sign in to the account again.`)
-  const r = await call<{ token: string }>('/v1/auth/verify', { name: session.name, serverId })
+  const r = await call<{ token: string }>('/v1/auth/verify', { name: session.name, serverId, profile, certificate: certificateProof(cert, serverId) })
+  if (gen !== generation) return // another account was picked meanwhile
   token = r.token
   tokenFor = accountId
 }
@@ -106,7 +101,7 @@ export async function reconnect(force = false, renewed = false): Promise<void> {
   abort = ctrl
   publish({ connection: 'connecting', error: undefined })
   try {
-    if (!token || tokenFor !== accountId) await signIn(accountId)
+    if (!token || tokenFor !== accountId) await signIn(accountId, gen)
     if (gen !== generation) return
     const res = await fetch(url + '/v1/events', { headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' }, signal: ctrl.signal })
     if (res.status === 401) {
@@ -146,7 +141,7 @@ export async function reconnect(force = false, renewed = false): Promise<void> {
 }
 
 function friendly(msg: string): string {
-  if (/fetch failed|ENOTFOUND|ECONNREFUSED|timed? ?out|50[234]/i.test(msg)) return "Waking up the Vanta online service (it sleeps when nobody is on; up to a minute)…"
+  if (/fetch failed|ENOTFOUND|ECONNREFUSED|timed? ?out|50[234]/i.test(msg)) return "Can't reach the Vanta online service. Trying again…"
   if (/no client ID|not configured|approved|Microsoft|Minecraft|session/i.test(msg)) return `Your Minecraft sign-in is needed for friends: ${msg}`
   return msg
 }
@@ -244,9 +239,6 @@ export function onGameSession(s: GameSession, server?: string): void {
 }
 
 export function startSocial(): void {
-  // wake the free online service as soon as Vanta opens, so it is ready by the time it is needed
-  const url = serviceUrl()
-  if (url) void fetch(url + '/health', { signal: AbortSignal.timeout(70000) }).catch(() => undefined)
   void reconnect()
   bedrockTimer = setInterval(async () => {
     if (state.connection !== 'online') return
@@ -256,14 +248,8 @@ export function startSocial(): void {
       void sendStatus()
     }
   }, 15000)
-  // the free server sleeps after 15 minutes without a new request, even with friends connected, which dropped everyone
-  awakeTimer = setInterval(() => {
-    const base = serviceUrl()
-    if (base && state.connection === 'online') void fetch(base + '/health', { signal: AbortSignal.timeout(20000) }).catch(() => undefined)
-  }, 10 * 60000)
   app.on('before-quit', () => {
     clearInterval(bedrockTimer)
-    clearInterval(awakeTimer)
     abort?.abort()
   })
 }
@@ -273,7 +259,9 @@ export function startSocial(): void {
 let openChat: string | undefined
 
 export async function addFriend(name: string): Promise<{ status: string }> {
-  return call('/v1/friends/request', { name })
+  const clean = name.trim()
+  if (!/^[A-Za-z0-9_]{1,16}$/.test(clean)) throw new Error("That isn't a valid Minecraft username")
+  return call('/v1/friends/request', { name: clean, profile: await profileByName(clean) })
 }
 export async function respondFriend(uuid: string, accept: boolean): Promise<void> {
   await call(accept ? '/v1/friends/accept' : '/v1/friends/decline', { uuid })

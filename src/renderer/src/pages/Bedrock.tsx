@@ -67,6 +67,10 @@ export function Bedrock() {
     else start()
   }
 
+  const saved = (g: BedrockGraphics | null) => {
+    setGfx(g)
+    setDraft(g ?? {}) // the sliders follow, or Save would undo a preset
+  }
   const set = (patch: Partial<BedrockGraphics>) => setDraft((d) => ({ ...d, ...patch }))
 
   return (
@@ -185,13 +189,13 @@ export function Bedrock() {
             <h2 className="grow" style={{ margin: 0 }}>
               Graphics settings
             </h2>
-            <button className="btn sm" onClick={() => run(async () => setGfx(await api.bedrockPreset('performance')), 'Performance preset saved')}>
+            <button className="btn sm" onClick={() => run(async () => saved(await api.bedrockPreset('performance')), 'Performance preset saved')}>
               Performance
             </button>
-            <button className="btn sm" onClick={() => run(async () => setGfx(await api.bedrockPreset('balanced')), 'Balanced preset saved')}>
+            <button className="btn sm" onClick={() => run(async () => saved(await api.bedrockPreset('balanced')), 'Balanced preset saved')}>
               Balanced
             </button>
-            <button className="btn sm" onClick={() => run(async () => setGfx(await api.bedrockPreset('quality')), 'Quality preset saved')}>
+            <button className="btn sm" onClick={() => run(async () => saved(await api.bedrockPreset('quality')), 'Quality preset saved')}>
               Quality
             </button>
           </div>
@@ -247,7 +251,7 @@ export function Bedrock() {
                 </div>
               </div>
               <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-                <button className="btn primary" onClick={() => run(async () => setGfx(await api.setBedrockGraphics(draft)), 'Bedrock settings saved')}>
+                <button className="btn primary" onClick={() => run(async () => saved(await api.setBedrockGraphics(draft)), 'Bedrock settings saved')}>
                   Save settings
                 </button>
               </div>

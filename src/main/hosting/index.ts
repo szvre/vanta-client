@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'child_process'
 import { randomUUID } from 'crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { shell } from 'electron'
 import type { CreateServerRequest, HostedFile, HostedServer, HostedState, ServerSoftware } from '@shared/types'
@@ -61,7 +61,8 @@ export function list(): HostedServer[] {
 }
 
 function saveList(all: HostedServer[]): void {
-  writeFileSync(listFile(), JSON.stringify(all, null, 2))
+  writeFileSync(listFile() + '.tmp', JSON.stringify(all, null, 2))
+  renameSync(listFile() + '.tmp', listFile())
 }
 
 function get(id: string): HostedServer {
@@ -147,7 +148,7 @@ export async function create(req: CreateServerRequest): Promise<HostedServer> {
 }
 
 export async function remove(id: string): Promise<void> {
-  if (running.has(id)) throw new Error('Stop the server first.')
+  if (running.has(id) || ['installing', 'starting', 'stopping'].includes(state(id).status)) throw new Error('Stop the server first.')
   const dir = serverDir(id)
   saveList(list().filter((s) => s.id !== id))
   states.delete(id)
@@ -296,6 +297,7 @@ export async function start(id: string): Promise<void> {
   setState(id, { status: 'starting', stage: 'Starting', startedAt: Date.now(), lanAddress: `${localAddress() ?? 'localhost'}:${s.port}` })
   const args = [`-Xms${Math.min(1024, s.memoryMb)}M`, `-Xmx${s.memoryMb}M`, '-XX:+UseG1GC', '-XX:+ParallelRefProcEnabled', '-XX:MaxGCPauseMillis=200', '-jar', jar, 'nogui']
   const proc = spawn(java, args, { cwd: dir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+  proc.stdin.on('error', () => {}) // the server ended just as a command was sent
   const r: Running = { proc, console: [], stopRequested: false }
   running.set(id, r)
   saveList(list().map((x) => (x.id === id ? { ...x, lastStarted: Date.now() } : x)))
@@ -325,6 +327,9 @@ export async function start(id: string): Promise<void> {
   proc.stderr?.on('data', onData)
   proc.on('error', (e) => {
     consoleLine(id, `[Vanta] Could not start Java: ${e.message}`)
+    if (proc.pid) return // it runs: this was about something else, and "exit" follows
+    running.delete(id)
+    setState(id, { status: 'crashed', stage: undefined, players: [], startedAt: undefined, error: `Could not start Java: ${e.message}` })
   })
   proc.on('exit', (code) => {
     if (r.forceTimer) clearTimeout(r.forceTimer)
@@ -363,7 +368,7 @@ export function command(id: string, cmd: string): void {
 /** Saves the world and stops (the "stop" command); forced after 45 s. */
 export function stop(id: string): void {
   const r = running.get(id)
-  if (!r) return
+  if (!r || r.stopRequested) return
   r.stopRequested = true
   setState(id, { status: 'stopping' })
   r.proc.stdin?.write('stop\n')

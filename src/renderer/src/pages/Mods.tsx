@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, createElement } from 'react'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
-import { AlertTriangle, ArrowLeft, Box, Check, Download, ExternalLink, Gauge, Heart, Link2, Package, Palette, Plus, RefreshCw, Search, Sparkles, Trash2, ArrowUpCircle, Zap, Wrench, Compass, Flower2, Sword, Cog, PawPrint, Archive, Mountain, Grid2x2, Grid3x3, Camera, Minus, LayoutGrid, Type, Sun, Smile, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Box, Check, Download, ExternalLink, FileDown, Gauge, Heart, Link2, Package, Palette, Plus, RefreshCw, Search, Sparkles, Trash2, ArrowUpCircle, Zap, Wrench, Compass, Flower2, Sword, Cog, PawPrint, Archive, Mountain, Grid2x2, Grid3x3, Camera, Minus, LayoutGrid, Type, Sun, Smile, type LucideIcon } from 'lucide-react'
 import type {
   InstallPlan,
   InstalledMod,
@@ -66,6 +66,11 @@ export function Mods() {
   const modded = instances
   const [type, setType] = useState<ContentType>('mod')
   const [projectId, setProjectId] = useState<string>()
+  const drop = useDropFiles(selected, (t) => {
+    setProjectId(undefined)
+    setType(t)
+    setTab('installed')
+  })
 
   if (!selected) {
     return (
@@ -78,7 +83,16 @@ export function Mods() {
   }
 
   return (
-    <>
+    <div className="drop-area" {...drop.on}>
+    {drop.over && (
+      <div className="drop-cover">
+        <div>
+          <FileDown size={34} />
+          <b>Drop to add to {selected.name}</b>
+          <span>Mods, resource packs and shader packs (.jar or .zip)</span>
+        </div>
+      </div>
+    )}
     {projectId && <ProjectView inst={selected} projectId={projectId} type={type} onBack={() => setProjectId(undefined)} />}
     <div className="page" style={projectId ? { display: 'none' } : undefined}>
       <div className="page-head fit">
@@ -131,14 +145,82 @@ export function Mods() {
       {tab === 'browse' && <Browse inst={selected} type={type} open={setProjectId} />}
       {tab === 'installed' && <Installed inst={selected} type={type} open={setProjectId} onAdd={() => setTab('browse')} />}
     </div>
-    </>
+    </div>
   )
+}
+
+/** Files dragged from Windows onto the page go into the instance. */
+function useDropFiles(inst: Instance | undefined, added: (t: ContentType) => void) {
+  const { notify } = useStore()
+  const [over, setOver] = useState(false)
+  const depth = useRef(0) // moving over the page's elements sends an enter and a leave for each of them
+  const files = (e: React.DragEvent): boolean => e.dataTransfer.types.includes('Files')
+  const on = {
+    onDragEnter: (e: React.DragEvent) => {
+      if (files(e) && inst) (depth.current++, setOver(true))
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (files(e) && inst && --depth.current <= 0) ((depth.current = 0), setOver(false))
+    },
+    onDragOver: (e: React.DragEvent) => {
+      if (files(e)) (e.preventDefault(), (e.dataTransfer.dropEffect = 'copy'))
+    },
+    onDrop: async (e: React.DragEvent) => {
+      e.preventDefault()
+      depth.current = 0
+      setOver(false)
+      if (!inst) return
+      const paths = [...e.dataTransfer.files].map((f) => window.vanta.pathForFile(f)).filter(Boolean)
+      if (!paths.length) return
+      try {
+        const r = await api.addFiles(inst.id, paths)
+        if (r.added.length) {
+          const old = r.added.filter((a) => a.replaced).map((a) => a.name)
+          notify('success', r.added.length === 1 ? `${r.added[0].name} added` : `${r.added.length} files added`, old.length ? `The version you had of ${old.join(', ')} is in the Recycle Bin.` : `In ${inst.name}`)
+          added(r.added[0].type)
+        }
+        for (const f of r.failed.slice(0, 4)) notify('error', `${f.file} was not added`, f.why[0].toUpperCase() + f.why.slice(1) + '.')
+        if (r.failed.length > 4) notify('error', `${r.failed.length - 4} more files were not added`)
+      } catch (err) {
+        notify('error', 'Could not add the files', (err as Error).message)
+      }
+    }
+  }
+  return { over, on }
 }
 
 function loadersFor(inst: Instance, type: ContentType): string[] | undefined {
   if (type === 'mod') return inst.loader === 'vanilla' ? undefined : [inst.loader]
   if (type === 'shader') return undefined
   return undefined
+}
+
+/** First pages of searches already made; the start page of each kind also survives a restart. */
+type Hits = { hits: ModrinthSearchHit[]; total: number }
+const seenHits = new Map<string, Hits>()
+const hitsKey = (key: string) => `vanta.mods.${key}`
+function knownHits(key: string): Hits | undefined {
+  const h = seenHits.get(key)
+  if (h) return h
+  try {
+    const saved = localStorage.getItem(hitsKey(key))
+    return saved ? (JSON.parse(saved) as Hits) : undefined
+  } catch {
+    return undefined
+  }
+}
+function rememberHits(key: string, h: Hits, keep: boolean): void {
+  if (seenHits.size > 40) seenHits.delete(seenHits.keys().next().value!)
+  seenHits.set(key, h)
+  if (!keep) return
+  try {
+    // one start page per kind and game version is plenty: the oldest ones go
+    const old = Object.keys(localStorage).filter((k) => k.startsWith('vanta.mods.') && k !== hitsKey(key))
+    for (const k of old.slice(0, Math.max(0, old.length - 11))) localStorage.removeItem(k)
+    localStorage.setItem(hitsKey(key), JSON.stringify(h))
+  } catch {
+    /* only the head start is lost */
+  }
 }
 
 function Browse({ inst, type, open }: { inst: Instance; type: ContentType; open: (id: string) => void }) {
@@ -168,13 +250,15 @@ function Browse({ inst, type, open }: { inst: Instance; type: ContentType; open:
       gameVersions: compatOnly ? [inst.mcVersion] : undefined,
       loaders: compatOnly ? loadersFor(inst, type) : undefined
     }),
-    [type, compatOnly, inst]
+    [type, compatOnly, inst.id, inst.mcVersion, inst.loader] // not the whole instance: it changes whenever anything is saved, and the list would jump to the top
   )
 
   // the start page: nothing typed, no filters -> the whole catalogue by downloads
   const landing = q.trim() === '' && cats.length === 0 && sort === 'relevance'
   const PAGE = 30
 
+  // the first page as it was last time: shown at once, replaced when Modrinth has answered
+  const key = JSON.stringify([base, q.trim(), sort, cats])
   const load = useCallback(
     async (offset: number) => {
       const id = offset === 0 ? ++reqId.current : reqId.current
@@ -183,6 +267,7 @@ function Browse({ inst, type, open }: { inst: Instance; type: ContentType; open:
       try {
         const effectiveSort = q.trim() === '' && sort === 'relevance' ? 'downloads' : sort
         const r = await api.search({ ...base, query: q.trim(), sort: effectiveSort, offset, limit: PAGE, categories: cats })
+        if (offset === 0) rememberHits(key, { hits: r.hits, total: r.total_hits }, landing)
         if (id !== reqId.current) return // a newer search replaced this one
         setHits((h) => {
           if (offset === 0) return r.hits
@@ -196,11 +281,13 @@ function Browse({ inst, type, open }: { inst: Instance; type: ContentType; open:
         if (id === reqId.current) setLoading(false)
       }
     },
-    [base, q, sort, cats]
+    [base, q, sort, cats, key, landing]
   )
 
   useEffect(() => {
-    setHits([])
+    const known = knownHits(key)
+    setHits(known?.hits ?? [])
+    setTotal(known?.total ?? 0)
     const t = setTimeout(() => void load(0), q ? 260 : 0)
     return () => clearTimeout(t)
   }, [load, q])
@@ -433,14 +520,15 @@ function ProjectView({ inst, projectId, type, onBack }: { inst: Instance; projec
       <button className="btn ghost sm" onClick={onBack} style={{ marginBottom: 14 }}>
         <ArrowLeft size={14} /> Back
       </button>
-      <div className="row" style={{ gap: 18, alignItems: 'flex-start', marginBottom: 20 }}>
+      <div className="proj-box">
+      <div className="proj-head">
         {p.icon_url ? <img className="mod-icon lg" src={p.icon_url} alt="" /> : <div className="mod-icon lg"><Box size={30} /></div>}
-        <div className="grow">
-          <h1 style={{ margin: 0, fontSize: 26, fontFamily: 'var(--font-display)' }}>{p.title}</h1>
-          <div className="muted" style={{ marginTop: 2 }}>
-            {owner ? <>by {owner.user.username} · </> : null}
-            {p.description}
-          </div>
+        <div className="proj-name">
+          <h1>{p.title}</h1>
+          {owner && <div className="faint">by {owner.user.username}</div>}
+        </div>
+        <div className="proj-about">
+          <div className="muted">{p.description}</div>
           <div className="row wrap" style={{ gap: 6, marginTop: 10 }}>
             <span className="chip">
               <Download size={11} /> {compact(p.downloads)}
@@ -455,7 +543,7 @@ function ProjectView({ inst, projectId, type, onBack }: { inst: Instance; projec
             ))}
           </div>
         </div>
-        <div className="col" style={{ alignItems: 'flex-end', gap: 8 }}>
+        <div className="proj-act">
           {mine ? (
             <>
               <span className="chip ok">
@@ -490,7 +578,7 @@ function ProjectView({ inst, projectId, type, onBack }: { inst: Instance; projec
               Gallery {p.gallery.length ? `(${p.gallery.length})` : ''}
             </button>
             <button className={cls(tab === 'versions' && 'on')} onClick={() => setTab('versions')}>
-              Versions & changelog
+              <span>Versions<span className="tab-more"> & changelog</span></span>
             </button>
           </div>
           {tab === 'about' && <div className="markdown" dangerouslySetInnerHTML={{ __html: md(p.body) }} />}
@@ -547,7 +635,7 @@ function ProjectView({ inst, projectId, type, onBack }: { inst: Instance; projec
             </div>
           )}
         </div>
-        <div className="col" style={{ gap: 14, position: 'sticky', top: 0 }}>
+        <div className="col proj-side">
           <div className="card">
             <h3>Compatibility</h3>
             <div className="kv">
@@ -614,6 +702,7 @@ function ProjectView({ inst, projectId, type, onBack }: { inst: Instance; projec
             {p.license && <div className="hint">License: {p.license.name || p.license.id}</div>}
           </div>
         </div>
+      </div>
       </div>
       {zoom && (
         <div className="viewer" onClick={() => setZoom(undefined)}>
@@ -732,7 +821,105 @@ function InstallDialog({ inst: start, projectId, versionId, type, title, replace
   )
 }
 
+// ---------------------------------------------------------------- update
+
+const day = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+
+/** What is new in a mod, and which version to change to. */
+function UpdateDialog({ inst, m, type, install }: { inst: Instance; m: InstalledMod; type: ContentType; install: (versionId: string) => Promise<void> }) {
+  const { closeModal, notify } = useStore()
+  const [list, setList] = useState<ModrinthVersion[]>()
+  const [err, setErr] = useState('')
+  const [pick, setPick] = useState(m.updateAvailable!.versionId)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    api
+      .projectVersions(m.projectId!, loadersFor(inst, type), [inst.mcVersion])
+      .then(async (l) => {
+        // the version you have may be made for another Minecraft version: show it all the same
+        if (m.versionId && !l.some((v) => v.id === m.versionId)) {
+          const all = await api.projectVersions(m.projectId!).catch(() => [])
+          l = [...l, ...all.filter((v) => v.id === m.versionId)]
+        }
+        setList([...l].sort((a, b) => Date.parse(b.date_published) - Date.parse(a.date_published)))
+      })
+      .catch((e) => setErr(e.message))
+  }, [inst, m, type])
+  const v = list?.find((x) => x.id === pick)
+  return (
+    <Modal
+      title={`Update ${m.name}`}
+      icon={m.iconUrl ? <img className="mod-icon sm" src={m.iconUrl} alt="" /> : undefined}
+      size="wide"
+      onClose={closeModal}
+      footer={
+        <>
+          <span className="update-warn grow">
+            <AlertTriangle size={15} /> An update can change how a mod works. Read what is new first.
+          </span>
+          <button className="btn ghost" onClick={closeModal}>
+            Cancel
+          </button>
+          <button
+            className="btn primary"
+            disabled={!v || busy || pick === m.versionId}
+            onClick={async () => {
+              setBusy(true)
+              setErr('')
+              try {
+                await install(pick)
+                notify('success', `${m.name} updated`, v!.version_number)
+                closeModal()
+              } catch (e) {
+                setErr((e as Error).message)
+                setBusy(false)
+              }
+            }}
+          >
+            {busy ? <span className="spinner" /> : <Download size={15} />}
+            {pick === m.versionId ? 'Installed' : 'Update'}
+          </button>
+        </>
+      }
+    >
+      {err && <Notice kind="bad">{err}</Notice>}
+      {!list && !err && <div className="skeleton" style={{ height: 260 }} />}
+      {list && (
+        <div className="update-box">
+          <div className="update-list" role="radiogroup" aria-label="Versions">
+            {list.map((x) => (
+              <button key={x.id} role="radio" aria-checked={x.id === pick} className={cls(x.id === pick && 'on')} title={x.version_number} onClick={() => setPick(x.id)}>
+                <span className="ellipsis">{x.version_number}</span>
+                {x.id === m.versionId && <span className="chip">Current</span>}
+              </button>
+            ))}
+          </div>
+          <div className="update-info">
+            {v && (
+              <>
+                <div className="update-head">
+                  <b>{v.version_number}</b>
+                  <span className={cls('chip', v.version_type === 'release' ? 'ok' : 'warn')}>{v.version_type === 'release' ? 'Release' : v.version_type === 'beta' ? 'Beta' : 'Alpha'}</span>
+                  <span className="faint">{day(v.date_published)}</span>
+                </div>
+                {v.changelog ? (
+                  <div className="markdown" dangerouslySetInnerHTML={{ __html: md(v.changelog) }} />
+                ) : (
+                  <div className="muted">The author wrote nothing about what changed.</div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
 // ---------------------------------------------------------------- installed
+
+/** The last lists shown, so coming back to the page shows them at once while they are read again. */
+const lastInstalled = new Map<string, InstalledMod[]>()
 
 function Installed({ inst, type, open, onAdd }: { inst: Instance; type: ContentType; open: (id: string) => void; onAdd: () => void }) {
   const { modsTick, openModal, run, notify } = useStore()
@@ -740,26 +927,46 @@ function Installed({ inst, type, open, onAdd }: { inst: Instance; type: ContentT
   const [checking, setChecking] = useState(false)
   const [filter, setFilter] = useState('')
 
+  const reqId = useRef(0)
   const load = useCallback(
     async (updates: boolean) => {
+      const id = ++reqId.current // only the newest answer counts (another instance may be picked meanwhile)
       if (updates) setChecking(true)
       try {
-        setList(await api.listContent(inst.id, type, updates))
+        const l = await api.listContent(inst.id, type, updates)
+        lastInstalled.set(`${inst.id} ${type}`, l)
+        if (id === reqId.current) setList(l)
       } catch (e) {
+        if (id !== reqId.current) return
         notify('error', 'Could not read installed content', (e as Error).message)
         setList([])
       } finally {
-        setChecking(false)
+        if (id === reqId.current) setChecking(false)
       }
     },
     [inst.id, type, notify]
   )
   useEffect(() => {
-    setList(undefined)
+    const known = lastInstalled.get(`${inst.id} ${type}`)
+    setList(known)
     void load(false)
-  }, [load, modsTick])
+    if (known) return
+    // first time: names and versions straight away, pictures and links once Modrinth has answered
+    let dead = false
+    api
+      .listContent(inst.id, type, false, true)
+      .then((l) => !dead && setList((now) => now ?? l))
+      .catch(() => undefined)
+    return () => {
+      dead = true
+    }
+  }, [load, modsTick, inst.id, type])
 
-  const nameOf = (pid: string) => list?.find((m) => m.projectId === pid)?.name ?? pid
+  const update = async (m: InstalledMod, versionId = m.updateAvailable!.versionId): Promise<void> => {
+    const plan = await api.planInstall(inst.id, m.projectId!, versionId, type)
+    await api.executeInstall(inst.id, plan, type, m.fileName)
+  }
+  const nameOf = (pid: string) => list?.find((m) => m.projectId === pid)?.name ?? 'a mod that is not installed'
   const requiredBy = (pid?: string) => (pid ? (list ?? []).filter((m) => m.dependsOn?.includes(pid)).map((m) => m.name) : [])
   const updates = (list ?? []).filter((m) => m.updateAvailable)
   const shown = (list ?? []).filter((m) => m.name.toLowerCase().includes(filter.toLowerCase()))
@@ -781,11 +988,9 @@ function Installed({ inst, type, open, onAdd }: { inst: Instance; type: ContentT
           <button
             className="btn primary"
             onClick={async () => {
-              for (const m of updates) {
-                const plan = await api.planInstall(inst.id, m.projectId!, m.updateAvailable!.versionId, type)
-                await run(() => api.executeInstall(inst.id, plan, type, m.fileName))
-              }
-              notify('success', `Updated ${updates.length} item${updates.length > 1 ? 's' : ''}`)
+              let ok = 0
+              for (const m of updates) await run(async () => (await update(m), ok++))
+              if (ok) notify('success', `Updated ${ok} item${ok > 1 ? 's' : ''}`)
             }}
           >
             <ArrowUpCircle size={14} /> Update all ({updates.length})
@@ -799,7 +1004,7 @@ function Installed({ inst, type, open, onAdd }: { inst: Instance; type: ContentT
       {!list && <div className="skeleton" style={{ height: 240 }} />}
       {list && list.length === 0 && (
         <Empty icon={<Package size={20} />} title={`No ${type === 'mod' ? 'mods' : type === 'shader' ? 'shaders' : 'resource packs'} installed`}>
-          Use Browse to find some on Modrinth. Files you put in the folder yourself show up here too.
+          Use Browse to find some on Modrinth, or drag files from your PC onto this page.
         </Empty>
       )}
       {list && list.length > 0 && (
@@ -822,13 +1027,12 @@ function Installed({ inst, type, open, onAdd }: { inst: Instance; type: ContentT
                 </div>
                 {m.updateAvailable && (
                   <button
-                    className="btn sm primary"
-                    onClick={async () => {
-                      const plan = await api.planInstall(inst.id, m.projectId!, m.updateAvailable!.versionId, type)
-                      await run(() => api.executeInstall(inst.id, plan, type, m.fileName), `${m.name} updated`)
-                    }}
+                    className="icon-btn update"
+                    title={`Update to ${m.updateAvailable.versionNumber}`}
+                    aria-label={`Update ${m.name}`}
+                    onClick={() => openModal(<UpdateDialog inst={inst} m={m} type={type} install={(v) => update(m, v)} />)}
                   >
-                    <ArrowUpCircle size={13} /> {m.updateAvailable.versionNumber}
+                    <Download size={16} />
                   </button>
                 )}
                 <Toggle

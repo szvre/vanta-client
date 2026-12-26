@@ -76,6 +76,13 @@ const DE: Record<string, string> = {
   'Main menu in Minecraft': 'Hauptmenü in Minecraft',
   'Pick the design you see when Minecraft opens. It also changes in a game that is already running.': 'Wähle das Design, das du beim Start von Minecraft siehst. Es ändert sich auch in einem laufenden Spiel.',
   'Centred': 'Zentriert',
+  'Mods, resource packs and shader packs (.jar or .zip)': 'Mods, Ressourcenpakete und Shaderpakete (.jar oder .zip)',
+  'An update can change how a mod works. Read what is new first.': 'Ein Update kann ändern, wie eine Mod funktioniert. Lies zuerst, was neu ist.',
+  'The author wrote nothing about what changed.': 'Der Autor hat nichts über die Änderungen geschrieben.',
+  'Use Browse to find some on Modrinth, or drag files from your PC onto this page.': 'Finde welche unter Durchsuchen auf Modrinth oder ziehe Dateien von deinem PC auf diese Seite.',
+  'Current': 'Aktuell',
+  'The mod you added needs it.': 'Die hinzugefügte Mod braucht es.',
+  'Only .jar and .zip files can be added.': 'Nur .jar- und .zip-Dateien können hinzugefügt werden.',
   'Side buttons': 'Tasten an der Seite',
   'Minecraft style': 'Minecraft-Stil',
   'Original Minecraft': 'Original-Minecraft',
@@ -151,7 +158,7 @@ const DE: Record<string, string> = {
   'On when you play': 'An, wenn du spielst',
   'Not set up': 'Nicht eingerichtet',
   Off: 'Aus',
-  'Play Bedrock Edition': 'Bedrock Edition spielen',
+  'Ready to play': 'Bereit',
   'Not installed': 'Nicht installiert',
   'Recent screenshots': 'Neueste Screenshots',
   'Recent servers': 'Letzte Server',
@@ -343,8 +350,8 @@ const DE: Record<string, string> = {
   'It is removed from Vanta. The skin on your account doesn\'t change.': 'Er wird aus Vanta entfernt. Der Skin auf deinem Konto ändert sich nicht.',
   'Sign in with Microsoft to apply skins and capes to your account. You can still save and preview skins.':
     'Melde dich mit Microsoft an, um Skins und Umhänge auf dein Konto anzuwenden. Speichern und Vorschau gehen auch so.',
-  'Saving keeps the skin on this PC. Use "Apply to account" afterwards to change your real Minecraft skin.':
-    'Speichern behält den Skin auf diesem PC. Nutze danach „Auf Konto anwenden“, um deinen echten Minecraft-Skin zu ändern.',
+  'Saving keeps the skin on this PC. Use "Apply skin" afterwards to change your real Minecraft skin.':
+    'Speichern behält den Skin auf diesem PC. Nutze danach „Skin anwenden“, um deinen echten Minecraft-Skin zu ändern.',
   // screenshots
   'All instances': 'Alle Instanzen',
   'Search by file or instance…': 'Nach Datei oder Instanz suchen…',
@@ -629,6 +636,12 @@ const DE: Record<string, string> = {
 
 /** Text with something in it that changes (counts, names): matched by pattern. */
 const DE_PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^Drop to add to$/, () => 'Loslassen zum Hinzufügen zu'],
+  [/^Update to (.+)$/, (m) => `Auf ${m[1]} aktualisieren`],
+  [/^(.+) added too$/, (m) => `${m[1]} auch hinzugefügt`],
+  [/^(.+) was not added$/, (m) => `${m[1]} wurde nicht hinzugefügt`],
+  [/^(.+) added$/, (m) => `${m[1]} hinzugefügt`],
+  [/^The version you had of (.+) is in the Recycle Bin\.$/, (m) => `Deine alte Version von ${m[1]} ist im Papierkorb.`],
   [/^(\d+) min ago$/, (m) => `vor ${m[1]} Min.`],
   [/^(\d+) h ago$/, (m) => `vor ${m[1]} Std.`],
   [/^(\d+) days? ago$/, (m) => `vor ${m[1]} ${m[1] === '1' ? 'Tag' : 'Tagen'}`],

@@ -1,6 +1,6 @@
 {
   "name": "vanta-client",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Vanta Client — Minecraft launcher and in-game client",
   "main": "out/main/index.js",
   "scripts": {

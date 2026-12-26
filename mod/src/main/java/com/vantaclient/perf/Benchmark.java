@@ -40,6 +40,7 @@ public final class Benchmark {
 
 	/** Game tick (from MinecraftMixin). */
 	public static void tick(Minecraft mc) {
+		if (running && mc.level == null) { running = false; ownWorld = false; } // thrown out of the server in the middle of it
 		int a = after;
 		if (a == 0) return;
 		after = 0;
@@ -97,7 +98,12 @@ public final class Benchmark {
 
 	/** Every frame, from the HUD hook. */
 	public static void frame(Minecraft mc, GuiGraphics g) {
-		if (pending && mc.player != null && mc.screen == null) { pending = false; start(); }
+		if (pending && mc.player != null && mc.screen == null) {
+			pending = false;
+			// only in its own world: if that didn't open and you joined another one, nothing starts there
+			if (mc.getSingleplayerServer() != null && WORLD.equals(mc.getSingleplayerServer().getWorldData().getLevelName())) start();
+			else ownWorld = false;
+		}
 		if (!running) return;
 		long now = System.nanoTime();
 		if (mc.player == null || mc.screen != null) { stop(mc, "cancelled"); return; }

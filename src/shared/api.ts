@@ -1,5 +1,6 @@
 import type {
   Account,
+  AddedFiles,
   AccountsState,
   AimSource,
   AppInfo,
@@ -153,7 +154,10 @@ export interface VantaApi {
   dependencyProjects(ids: string[]): Promise<ModrinthProject[]>
   planInstall(instanceId: string, projectId: string, versionId: string | undefined, type: ContentType): Promise<InstallPlan>
   executeInstall(instanceId: string, plan: InstallPlan, type: ContentType, replaceFile?: string): Promise<void>
-  listContent(instanceId: string, type: ContentType, checkUpdates: boolean): Promise<InstalledMod[]>
+  /** checkUpdates: ask Modrinth again now instead of using an answer from the last 10 minutes; quick: only what this PC already knows, without reading new files or asking Modrinth */
+  listContent(instanceId: string, type: ContentType, checkUpdates: boolean, quick?: boolean): Promise<InstalledMod[]>
+  /** files dragged into the window */
+  addFiles(instanceId: string, files: string[]): Promise<AddedFiles>
   setContentEnabled(instanceId: string, fileName: string, enabled: boolean, type: ContentType): Promise<void>
   removeContent(instanceId: string, fileName: string, type: ContentType): Promise<void>
   dependents(instanceId: string, projectId: string): Promise<string[]>

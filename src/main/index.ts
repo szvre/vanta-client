@@ -7,8 +7,10 @@ import { startSocial } from './social'
 import { startBridge } from './bridge'
 import { initWifiMode } from './network/wifimode'
 import { gameSessions } from './minecraft/launch'
-import { getSettings, writeMenuDesign } from './settings'
+import { writeMenuDesign } from './settings'
 import * as hosting from './hosting'
+import { closeIdleWorker } from './p2p'
+import { setBackgroundQuiet } from './performance/quiet'
 import { setMainWindow } from './core/windows'
 import { syncBedrockHud } from './bedrock/overlay'
 import { syncProfiles } from './auth/accounts'
@@ -87,7 +89,10 @@ function createWindow(): void {
   setMainWindow(win)
   syncBedrockHud()
   win.once('ready-to-show', () => liveWindow()?.show())
-  win.on('closed', () => (win = undefined))
+  win.on('closed', () => {
+    win = undefined
+    closeIdleWorker()
+  })
   // coming back from minecraft.net or the Xbox app: pick up a new username, skin or cape
   win.on('focus', () => void syncProfiles(3 * 60 * 1000))
 
@@ -190,11 +195,11 @@ function start(): void {
   void syncProfiles()
   createWindow()
   createTray()
-  if (!getSettings().firstRunDone) log.info('first run')
 }
 
 app.on('before-quit', (e) => {
   quitting = true
+  void setBackgroundQuiet(false, true) // Vanta can't put the other programs' priority back later
   // hosted servers save their worlds before Vanta quits
   if (hosting.anyRunning()) {
     e.preventDefault()

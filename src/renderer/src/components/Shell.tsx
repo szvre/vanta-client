@@ -300,6 +300,7 @@ function InstanceList() {
                 className={cls('inst-play', isStarting || isClosing ? 'starting' : live && 'live')}
                 title={isStarting ? 'Starting: click to stop' : isClosing ? 'Closing (saving your world)' : live ? 'Stop the game' : 'Play'}
                 disabled={isClosing}
+                onDoubleClick={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation()
                   void run(() => (live ? api.stopGame(i.id) : api.launch(i.id)))

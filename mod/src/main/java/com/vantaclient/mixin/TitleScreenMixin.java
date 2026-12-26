@@ -38,6 +38,7 @@ public abstract class TitleScreenMixin extends Screen {
 	@Inject(method = "init", at = @At("HEAD"))
 	private void vanta$before(CallbackInfo ci) {
 		MainMenu.syncDesign();
+		MainMenu.syncPanorama();
 		MainMenu.syncModMenu();
 	}
 

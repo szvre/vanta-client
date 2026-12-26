@@ -92,7 +92,11 @@ public final class VantaMenuScreen extends Screen {
 		return new int[]{contentX() + cardW - 20, contentY() + 28 + 13};
 	}
 	/** The middle of the Realms button, or null in a world (for the developer test). */
-	public int[] realmsAt() { return inWorld() ? null : new int[]{px + 20, py + Frame.HEAD + 10 + pages().size() * 25 + 11}; }
+	public int[] realmsAt() { return inWorld() ? null : new int[]{px + 20, py + Frame.HEAD + 10 + (pages().size() + 1) * 25 + 11}; }
+	/** The middle of the Friends button (for the developer test). */
+	public int[] friendsAt() { return new int[]{px + 20, py + Frame.HEAD + 10 + pages().size() * 25 + 11}; }
+	/** Where to click on the crosshair page (for the developer test). */
+	public int[] crosshairAt(String what, int a, int b) { return crosshair.at(what, a, b); }
 	private int contentX() { return px + side() + 14; }
 	private int contentY() { return py + Frame.HEAD + 12; }
 	private int contentW() { return pw - side() - 28; }
@@ -115,7 +119,8 @@ public final class VantaMenuScreen extends Screen {
 			sideItem(g, s.icon, s.label, sy, s == section, mx, my);
 			sy += 25;
 		}
-		if (!inWorld()) sideItem(g, "server", "Realms", sy, false, mx, my);
+		sideItem(g, "users", "Friends", sy, false, mx, my);
+		if (!inWorld()) sideItem(g, "server", "Realms", sy + 25, false, mx, my);
 		Ui.rect(g, px + side(), py + Frame.HEAD + 1, 1, ph - Frame.HEAD - 2, 0xFF1F1F26);
 
 		int cx = contentX(), cy = contentY(), cw = contentW(), ch = contentH();
@@ -128,6 +133,7 @@ public final class VantaMenuScreen extends Screen {
 		if (side() < 60) { // icons only: the name shows beside the one you point at
 			List<String> names = new ArrayList<>();
 			for (Page s : pages()) names.add(s.label);
+			names.add("Friends");
 			if (!inWorld()) names.add("Realms");
 			for (int i = 0; i < names.size(); i++) if (Ui.inside(mx, my, px + 8, py + Frame.HEAD + 10 + i * 25, side() - 16, 22)) {
 				int ty = py + Frame.HEAD + 10 + i * 25, tw = Ui.width(names.get(i)) + 14;
@@ -275,6 +281,7 @@ public final class VantaMenuScreen extends Screen {
 		l.add(new Setting.Num("rd", "Render distance", 2, 32, 1, " chunks", () -> (float) o.renderDistance().get(), v -> o.renderDistance().set(Math.round(v))));
 		l.add(new Setting.Num("sd", "Simulation distance", 5, 32, 1, " chunks", () -> (float) o.simulationDistance().get(), v -> o.simulationDistance().set(Math.round(v))));
 		l.add(new Setting.Num("fps", "Max FPS", 10, 260, 10, "", () -> (float) o.framerateLimit().get(), v -> o.framerateLimit().set(Math.round(v))).maxLabel("Unlimited"));
+		l.add(new Setting.Bool("room", "Smooth picture", () -> VantaConfig.get().windowRoom, v -> VantaConfig.get().windowRoom = v));
 		l.add(new Setting.Bool("vsync", "VSync", () -> o.enableVsync().get(), v -> o.enableVsync().set(v)));
 		l.add(enumOption("Graphics", o.graphicsPreset()));
 		l.add(enumOption("Particles", o.particles()));
@@ -282,7 +289,7 @@ public final class VantaMenuScreen extends Screen {
 		l.add(new Setting.Bool("shadows", "Entity shadows", () -> o.entityShadows().get(), v -> o.entityShadows().set(v)));
 		l.add(new Setting.Num("blend", "Biome blend", 0, 7, 1, "", () -> (float) o.biomeBlendRadius().get(), v -> o.biomeBlendRadius().set(Math.round(v))));
 		l.add(new Setting.Bool("bob", "View bobbing", () -> o.bobView().get(), v -> o.bobView().set(v)));
-		l.add(enumOption("When unfocused", o.inactivityFpsLimit()));
+		l.add(enumOption("Reduce FPS when", o.inactivityFpsLimit()));
 		return l;
 	}
 
@@ -359,6 +366,11 @@ public final class VantaMenuScreen extends Screen {
 			}
 			sy += 25;
 		}
+		if (Ui.inside(mx, my, px + 8, sy, side() - 16, 22)) {
+			minecraft.setScreen(new FriendsScreen(this));
+			return true;
+		}
+		sy += 25;
 		if (!inWorld() && Ui.inside(mx, my, px + 8, sy, side() - 16, 22)) {
 			minecraft.setScreen(new com.mojang.realmsclient.RealmsMainScreen(this));
 			return true;

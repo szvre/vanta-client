@@ -3,6 +3,10 @@ import { join } from 'path'
 
 let logFile: string | undefined
 
+// The program that started Vanta may close its end of the output ("write EPIPE"). Logging that error
+// would write to the same closed output again, without end.
+for (const out of [process.stdout, process.stderr]) out?.on?.('error', () => {})
+
 export function initLog(dir: string): void {
   logFile = join(dir, 'launcher.log')
   try {

@@ -54,7 +54,7 @@ function Scratch({ back }: { back: React.ReactNode }) {
   const [loader, setLoader] = useState<Loader>('fabric')
   const [versions, setVersions] = useState<McVersion[]>([])
   const [supported, setSupported] = useState<string[] | null>(null)
-  const [kinds, setKinds] = useState({ release: true, snapshot: false, old: false })
+  const [kinds, setKinds] = useState({ release: true, snapshot: !!settings?.showSnapshots, old: false })
   const [mc, setMc] = useState('')
   const [loaderVersions, setLoaderVersions] = useState<LoaderVersion[]>([])
   const [lv, setLv] = useState('')
@@ -80,8 +80,12 @@ function Scratch({ back }: { back: React.ReactNode }) {
   }, [])
 
   useEffect(() => {
+    let dead = false // another loader was picked before the answer came
     setSupported(null)
-    api.loaderGameVersions(loader).then(setSupported).catch(() => setSupported([]))
+    api.loaderGameVersions(loader).then((v) => !dead && setSupported(v)).catch(() => !dead && setSupported([]))
+    return () => {
+      dead = true
+    }
   }, [loader])
 
   const list = useMemo(
@@ -103,10 +107,16 @@ function Scratch({ back }: { back: React.ReactNode }) {
     setLoaderVersions([])
     setLv('')
     if (!mc || loader === 'vanilla') return
+    let dead = false
+    setErr('')
     api.listLoaderVersions(loader, mc).then((l) => {
+      if (dead) return
       setLoaderVersions(l)
       setLv((l.find((x) => x.tag === 'recommended') ?? l.find((x) => x.stable) ?? l[0])?.version ?? '')
-    }).catch((e) => setErr(e.message))
+    }).catch((e) => !dead && setErr(e.message))
+    return () => {
+      dead = true
+    }
   }, [loader, mc])
 
   useEffect(() => {
@@ -114,7 +124,12 @@ function Scratch({ back }: { back: React.ReactNode }) {
   }, [loader, mc, nameTouched])
 
   useEffect(() => {
-    if (mc) api.vantaModSupport(loader, mc).then(setVantaOk).catch(() => setVantaOk(false))
+    if (!mc) return
+    let dead = false
+    api.vantaModSupport(loader, mc).then((ok) => !dead && setVantaOk(ok)).catch(() => !dead && setVantaOk(false))
+    return () => {
+      dead = true
+    }
   }, [loader, mc])
 
   const totalMem = info?.totalMemoryMb ?? 16384
@@ -308,14 +323,18 @@ function PackImport({ back }: { back: React.ReactNode }) {
   useEffect(() => {
     if (tab !== 'browse') return
     setLoading(true)
+    let dead = false
     const t = setTimeout(() => {
       api
         .search({ query: q, projectType: 'modpack', sort: q ? 'relevance' : 'downloads', offset: 0, limit: 20 })
-        .then((r) => setHits(r.hits))
-        .catch((e) => setErr(e.message))
-        .finally(() => setLoading(false))
+        .then((r) => !dead && (setHits(r.hits), setErr('')))
+        .catch((e) => !dead && setErr(e.message))
+        .finally(() => !dead && setLoading(false))
     }, 250)
-    return () => clearTimeout(t)
+    return () => {
+      dead = true
+      clearTimeout(t)
+    }
   }, [q, tab])
 
   const choose = async (f: string) => {

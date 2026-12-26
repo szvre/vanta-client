@@ -376,6 +376,13 @@ public final class HudEditorScreen extends Screen {
 		return true;
 	}
 
+	/** At least a corner stays on the screen, so it can be picked up again. */
+	private void keepInView(VanillaElement e) {
+		int[] b = e.box(width, height);
+		e.dx += Math.max(0, 16 - b[0] - b[2]) - Math.max(0, b[0] - (width - 16));
+		e.dy += Math.max(0, 12 - b[1] - b[3]) - Math.max(0, b[1] - (height - 12));
+	}
+
 	private void startDrag(Drag kind, double mx, double my) {
 		drag = kind;
 		startMx = mx;
@@ -417,6 +424,7 @@ public final class HudEditorScreen extends Screen {
 				}
 				selVanilla.dx = ndx;
 				selVanilla.dy = ndy;
+				keepInView(selVanilla);
 			}
 			return true;
 		}
@@ -519,6 +527,7 @@ public final class HudEditorScreen extends Screen {
 			} else if (selVanilla != null) {
 				selVanilla.dx += ddx;
 				selVanilla.dy += ddy;
+				keepInView(selVanilla);
 			}
 			return true;
 		}

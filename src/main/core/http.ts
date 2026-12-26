@@ -113,6 +113,7 @@ export async function request(url: string, opts: FetchOpts = {}): Promise<Respon
     }
   }
   log.warn(`request failed: ${url}`)
+  if (lastErr instanceof TypeError) throw new Error(`Could not reach ${new URL(url).hostname}. Check your internet connection.`, { cause: lastErr })
   throw lastErr instanceof Error ? lastErr : new Error(String(lastErr))
 }
 

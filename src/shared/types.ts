@@ -265,6 +265,12 @@ export interface InstalledMod {
   updateAvailable?: { versionId: string; versionNumber: string }
 }
 
+/** What became of the files dragged into the window. */
+export interface AddedFiles {
+  added: { name: string; type: 'mod' | 'resourcepack' | 'shader'; file: string; replaced: boolean }[]
+  failed: { file: string; why: string }[]
+}
+
 export interface InstallPlanItem {
   projectId: string
   title: string
@@ -452,7 +458,7 @@ export interface Settings {
   bedrockHud?: BedrockHudConfig
   /** Bedrock on the high-performance GPU and at above-normal priority */
   bedrockBoost?: boolean
-  /** While playing, lower the priority of other programs (chat/clipping apps excluded). Default on. */
+  /** While playing, lower the priority of other programs (chat/clipping apps and Windows itself excluded). Default off: it made the picture stand still for moments. */
   quietBackground?: boolean
   openOnStartup: boolean
   notifications: boolean
@@ -478,7 +484,6 @@ export interface Settings {
   /** whole-interface size, percent */
   uiScale: number
   heroGrid: boolean
-  firstRunDone: boolean
 }
 
 /** In-game main menus, with the ids the Vanta mod uses (MainMenu.STYLES). */
@@ -518,7 +523,6 @@ export const DEFAULT_SETTINGS: Settings = {
   corners: 'normal',
   uiScale: 115,
   heroGrid: true,
-  firstRunDone: false,
   settingsVersion: 2
 }
 

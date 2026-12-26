@@ -124,6 +124,12 @@ async function route(method: string, path: string, b: Record<string, unknown>): 
     case 'POST /social/respond':
       await social.respondFriend(str(b.uuid, 40), !!b.accept)
       return { ok: true }
+    case 'POST /social/remove':
+      await social.removeFriend(str(b.uuid, 40))
+      return { ok: true }
+    case 'POST /social/reconnect':
+      void social.reconnect(true)
+      return { ok: true }
     case 'POST /social/send':
       return social.sendMessage(str(b.to, 40), str(b.text, 500))
     case 'POST /social/history':

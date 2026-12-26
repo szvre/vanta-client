@@ -17,6 +17,12 @@ public abstract class ClientPacketListenerMixin {
 		Stats.onPong(p.time());
 	}
 
+	/** The server let you in: the Rejoin button offers this one from now on. */
+	@Inject(method = "handleLogin", at = @At("TAIL"))
+	private void vanta$joined(net.minecraft.network.protocol.game.ClientboundLoginPacket p, CallbackInfo ci) {
+		com.vantaclient.util.LastServer.joined(((ClientPacketListener) (Object) this).getServerData());
+	}
+
 	@Inject(method = "handleSetTime", at = @At("TAIL"))
 	private void vanta$time(ClientboundSetTimePacket p, CallbackInfo ci) {
 		Stats.onServerTime(p.gameTime());

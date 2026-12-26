@@ -12,6 +12,14 @@ import { SignIn } from '../dialogs/SignIn'
 type SkinPick = { kind: 'account' } | { kind: 'preset'; id: string }
 type CapePick = { kind: 'current' } | { kind: 'none' } | { kind: 'official'; id: string }
 
+/** Pictures already shown once, so coming back to this page needs no waiting. */
+const seen = new Map<string, string>()
+async function texture(url: string): Promise<string> {
+  const data = seen.get(url) ?? (await api.textureData(url))
+  seen.set(url, data)
+  return data
+}
+
 export function Skins() {
   const { accounts, openModal, run, notify } = useStore()
   const account = accounts.accounts.find((a) => a.id === accounts.activeId)
@@ -19,7 +27,7 @@ export function Skins() {
   const [presets, setPresets] = useState<SkinPreset[]>([])
   const [skinPick, setSkinPick] = useState<SkinPick>({ kind: 'account' })
   const [capePick, setCapePick] = useState<CapePick>({ kind: 'current' })
-  const [accountSkin, setAccountSkin] = useState<string>()
+  const [accountSkin, setAccountSkin] = useState<string | undefined>(() => (account?.skinUrl ? seen.get(account.skinUrl) : undefined))
   const [skinData, setSkinData] = useState<string>()
   const [capeData, setCapeData] = useState<string | null>(null)
   const [variant, setVariant] = useState<'classic' | 'slim'>('classic')
@@ -56,20 +64,17 @@ export function Skins() {
   // the account's skin and its official cape pictures
   useEffect(() => {
     let dead = false
-    void (async () => {
-      if (!account?.skinUrl) return setAccountSkin(undefined)
-      try {
-        const s = await api.textureData(account.skinUrl)
-        const c: Record<string, string> = {}
-        for (const cape of account.capes ?? []) c[`official:${cape.id}`] = await api.textureData(cape.url)
-        if (!dead) {
-          setAccountSkin(s)
-          setCapeImgs((old) => ({ ...old, ...c }))
-        }
-      } catch (e) {
-        notify('error', 'Could not load your skin', (e as Error).message)
-      }
-    })()
+    if (!account?.skinUrl) setAccountSkin(undefined)
+    else {
+      // the skin and each cape show as soon as they are there; none waits for another
+      texture(account.skinUrl)
+        .then((s) => !dead && setAccountSkin(s))
+        .catch((e) => !dead && notify('error', 'Could not load your skin', (e as Error).message))
+      for (const cape of account.capes ?? [])
+        texture(cape.url)
+          .catch(() => '')
+          .then((d) => !dead && setCapeImgs((old) => ({ ...old, [`official:${cape.id}`]: d })))
+    }
     return () => {
       dead = true
     }
@@ -147,28 +152,31 @@ export function Skins() {
   const applySkin = async () => {
     if (!account || !pickedPreset) return
     setBusy(true)
-    await run(() => api.applySkin(account.id, pickedPreset.id), `${pickedPreset.name} is now your skin`)
+    const ok = await run(async () => (await api.applySkin(account.id, pickedPreset.id), true), `${pickedPreset.name} is now your skin`)
     setBusy(false)
-    setSkinPick({ kind: 'account' })
+    if (ok) setSkinPick({ kind: 'account' })
   }
   const wearCape = async () => {
     if (!account) return
     setBusy(true)
+    let ok: boolean | undefined
     if (capePick.kind === 'none') {
-      await run(async () => {
+      ok = await run(async () => {
         if (activeOfficial) await api.setOfficialCape(account.id, null)
         if (localCape) await api.setLocalCape(null)
         setLocalCape(false)
+        return true
       }, 'Cape off')
     } else if (capePick.kind === 'official') {
-      await run(async () => {
+      ok = await run(async () => {
         await api.setOfficialCape(account.id, capePick.id)
         if (localCape) await api.setLocalCape(null)
         setLocalCape(false)
+        return true
       }, 'Cape changed: everyone sees it')
     }
     setBusy(false)
-    setCapePick({ kind: 'current' })
+    if (ok) setCapePick({ kind: 'current' })
   }
 
   return (
@@ -477,7 +485,7 @@ function AddPreset({ onDone }: { onDone: () => void }) {
           </div>
           <div className="hint">Shown in the preview and, with the Vanta client, on your own player only.</div>
         </div>
-        <div className="hint">Saving keeps the skin on this PC. Use "Apply to account" afterwards to change your real Minecraft skin.</div>
+        <div className="hint">Saving keeps the skin on this PC. Use "Apply skin" afterwards to change your real Minecraft skin.</div>
       </div>
     </Modal>
   )

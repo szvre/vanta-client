@@ -5,7 +5,7 @@ import { useStore } from '../lib/store'
 import { api } from '../lib/api'
 import { cls } from '../lib/format'
 import { Seg, Slider, Toggle } from '../components/ui'
-import { AIM_DEFAULTS, MOVING_SIZE, area, degreesPerCount, recordKey, score, spawn, step, target, type AimConfig, type AimMove, type AimStats, type Orb } from '../lib/aim'
+import { AIM_DEFAULTS, MOVING_SIZE, area, countsAsShot, degreesPerCount, recordKey, score, spawn, step, target, type AimConfig, type AimMove, type AimStats, type Orb } from '../lib/aim'
 import { AimScene, type AimLook } from '../lib/aimscene'
 
 const MOVES: { v: AimMove; label: string; d: string; icon: typeof Circle; track: boolean }[] = [
@@ -392,11 +392,17 @@ function Round({ p, mouse, onClose, onResult }: { p: Prefs; mouse: { sensitivity
       x.yaw = Math.max(-180, Math.min(180, x.yaw + e.movementX * turn))
       x.pitch = Math.max(-90, Math.min(90, x.pitch + e.movementY * turn * (mouse.invert ? -1 : 1)))
     }
+    let pressed = -1e4
+    let hit = -1e4
     const down = (e: MouseEvent): void => {
       if (e.button !== 0 || x.phase !== 'run' || p.cfg.mode !== 'click' || document.pointerLockElement !== canvas.current) return
-      x.s.shots++
       const o = target(x.orbs, x.yaw, x.pitch)
+      const counts = countsAsShot(!!o, e.timeStamp - pressed, e.timeStamp - hit)
+      pressed = e.timeStamp
+      if (!counts) return
+      x.s.shots++
       if (o) {
+        hit = e.timeStamp
         x.s.hits++
         scene.pop(o)
         const rest = x.orbs.filter((q) => q !== o)

@@ -3,6 +3,6 @@
 	"minVersion": "0.8",
 	"package": "com.vantabench.mixin",
 	"compatibilityLevel": "JAVA_21",
-	"client": ["MinecraftMixin", "PongMixin"],
+	"client": ["MinecraftMixin", "PassMixin", "VoxyMarks", "VoxyMarks2", "SodiumMarks", "PongMixin", "BlurMarks", "FeelMixin"],
 	"injectors": { "defaultRequire": 1 }
 }

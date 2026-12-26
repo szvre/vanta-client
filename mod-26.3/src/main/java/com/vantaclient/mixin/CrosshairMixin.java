@@ -16,7 +16,7 @@ public abstract class CrosshairMixin {
 	@WrapOperation(method = "extractCrosshair", at = @At(value = "INVOKE", ordinal = 0,
 			target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
 	private void vanta$crosshair(GuiGraphicsExtractor g, RenderPipeline p, Identifier id, int x, int y, int w, int h, Operation<Void> op) {
-		if (Crosshair.enabled) Crosshair.render(g);
+		if (Crosshair.active()) Crosshair.render(g);
 		else op.call(g, p, id, x, y, w, h);
 	}
 }

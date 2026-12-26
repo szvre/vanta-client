@@ -28,6 +28,20 @@ public final class Visuals {
 		if (rebuild && mc.levelRenderer != null) mc.levelRenderer.allChanged();
 	}
 
+	/** The launcher's mode if this instance hasn't had it yet, otherwise nothing. */
+	private static String newMode(String mode) {
+		if (mode.isEmpty()) return "";
+		java.nio.file.Path f = VantaConfig.dir().resolve("launcher-mode.txt");
+		try {
+			if (java.nio.file.Files.isRegularFile(f) && java.nio.file.Files.readString(f).trim().equals(mode)) return "";
+			java.nio.file.Files.createDirectories(f.getParent());
+			java.nio.file.Files.writeString(f, mode);
+		} catch (java.io.IOException e) {
+			com.vantaclient.VantaClient.LOG.warn("Vanta: could not remember the launcher's performance mode: {}", e.toString());
+		}
+		return mode;
+	}
+
 	/**
 	 * Once per start: Lowest latency is the default mode, the old Extreme setup's look is undone
 	 * and the old Max FPS setup becomes High FPS.
@@ -36,8 +50,18 @@ public final class Visuals {
 		if (checked || mc.options == null || mc.getWindow() == null) return;
 		checked = true;
 		VantaConfig c = VantaConfig.get();
-		// the launcher's performance mode picks the in-game mode at every launch
-		String fromLauncher = System.getProperty("vanta.perfMode", "");
+		if (!c.idleFpsChecked) {
+			c.idleFpsChecked = true;
+			c.save();
+			if (mc.options.inactivityFpsLimit().get() == net.minecraft.client.InactivityFpsLimit.AFK) {
+				mc.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED);
+				mc.options.save();
+				com.vantaclient.VantaClient.LOG.info("Vanta: Minecraft no longer drops to 30 FPS when you stand still (Video Settings > Reduce FPS when)");
+			}
+		}
+		// the launcher's performance mode picks the in-game mode when it was changed there. What you set
+		// in the game after that (clouds, a frame limit, another mode) stays
+		String fromLauncher = newMode(System.getProperty("vanta.perfMode", ""));
 		if ("both".equals(c.perfPreset) && changed(mc)) restore(mc);
 		if ("high".equals(fromLauncher)) { Modes.highFps(mc); return; }
 		if ("latency".equals(fromLauncher)) { Modes.lowestLatency(mc); return; }

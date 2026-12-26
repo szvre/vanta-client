@@ -343,7 +343,7 @@ function Dashboard({ server, st, reload }: { server: HostedServer; st: HostedSta
         </button>
       </div>
       {tab === 'console' && <ServerConsole id={server.id} running={st.status === 'running' || st.status === 'starting'} />}
-      {tab === 'settings' && <ServerSettings server={server} running={live} reload={reload} />}
+      {tab === 'settings' && <ServerSettings server={server} running={live || st.status === 'stopping'} reload={reload} />}
       {tab === 'files' && <ServerFiles id={server.id} running={live} />}
     </div>
   )
@@ -782,14 +782,21 @@ function CreateServer({ onDone }: { onDone: (id: string) => void }) {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
+    let dead = false // another server type was picked before the answer came
     setVersions(undefined)
+    setVersion('')
+    setErr('')
     api
       .hostVersions(software)
       .then((v) => {
+        if (dead) return
         setVersions(v)
         setVersion(v[0] ?? '')
       })
-      .catch((e) => setErr((e as Error).message))
+      .catch((e) => !dead && setErr((e as Error).message))
+    return () => {
+      dead = true
+    }
   }, [software])
   const hint = useMemo(() => SOFTWARE.find((s) => s.v === software)?.hint, [software])
   return (

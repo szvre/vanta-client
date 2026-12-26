@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import { fitMods } from './modrinth/fit'
+import { fitMods, listWithUpdates } from './modrinth/fit'
+import { addFiles, addMissing } from './modrinth/dropped'
 import { aimSources } from './instances/aim'
 import { execFile } from 'child_process'
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
@@ -9,7 +10,7 @@ import os from 'os'
 import type { VantaApi } from '@shared/api'
 import type { AppInfo } from '@shared/types'
 import { paths, setDataRoot } from './core/paths'
-import { cancelTask, runningTasks } from './core/events'
+import { CancelledError, cancelTask, runningTasks } from './core/events'
 import { logger, errorText } from './core/log'
 import { isInside } from './core/safepath'
 import { getSettings, updateSettings } from './settings'
@@ -17,7 +18,7 @@ import { listVersions } from './minecraft/manifest'
 import { listLoaderVersions, loaderGameVersions } from './loaders'
 import { detectJavas, probeJava } from './java/runtime'
 import * as store from './instances/store'
-import { clearSession, gameSessions, installInstance, launchInstance, stopGame } from './minecraft/launch'
+import { clearSession, gameSessions, installInstance, installOf, launchInstance, stopGame } from './minecraft/launch'
 import { importPack, installModrinthPack, readPack } from './modrinth/mrpack'
 import * as mr from './modrinth/api'
 import * as mods from './modrinth/mods'
@@ -162,7 +163,9 @@ const handlers: VantaApi = {
   async moveDataDir(dir) {
     if (!dir || dir.length < 4) throw new Error('Pick a folder')
     if (isInside(paths.root(), dir)) throw new Error('Pick a folder outside the current data folder')
-    if (gameSessions().some((s) => ['launching', 'running'].includes(s.status))) throw new Error('Close Minecraft first')
+    if (gameSessions().some((s) => ['preparing', 'launching', 'running', 'stopping'].includes(s.status))) throw new Error('Close Minecraft first')
+    if (hosting.anyRunning()) throw new Error('Stop your server first')
+    if (runningTasks().length) throw new Error('Wait until the downloads are finished')
     const { cpSync } = await import('fs')
     cpSync(paths.root(), dir, { recursive: true, filter: (p) => !p.endsWith('location.json') })
     setDataRoot(dir)
@@ -201,6 +204,7 @@ const handlers: VantaApi = {
     const inst = store.createInstanceRecord(req)
     // install in the background; progress shows as a task
     installInstance(inst.id).catch((e) => {
+      if (e instanceof CancelledError || !store.listInstances().some((i) => i.id === inst.id)) return // cancelled or deleted meanwhile
       log.error(`install of ${inst.id} failed`, e)
       toast('error', `Installing ${inst.name} failed`, errorText(e))
     })
@@ -218,7 +222,12 @@ const handlers: VantaApi = {
     return store.duplicateInstance(id)
   },
   async deleteInstance(id) {
-    if (gameSessions().some((s) => s.instanceId === id && ['launching', 'running', 'preparing'].includes(s.status))) throw new Error('Close the game first')
+    if (gameSessions().some((s) => s.instanceId === id && ['launching', 'running', 'preparing', 'stopping'].includes(s.status))) throw new Error('Close the game first')
+    // an install that is still going would put files back into the deleted folder
+    for (let i = 0; i < 100 && installOf(id); i++) {
+      for (const t of runningTasks()) if (t.snapshot().instanceId === id) t.cancel()
+      await new Promise((r) => setTimeout(r, 100))
+    }
     await store.deleteInstance(id)
   },
   async repairInstance(id) {
@@ -263,7 +272,12 @@ const handlers: VantaApi = {
     let id = instanceId ? String(instanceId) : ''
     if (!id) id = store.createInstanceRecord({ name: `Minecraft ${host.version}`, mcVersion: host.version, loader: 'fabric' }).id
     emit('instances', null)
-    await launchInstance(id, { server: address, serverName: host.name })
+    try {
+      await launchInstance(id, { server: address, serverName: host.name })
+    } catch (e) {
+      await p2p.leave() // no game, so nothing needs the connection
+      throw e
+    }
     return address
   },
   p2pLeave: () => p2p.leave(),
@@ -309,7 +323,17 @@ const handlers: VantaApi = {
     await mods.executePlan(instanceId, plan, type, replaceFile)
     if (!type || type === 'mod') await fitMods(instanceId, (line) => toast('info', 'Mods', line))
   },
-  listContent: (instanceId, type, checkUpdates) => mods.listInstalled(instanceId, type, checkUpdates),
+  listContent: (instanceId, type, checkUpdates, quick) => (quick ? mods.listInstalled(instanceId, type, false, true) : listWithUpdates(instanceId, type, checkUpdates)),
+  async addFiles(instanceId, files) {
+    const r = await addFiles(String(instanceId), (Array.isArray(files) ? files : []).map(String))
+    const added = r.added.filter((a) => a.type === 'mod').map((a) => a.file)
+    if (added.length) {
+      const also = await addMissing(String(instanceId), added).catch(() => [])
+      if (also.length) toast('info', `${also.join(', ')} added too`, 'The mod you added needs it.')
+      await fitMods(String(instanceId), (line) => toast('info', 'Mods', line))
+    }
+    return r
+  },
   async setContentEnabled(instanceId, fileName, enabled, type) {
     mods.setEnabled(instanceId, fileName, enabled, type)
   },
@@ -493,7 +517,8 @@ export function registerIpc(): void {
     try {
       return await fn(...args)
     } catch (e) {
-      log.error(`${String(method)} failed`, e)
+      if (e instanceof CancelledError || (e as { code?: string }).code === 'cancelled') log.info(`${String(method)} cancelled`)
+      else log.error(`${String(method)} failed`, e)
       if (/^(EBUSY|EPERM|EACCES)\b/.test(errorText(e))) throw new Error('Windows says this file is in use. Close Minecraft (or the program using it) and try again.')
       throw new Error(errorText(e))
     }

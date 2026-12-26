@@ -29,7 +29,12 @@ public final class FilePicker {
 			chosen = windows(title, start);
 		}
 		if (chosen == null || chosen.isBlank()) return null;
-		Path p = Path.of(chosen.trim());
+		Path p;
+		try {
+			p = Path.of(chosen.trim());
+		} catch (java.nio.file.InvalidPathException e) {
+			return null; // an error message instead of a file
+		}
 		return Files.isRegularFile(p) && p.toString().toLowerCase(Locale.ROOT).endsWith(".png") ? p : null;
 	}
 
@@ -46,7 +51,7 @@ public final class FilePicker {
 
 	private static String windows(String title, String start) {
 		if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) return null;
-		String script = "Add-Type -AssemblyName System.Windows.Forms;"
+		String script = "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; Add-Type -AssemblyName System.Windows.Forms;"
 				+ "$o = New-Object System.Windows.Forms.Form -Property @{TopMost=$true; ShowInTaskbar=$false};"
 				+ "$d = New-Object System.Windows.Forms.OpenFileDialog;"
 				+ "$d.Title = $env:VANTA_TITLE; $d.Filter = 'PNG image (*.png)|*.png'; $d.InitialDirectory = $env:VANTA_START;"

@@ -51,10 +51,11 @@ function fitWindow(): void {
   const zoom = Number(root.style.zoom) || 1
   const w = window.innerWidth / zoom
   const h = window.innerHeight / zoom
-  root.classList.toggle('narrow', w < 860)
+  root.classList.toggle('tight', w < 1060)
+  root.classList.toggle('narrow', w < 960)
   root.classList.toggle('narrower', w < 740)
-  root.classList.toggle('low', h < 640)
-  root.classList.toggle('lower', h < 510)
+  root.classList.toggle('low', h < 700)
+  root.classList.toggle('lower', h < 545)
 }
 window.addEventListener('resize', fitWindow)
 

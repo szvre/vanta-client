@@ -184,6 +184,8 @@ public final class Hud {
 			lastLevel = mc.level;
 			Stats.resetWorld();
 		}
+		// a mod that skips one of Minecraft's HUD parts can leave our move/resize of it open
+		for (VanillaElement e : VanillaElement.values()) e.end(g);
 		com.vantaclient.perf.Benchmark.frame(mc, g);
 		if (mc.options.hideGui || mc.player == null) return;
 		boolean editing = mc.screen instanceof HudEditorScreen;

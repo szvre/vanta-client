@@ -233,7 +233,8 @@ export function initWifiMode(): void {
     if (process.env['VANTA_DATA_DIR'] && !process.env['VANTA_NETWORK_DIR']) return
     if (powerMonitor.getSystemIdleTime() < 600) return
     const st = readHelperStatus()
-    if (st?.version === BUNDLED_HELPER_VERSION && st.scansOff && !st.tracked?.length) writeInbox('restore.json', { idle: true })
+    // a game started outside Vanta is not in `tracked`; the helper's last line says whether one is still open
+    if (st?.version === BUNDLED_HELPER_VERSION && st.scansOff && !st.tracked?.length && st.lastEvent?.startsWith('No game running')) writeInbox('restore.json', { idle: true })
   }, 60_000).unref()
   // keep the helper's copy of the settings current
   if (helperInstalled()) pushConfig()

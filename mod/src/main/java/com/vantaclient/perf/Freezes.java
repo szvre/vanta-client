@@ -36,6 +36,46 @@ public final class Freezes {
 		return t;
 	}
 
+	// ---- FPS far below what this session normally reaches, for seconds: no single frame is a freeze then
+	private static final long SPAN = 2_000_000_000L;
+	private static long spanStart, lastSlowLog;
+	private static int spanFrames, slowSpans;
+	private static double usual; // frames per second in normal spans
+	private static volatile boolean watch;
+	private static final java.util.Map<String, Integer> SEEN = new java.util.concurrent.ConcurrentHashMap<>();
+
+	private static void slowStretch(Minecraft mc, long now) {
+		spanFrames++;
+		if (spanStart == 0) { spanStart = now; spanFrames = 0; return; }
+		if (now - spanStart < SPAN) return;
+		double fps = spanFrames * 1e9 / (now - spanStart);
+		spanStart = now;
+		spanFrames = 0;
+		boolean chat = mc.screen instanceof net.minecraft.client.gui.screens.ChatScreen; // open for a few seconds only: noticed sooner
+		if (usual > 0 && fps < usual * (chat ? 0.6 : 0.4)) {
+			if (++slowSpans > 15) { // half a minute: not a slow moment but how it runs now (shaders on, a frame limit)
+				usual = fps;
+				slowSpans = 0;
+				watch = false;
+				SEEN.clear();
+				return;
+			}
+			watch = true; // the helper thread now notes what the game is busy with
+			if (slowSpans >= (chat ? 2 : 3) && now - lastSlowLog > 60_000_000_000L) {
+				lastSlowLog = now;
+				int all = Math.max(1, SEEN.values().stream().mapToInt(i -> i).sum());
+				String what = SEEN.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(4).map(e -> 100 * e.getValue() / all + "% " + e.getKey()).collect(java.util.stream.Collectors.joining(", "));
+				VantaClient.LOG.info("Vanta slow: {} FPS instead of about {}, limit {}, screen {}, busy: {}", Math.round(fps), Math.round(usual), mc.getFramerateLimitTracker().getFramerateLimit(),
+						mc.screen == null ? "none" : mc.screen.getClass().getSimpleName(), what);
+			}
+			return;
+		}
+		slowSpans = 0;
+		watch = false;
+		SEEN.clear();
+		usual = usual == 0 ? fps : usual * 0.9 + fps * 0.1;
+	}
+
 	/** Every drawn frame in a world (render thread). */
 	public static void frame(Minecraft mc) {
 		if (!mc.isWindowActive()) { // another window is in front: the game slows itself down on purpose
@@ -45,7 +85,8 @@ public final class Freezes {
 		long now = System.nanoTime(), before = last;
 		if (render == null) start();
 		last = now;
-		if (before == 0) return;
+		if (before == 0) { spanStart = 0; return; }
+		slowStretch(mc, now);
 		long ms = (now - before) / 1_000_000;
 		if (ms < LIMIT_MS) return;
 		StackTraceElement[] st = caught;
@@ -76,6 +117,7 @@ public final class Freezes {
 				}
 				long f = last;
 				if (f == 0) continue;
+				if (watch && SEEN.size() < 200) SEEN.merge(busy(render.getStackTrace()), 1, Integer::sum);
 				if (f != seen && System.nanoTime() - f > (LIMIT_MS - 25) * 1_000_000L) {
 					seen = f;
 					caught = render.getStackTrace();
