@@ -15,7 +15,6 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.sounds.SoundSource;
@@ -97,6 +96,11 @@ public final class MenuTest {
 		step(4, () -> shot("friends-list"));
 		step(20, () -> mc.screen.mouseScrolled(30, 150, 0, -20));
 		step(4, () -> shot("friends-list-end"));
+		step(4, () -> ((com.vantaclient.screen.FriendsScreen) mc.screen).typedForTest(true));
+		step(4, () -> com.vantaclient.util.TitleBar.show(6)); // minimised and back: Windows then puts it in front, and only that window gets letters
+		step(10, () -> com.vantaclient.util.TitleBar.show(9));
+		step(20, () -> { if (!com.vantaclient.util.TitleBar.type("abc")) log("the window is not in front, nothing typed"); });
+		step(4, () -> typed(mc, "friend name", "abc", ((com.vantaclient.screen.FriendsScreen) mc.screen).typedForTest(false)));
 		step(2, () -> ((com.vantaclient.screen.FriendsScreen) mc.screen).typeForTest("nobody"));
 		act(mc, "add", null, "There is no Minecraft player called nobody.");
 		step(2, () -> ((com.vantaclient.screen.FriendsScreen) mc.screen).typeForTest("NewPal"));
@@ -114,9 +118,24 @@ public final class MenuTest {
 		step(4, () -> { String n = mc.screen == null ? "nothing" : mc.screen.getClass().getName(); if (!n.contains("ealms") && !n.endsWith("class_4394") && !n.endsWith("class_4325")) bad("the Realms button opened " + n); });
 		step(4, () -> { log(problems + " problems"); log("DONE"); });
 	}
+	/** Letters sent the way Windows sends them must arrive in Vanta's own text fields (26.3 only sends them on request). */
+	private static void typed(Minecraft mc, String where, String expect, String got) {
+		log("typing into the " + where + ": " + got + (mc.isWindowActive() ? "" : " (window not in front)"));
+		if (!expect.equals(got)) bad("typing " + expect + " into the " + where + " gave: " + got);
+	}
 	private static void act(Minecraft mc, String what, String name, String expect) {
 		step(30, () -> ((com.vantaclient.screen.FriendsScreen) mc.screen).clickForTest(what, name));
 		step(2, () -> { String l = ((com.vantaclient.screen.FriendsScreen) mc.screen).listForTest(); log("friends " + what + ": " + l); if (!l.contains(expect)) bad("after " + what + " the list is: " + l); });
+	}
+
+	/** The HUD page and its search. */
+	private static void typing(Minecraft mc) {
+		step(30, () -> { mc.setScreen(new VantaMenuScreen(null, VantaMenuScreen.Page.HUD)); });
+		step(4, () -> shot("page-hud"));
+		step(4, () -> com.vantaclient.util.TitleBar.show(6)); // minimised and back: Windows then puts it in front, and only that window gets letters
+		step(10, () -> com.vantaclient.util.TitleBar.show(9));
+		step(20, () -> { log("text input: " + com.vantaclient.compat.TextInput.state(mc)); if (!com.vantaclient.util.TitleBar.type("arm")) log("the window is not in front, nothing typed"); });
+		step(4, () -> { VantaMenuScreen v = (VantaMenuScreen) mc.screen; typed(mc, "HUD search", "arm", v.searchedForTest()); shot("page-hud-search"); v.searchForTest(""); });
 	}
 
 	private static void plan(Minecraft mc) {
@@ -127,6 +146,22 @@ public final class MenuTest {
 		if ("speed".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { for (int i = 0; i < 12; i++) step(20, () -> log("menu second: limit " + mc.getFramerateLimitTracker().getFramerateLimit() + ", FPS " + mc.getFps())); step(20, () -> { log(problems + " problems"); log("DONE"); }); step(0, mc::stop); return; }
 		skins();
 		if ("accounts".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { step(45, () -> { c.menuStyle = "rail"; title(); }); step(4, () -> shot("main-rail")); accountList(mc, c); step(4, () -> { log(problems + " problems"); log("DONE"); }); return; }
+		if ("typing".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { step(20, () -> { title(); world(mc); }); return; }
+		if ("pictures".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { // for the launcher's Main menu settings
+			step(40, () -> { mc.options.guiScale().set(0); mc.getWindow().setWindowed(1920, 1080); });
+			for (var s : MainMenu.STYLES) { step(30, () -> { c.menuStyle = s.id(); title(); }); step(30, () -> shot("main-" + s.id())); }
+			step(10, () -> { log(problems + " problems"); log("DONE"); }); step(0, mc::stop); return;
+		}
+		if ("pause".equals(System.getenv("VANTA_SELFTEST_ONLY"))) {
+			for (int[] s : new int[][]{{1920, 1080}, {854, 480}, {800, 800}}) {
+				step(30, () -> { mc.options.guiScale().set(0); mc.getWindow().setWindowed(s[0], s[1]); });
+				step(25, () -> { c.menuStyle = "rail"; title(); });
+				step(4, () -> shot("rail-" + s[0]));
+			}
+			step(20, () -> { title(); world(mc); });
+			return;
+		}
+		if ("reconnect".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { reconnect(mc, c); return; }
 		if ("friends".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { friends(mc); return; }
 		if ("rejoin".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { // joined from the list, so Minecraft's own "last server" stays the old one
 			var d = new net.minecraft.client.multiplayer.ServerData("My test server", "localhost:25598", net.minecraft.client.multiplayer.ServerData.Type.OTHER);
@@ -135,7 +170,7 @@ public final class MenuTest {
 			step(200, () -> net.minecraft.client.gui.screens.ConnectScreen.startConnecting(mc.screen, mc, net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(d.ip), d, false, null));
 			step(200, () -> { if (mc.level == null) bad("did not get into the server"); });
 			step(120, () -> log("ping " + com.vantaclient.hud.Stats.livePing()));
-			step(10, () -> { mc.disconnectFromWorld(net.minecraft.network.chat.Component.literal("test")); });
+			step(10, () -> { com.vantaclient.compat.World.leave(mc, net.minecraft.network.chat.Component.literal("test")); });
 			step(40, () -> title());
 			step(10, () -> shot("rejoin"));
 			step(200, () -> {
@@ -211,10 +246,96 @@ public final class MenuTest {
 		step(4, () -> shot("account-list"));
 	}
 
+	/** The player list with the Vanta logo after your own name. */
+	private static void tabList(Minecraft mc) {
+		step(4, () -> { mc.setScreen(null); cmd(mc, "scoreboard objectives add tab dummy"); cmd(mc, "scoreboard objectives setdisplay list tab"); });
+		step(10, () -> mc.options.keyPlayerList.setDown(true));
+		step(6, () -> {
+			String n = com.vantaclient.online.VantaOnline.decorate(mc.player.connection.getPlayerInfo(mc.player.getUUID()), net.minecraft.network.chat.Component.literal("me")).getString();
+			if (n.equals("me")) bad("no logo after your own name"); else log("player list: logo after your own name");
+			shot("tab");
+		});
+		step(4, () -> { mc.options.keyPlayerList.setDown(false); cmd(mc, "scoreboard objectives remove tab"); });
+	}
+
+	/** The bar in the game menu: free of Minecraft's buttons at every size, and each button opens its screen. */
+	private static void pauseBar(Minecraft mc) {
+		tabList(mc);
+		String[] names = {"Vanta menu", "Edit HUD", "Wardrobe", "Friends", "Screenshots", "Account"};
+		for (int[] s : new int[][]{{1920, 1080, 0}, {1920, 1080, 1}, {1920, 1080, 2}, {1920, 1080, 3}, {1280, 720, 0}, {854, 480, 0}}) {
+			step(30, () -> { mc.getWindow().setWindowed(s[0], s[1]); mc.options.guiScale().set(s[2]); mc.resizeDisplay(); });
+			step(20, () -> mc.setScreen(new PauseScreen(true)));
+			step(6, () -> {
+				int found = 0;
+				for (String n : names) {
+					AbstractWidget b = widget(mc, n);
+					if (b == null) continue;
+					found++;
+					for (var o : mc.screen.children()) if (o instanceof net.minecraft.client.gui.components.Button v && v.getX() < b.getX() + b.getWidth() && b.getX() < v.getX() + v.getWidth() && v.getY() < b.getY() + b.getHeight() && b.getY() < v.getY() + v.getHeight()) bad(n + " is over " + v.getMessage().getString());
+					if (b.getX() + b.getWidth() > mc.screen.width || b.getY() < 0 || b.getY() + b.getHeight() > mc.screen.height) bad(n + " is off the screen");
+				}
+				int top = 9999, end = 0;
+				for (var o : mc.screen.children()) if (o instanceof net.minecraft.client.gui.components.Button v && v.getWidth() >= 90) { top = Math.min(top, v.getY()); end = Math.max(end, v.getY() + v.getHeight()); }
+				int[] bar = null;
+				for (var o : mc.screen.children()) if (o instanceof AbstractWidget b && MainMenu.barAt(b) != null) bar = MainMenu.barAt(b);
+				if (bar == null || bar[0] != top - MainMenu.OVER || bar[0] + bar[1] != end + MainMenu.OVER) bad("the bar is not level with the buttons: " + java.util.Arrays.toString(bar) + ", buttons " + top + " to " + end);
+				String at = mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight() + " gui " + s[2];
+				if (found == names.length) log("game menu bar at " + at + ": all " + found); else bad("game menu bar at " + at + ": " + found + " buttons");
+				shot("pausebar-" + s[0] + "-" + s[2]);
+			});
+		}
+		step(30, () -> { mc.getWindow().setWindowed(1920, 1080); mc.options.guiScale().set(0); mc.resizeDisplay(); });
+		String[] opens = {"VantaMenuScreen", "HudEditorScreen", "WardrobeScreen", "FriendsScreen", "ScreenshotsScreen", "AccountScreen"};
+		for (int i = 0; i < names.length; i++) {
+			String n = names[i], want = opens[i];
+			step(12, () -> mc.setScreen(new PauseScreen(true)));
+			step(4, () -> { AbstractWidget b = widget(mc, n); if (b != null) mc.screen.mouseClicked(new MouseButtonEvent(b.getX() + b.getWidth() / 2.0, b.getY() + b.getHeight() / 2.0, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false); });
+			step(8, () -> { String got = mc.screen == null ? "nothing" : mc.screen.getClass().getSimpleName(); if (got.equals(want)) log("game menu: " + n + " opens " + got); else bad("game menu: " + n + " opened " + got); if (n.equals("Account")) shot("pausebar-account"); });
+		}
+	}
+	private static AbstractWidget widget(Minecraft mc, String name) {
+		for (var w : mc.screen.children()) if (w instanceof AbstractWidget b && !(b instanceof net.minecraft.client.gui.components.Button) && b.getMessage().getString().equals(name)) return b; // 26.3 has its own Friends button
+		return null;
+	}
+
 	private static void choose(String id) {
 		String f = System.getProperty("vanta.menu");
 		if (f == null) { bad("no -Dvanta.menu"); return; }
 		try { java.nio.file.Files.writeString(java.nio.file.Path.of(f), "{\"design\":\"" + id + "\"}"); } catch (java.io.IOException e) { bad(e.toString()); }
+	}
+
+	/** Resource packs in every main menu, and Reconnect after a server that refuses, at several sizes. */
+	private static void reconnect(Minecraft mc, VantaConfig c) {
+		for (MainMenu.Style s : MainMenu.STYLES) {
+			if (s.id().equals("original")) continue;
+			step(20, () -> { c.menuStyle = s.id(); title(); });
+			step(8, () -> { shot("packs-" + s.id()); AbstractWidget b = widget(mc, "Resource packs"); if (b == null) { if (s.id().equals("classic")) log("classic has no such button"); else bad(s.id() + ": no Resource packs button"); return; } b.mouseClicked(new MouseButtonEvent(b.getX() + 3, b.getY() + 3, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false); });
+			step(6, () -> { if (s.id().equals("classic")) return; if (!(mc.screen instanceof net.minecraft.client.gui.screens.packs.PackSelectionScreen)) { bad(s.id() + ": Resource packs opened " + mc.screen); return; } mc.screen.onClose(); });
+			step(4, () -> { if (!(mc.screen instanceof TitleScreen)) bad(s.id() + ": packs did not come back to the main menu but to " + mc.screen); });
+		}
+		var d = new net.minecraft.client.multiplayer.ServerData("Closed", "localhost:1", net.minecraft.client.multiplayer.ServerData.Type.OTHER);
+		step(10, () -> { mc.setScreen(new net.minecraft.client.gui.screens.DisconnectedScreen(new TitleScreen(), net.minecraft.network.chat.Component.literal("Nothing joined yet"), net.minecraft.network.chat.Component.literal("-"))); if (button(mc, "Reconnect") != null) bad("Reconnect without any server"); });
+		for (int[] s : new int[][]{{1920, 1080, 0}, {1920, 1080, 2}, {1920, 1080, 3}, {854, 480, 0}}) {
+			step(30, () -> { mc.getWindow().setWindowed(s[0], s[1]); mc.options.guiScale().set(s[2]); mc.resizeDisplay(); });
+			step(100, () -> net.minecraft.client.gui.screens.ConnectScreen.startConnecting(new net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen(new TitleScreen()), mc, net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(d.ip), d, false, null));
+			step(6, () -> refused(mc, s[0] + "-" + s[2]));
+		}
+		step(100, () -> { var b = button(mc, "Reconnect"); if (b == null) return; b.mouseClicked(new MouseButtonEvent(b.getX() + 3, b.getY() + 3, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false); if (mc.screen instanceof net.minecraft.client.gui.screens.ConnectScreen) log("Reconnect tries again"); else bad("Reconnect opened " + mc.screen); });
+		step(6, () -> refused(mc, "again"));
+		step(4, () -> { mc.getWindow().setWindowed(1920, 1080); mc.options.guiScale().set(0); log(problems + " problems"); log("DONE"); });
+		step(0, mc::stop);
+	}
+	private static net.minecraft.client.gui.components.Button button(Minecraft mc, String name) {
+		for (var w : mc.screen.children()) if (w instanceof net.minecraft.client.gui.components.Button b && b.getMessage().getString().equals(name)) return b;
+		return null;
+	}
+	private static void refused(Minecraft mc, String at) {
+		shot("reconnect-" + at);
+		var a = button(mc, "Back to Server List");
+		var b = button(mc, "Reconnect");
+		if (a == null || b == null) { bad("disconnected screen " + at + ": " + mc.screen + ", back " + a + ", reconnect " + b); return; }
+		int gap = b.getY() - a.getY() - a.getHeight();
+		if (gap != 4 || a.getX() != b.getX() || a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight() || b.getY() + b.getHeight() > mc.screen.height) bad("Reconnect at " + at + " is not like the button above: gap " + gap); else log("Reconnect at " + at + " fits");
 	}
 
 	/** The same skin packed another way counts as the same one; another picture doesn't. */
@@ -271,6 +392,8 @@ public final class MenuTest {
 	private static void cmd(Minecraft mc, String s) { mc.player.connection.sendCommand(s); }
 
 	private static void inWorld(Minecraft mc) {
+		if ("typing".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { typing(mc); step(4, () -> { mc.setScreen(null); log(problems + " problems"); log("DONE"); }); step(0, mc::stop); return; }
+		if ("pause".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { pauseBar(mc); step(4, () -> { mc.setScreen(null); log(problems + " problems"); log("DONE"); }); step(0, mc::stop); return; }
 		log("in world");
 		String[] items = {"armor.head with diamond_helmet[damage=200]", "armor.chest with netherite_chestplate[damage=540]", "armor.legs with iron_leggings", "armor.feet with golden_boots[damage=40]", "weapon.offhand with totem_of_undying", "hotbar.0 with diamond_sword[damage=1450]", "hotbar.1 with golden_apple 12", "hotbar.2 with ender_pearl 16", "hotbar.3 with cobblestone 64", "inventory.4 with arrow 40", "inventory.12 with golden_apple 9"};
 		for (String i : items) cmd(mc, "item replace entity @s " + i);
@@ -304,11 +427,11 @@ public final class MenuTest {
 		step(4, () -> shot("page-crosshair-big"));
 		step(20, () -> { mc.options.guiScale().set(0); mc.resizeDisplay(); });
 		crosshairPage(mc);
-		step(30, () -> { mc.setScreen(new VantaMenuScreen(null, VantaMenuScreen.Page.HUD)); });
-		step(4, () -> shot("page-hud"));
+		typing(mc);
 		input(mc);
 		step(30, () -> mc.setScreen(new PauseScreen(true)));
 		step(4, () -> shot("pause"));
+		pauseBar(mc);
 		step(30, () -> { VantaConfig.get().hideClient = true; mc.setScreen(new PauseScreen(true)); });
 		step(4, () -> shot("pause-hidden"));
 		step(40, () -> { VantaConfig.get().hideClient = false; Crosshair.enabled = false; mc.setScreen(null); log(problems + " problems"); log("DONE"); });
@@ -442,8 +565,8 @@ public final class MenuTest {
 	/** Right Shift and mouse clicks through Minecraft's own handlers (their numbers differ between versions). */
 	private static void input(Minecraft mc) {
 		step(20, () -> { mc.setScreen(null); for (HudModule m : Hud.MODULES) m.enabled = false; });
-		step(10, () -> send(mc.keyboardHandler, new KeyEvent(InputConstants.KEY_RSHIFT, 0, 0)));
-		step(4, () -> hold(mc.keyboardHandler, new KeyEvent(InputConstants.KEY_RSHIFT, 0, 0)));
+		step(10, () -> key(mc, InputConstants.KEY_RSHIFT, 1));
+		step(4, () -> key(mc, InputConstants.KEY_RSHIFT, InputConstants.REPEAT));
 		step(4, () -> {
 			if (!(mc.screen instanceof VantaMenuScreen v)) { bad("Right Shift doesn't open the menu (or holding it closes it)"); return; }
 			int[] at = v.firstSwitch();
@@ -451,34 +574,18 @@ public final class MenuTest {
 			long on = Hud.MODULES.stream().filter(m -> m.enabled).count();
 			if (on != 1) bad("a click on a module's switch does nothing"); else log("Right Shift opens the menu, the switch works");
 		});
-		step(10, () -> send(mc.keyboardHandler, new KeyEvent(InputConstants.KEY_RSHIFT, 0, 0)));
+		step(10, () -> key(mc, InputConstants.KEY_RSHIFT, 1));
 		step(4, () -> { if (mc.screen != null) bad("Right Shift doesn't close the menu"); });
 		step(2, () -> {
-			send(mc.mouseHandler, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
-			send(mc.mouseHandler, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0));
+			mouse(mc, InputConstants.MOUSE_BUTTON_LEFT);
+			mouse(mc, InputConstants.MOUSE_BUTTON_RIGHT);
 			if (Hud.cps(0) != 1 || Hud.cps(1) != 1) bad("clicks per second count " + Hud.cps(0) + " | " + Hud.cps(1) + " instead of 1 | 1"); else log("clicks are counted right");
 		});
 		step(10, () -> { for (HudModule m : Hud.MODULES) m.enabled = false; mc.setScreen(null); });
 	}
 
-	/** A press as Windows reports it: the handler's method taking (window, action, key) or (window, button, action). */
-	private static void send(Object handler, Object what) { send(handler, what, 1); }
-	private static void hold(Object handler, KeyEvent what) { send(handler, what, InputConstants.REPEAT); }
-	private static void send(Object handler, Object what, int action) {
-		boolean key = what instanceof KeyEvent;
-		for (var m : handler.getClass().getDeclaredMethods()) {
-			Class<?>[] p = m.getParameterTypes();
-			if (p.length != 3 || p[0] != long.class || p[key ? 2 : 1] != what.getClass() || p[key ? 1 : 2] != int.class) continue;
-			m.setAccessible(true);
-			long w = Minecraft.getInstance().getWindow().handle();
-			try {
-				if (key) m.invoke(handler, w, action, what);
-				else { m.invoke(handler, w, what, 1); m.invoke(handler, w, what, 0); }
-			} catch (ReflectiveOperationException e) { bad("input: " + e.getCause()); }
-			return;
-		}
-		bad("no input method in " + handler.getClass());
-	}
+	private static void key(Minecraft mc, int key, int action) { String e = Press.key(mc, key, action); if (e != null) bad(e); }
+	private static void mouse(Minecraft mc, int button) { String e = Press.mouse(mc, button, 1); if (e == null) e = Press.mouse(mc, button, 0); if (e != null) bad(e); }
 
 	private static void on(String[] ids) {
 		for (String id : ids) {

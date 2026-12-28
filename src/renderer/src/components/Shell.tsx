@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Crosshair,
+import {
+  ArrowUpCircle,
   Box,
   Camera,
   ChevronDown,
@@ -27,16 +28,19 @@ import { Crosshair,
 import type { BedrockRunning, GameSession, WifiModeStatus } from '@shared/types'
 import { useStore, isActive, type Page } from '../lib/store'
 import { api } from '../lib/api'
-import { ago, cls, loaderLine } from '../lib/format'
+import { ago, cls, loaderLine, taskOf } from '../lib/format'
 import { Confirm, Progress, SkinHead, useContextMenu, VantaMark } from './ui'
 import { InstanceIcon } from './InstanceIcon'
 import { CreateInstance } from '../dialogs/CreateInstance'
 import { EditInstance } from '../dialogs/EditInstance'
+import { FixInstance } from '../dialogs/FixInstance'
+import { UpgradeInstance } from '../dialogs/UpgradeInstance'
 import { SignIn } from '../dialogs/SignIn'
 
 export function TitleBar() {
   const { tasks } = useStore()
-  const running = Object.values(tasks).filter((t) => t.status === 'running')
+  // an install and the mods it adds are one thing here
+  const running = Object.values(tasks).filter((t, n, all) => t.status === 'running' && (!t.instanceId || all.findIndex((x) => x.status === 'running' && x.instanceId === t.instanceId) === n))
   const t = running[0]
   return (
     <div className="titlebar">
@@ -88,7 +92,6 @@ const NAV: { page: Page; label: string; icon: typeof Home }[] = [
   { page: 'screenshots', label: 'Screenshots', icon: ImageIcon },
   { page: 'friends', label: 'Friends', icon: Users },
   { page: 'servers', label: 'Servers', icon: ServerIcon },
-  { page: 'aim', label: 'Aim', icon: Crosshair },
   { page: 'bedrock', label: 'Bedrock', icon: Gamepad2 }
 ]
 
@@ -211,11 +214,12 @@ function InstanceList() {
         : { label: 'Play', icon: <Play size={14} />, onClick: () => run(() => api.launch(id)) },
       { sep: true },
       { label: 'Edit instance', icon: <Pencil size={14} />, onClick: () => openModal(<EditInstance inst={inst} />) },
-      { label: 'Manage mods', icon: <Box size={14} />, onClick: () => (select(id), go('mods')) },
+      { label: 'Manage mods', icon: <Box size={14} />, onClick: () => (select(id), go('mods', { modsTab: 'installed' })) },
       { label: 'Duplicate', icon: <Copy size={14} />, onClick: () => run(() => api.duplicateInstance(id), 'Instance duplicated') },
       { label: 'Open folder', icon: <Folder size={14} />, onClick: () => run(() => api.openFolder('gamedir', id)) },
       { label: 'Screenshots folder', icon: <Camera size={14} />, onClick: () => run(() => api.openFolder('screenshots', id)) },
-      { label: 'Repair files', icon: <Wrench size={14} />, onClick: () => run(() => api.repairInstance(id)) },
+      { label: 'Find and fix problems', icon: <Wrench size={14} />, onClick: () => openModal(<FixInstance inst={inst} />) },
+      { label: 'Upgrade Minecraft version', icon: <ArrowUpCircle size={14} />, onClick: () => openModal(<UpgradeInstance inst={inst} />) },
       { sep: true },
       {
         label: 'Delete',
@@ -244,7 +248,7 @@ function InstanceList() {
       <div className="side-block" style={{ paddingBottom: 6 }}>
         <div className="side-head">
           <span className="side-title">Instances</span>
-          <button className="add-instance" title="Create or import an instance" onClick={() => openModal(<CreateInstance />)}>
+          <button className="add-instance" title="Create, import or update an instance" onClick={() => openModal(<CreateInstance />)}>
             <Plus size={18} strokeWidth={2.4} />
           </button>
         </div>
@@ -261,7 +265,7 @@ function InstanceList() {
           const live = isActive(sessions[i.id])
           const isStarting = starting(sessions[i.id])
           const isClosing = sessions[i.id]?.status === 'stopping'
-          const task = Object.values(tasks).find((t) => t.instanceId === i.id && t.status === 'running')
+          const task = taskOf(tasks, i.id)
           return (
             <div
               key={i.id}

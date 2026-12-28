@@ -1,15 +1,15 @@
-import { existsSync, readdirSync, renameSync, unlinkSync } from 'fs'
+import { existsSync, readdirSync, renameSync } from 'fs'
 import { join } from 'path'
 import type { InstalledMod, Instance, ModrinthVersion } from '@shared/types'
-import { downloadFile } from '../core/download'
 import { emit } from '../core/events'
 import { errorText, logger } from '../core/log'
 import { safeJoin } from '../core/safepath'
 import { readEntry } from '../core/zip'
 import { getInstance, saveInstance } from '../instances/store'
 import * as api from './api'
-import { fits, parseVersion } from './fabricver'
-import { contentDir, isCompatible, listInstalled, loadersFor, type ContentType } from './mods'
+import { fits } from './fabricver'
+import { guessVersion, heldUpdates, makeFit } from './doctor'
+import { contentDir, isCompatible, listInstalled, type ContentType } from './mods'
 
 const log = logger('fit-mods')
 type Rules = Record<string, string | string[]>
@@ -45,25 +45,6 @@ const readAll = async (dir: string): Promise<Jar[]> => {
   return out
 }
 
-/** What the version of a Modrinth entry most likely is: "mc1.21.11-0.8.12-fabric" -> 0.8.12 */
-export function guessVersion(v: Pick<ModrinthVersion, 'version_number'>, mc: string): string | undefined {
-  const s = v.version_number.split(mc).join(' ')
-  const m = /(\d+\.\d+(?:\.\d+)*)(-(?:alpha|beta|rc|pre)[.-]?\d*)?/i.exec(s)
-  return m && parseVersion(m[0]) ? m[0] : undefined
-}
-
-/** The version of a mod that suits every rule: a finished one before a test version, then the newest. */
-export function chooseVersion(list: ModrinthVersion[], rules: (string | string[])[], pinned: (string | undefined)[], inst: Instance): ModrinthVersion | undefined {
-  const good = list
-    .filter((v) => isCompatible(v, inst, 'mod'))
-    .filter((v) => {
-      const g = guessVersion(v, inst.mcVersion)
-      return g ? rules.every((r) => fits(r, g) === true) : pinned.includes(v.id)
-    })
-    .sort((a, b) => Date.parse(b.date_published) - Date.parse(a.date_published))
-  return good.find((v) => pinned.includes(v.id)) ?? good.find((v) => v.version_type === 'release') ?? good[0]
-}
-
 /** The rules the other mods have for one mod's version. */
 const rulesFor = (jars: Pick<Jar, 'id' | 'depends' | 'breaks'>[], id: string): { needs: (string | string[])[]; breaks: (string | string[])[] } => ({
   needs: jars.filter((x) => x.id !== id && x.depends[id] !== undefined).map((x) => x.depends[id]),
@@ -95,6 +76,11 @@ export async function listWithUpdates(id: string, type: ContentType, fresh: bool
     const clash = guess && rules && (rules.needs.some((r) => fits(r, guess) === false) || rules.breaks.some((r) => fits(r, guess) === true))
     if (clash || !isStepForward(m.versionId ? infos.get(m.versionId) : undefined, next, inst, type)) m.updateAvailable = undefined
   }
+  if (type === 'mod' && !fresh) {
+    const held = heldUpdates(id)
+    const left = some.filter((m) => m.updateAvailable)
+    if (left.length && left.every((m) => held.has(m.updateAvailable!.versionId))) for (const m of left) m.updateAvailable = undefined
+  }
   return list
 }
 
@@ -106,7 +92,7 @@ async function versionInfos(ids: string[]): Promise<Map<string, ModrinthVersion>
   return infoCache
 }
 
-const inUse = (e: unknown): boolean => /^(EBUSY|EPERM|EACCES)\b/.test(errorText(e))
+const inUse = (e: unknown): boolean => /^(EBUSY|EPERM|EACCES)\b|^Close Minecraft first/.test(errorText(e))
 const LATER = 'Some mods need another version. Vanta changes them when you start the game again.'
 
 const busy = new Map<string, Promise<void>>()
@@ -167,48 +153,7 @@ async function run(id: string, say: (line: string) => void): Promise<void> {
       if (rule !== '*' && !(Array.isArray(rule) && rule.includes('*'))) continue
       if (ours(b) && !ours(a)) putAside(b, a)
       else if (ours(a) && !ours(b)) putAside(a, b)
-      else say(`${a.name} and ${b.name} can't run together. Switch one of them off in Mods.`)
-    }
-
-  // 3. versions that don't suit another mod
-  for (const j of [...jars]) {
-    const wants = jars.filter((x) => x !== j && (fits(x.depends[j.id] ?? '*', j.version) === false || (x.breaks[j.id] !== undefined && fits(x.breaks[j.id], j.version) === true)))
-    if (!wants.length) continue
-    const who = wants.map((x) => x.name).join(', ')
-    const pid = project(j)
-    try {
-      if (!pid) throw new Error('it is not from Modrinth')
-      const pins = await Promise.all(
-        jars.map(async (x) => {
-          const vid = x.depends[j.id] === undefined ? undefined : known.find((m) => m.fileName === x.file)?.versionId
-          return vid ? (await api.version(vid)).dependencies.find((d) => d.project_id === pid)?.version_id : undefined
-        })
-      )
-      const rules = jars.map((x) => x.depends[j.id]).filter((r) => r !== undefined)
-      const pick = chooseVersion(await api.projectVersions(pid, loadersFor(inst, 'mod'), [inst.mcVersion]), rules, pins.map((p) => p ?? undefined), inst)
-      const f = pick && (pick.files.find((x) => x.primary) ?? pick.files[0])
-      if (!pick || !f) throw new Error('no version suits all of them')
-      const temp = `${f.filename}.vanta-new`
-      await downloadFile({ url: f.url, dest: safeJoin(dir, temp), sha1: f.hashes.sha1, sha512: f.hashes.sha512, size: f.size })
-      const got = await readJar(dir, temp)
-      if (!got || jars.some((x) => fits(x.depends[j.id] ?? '*', got.version) === false || (x.breaks[j.id] !== undefined && fits(x.breaks[j.id], got.version) === true))) {
-        unlinkSync(join(dir, temp))
-        throw new Error('no version suits all of them')
-      }
-      try {
-        unlinkSync(join(dir, j.file))
-      } catch (e) {
-        unlinkSync(join(dir, temp)) // the game is open and holds the old file: nothing changes until the next start
-        throw e
-      }
-      renameSync(join(dir, temp), safeJoin(dir, f.filename))
-      jars[jars.indexOf(j)] = { ...got, file: f.filename }
-      changed = true
-      say(`${j.name} ${j.version} changed to ${got.version}, which ${who} needs`)
-    } catch (e) {
-      say(inUse(e) ? LATER : `${who} may not start with ${j.name} ${j.version}: ${errorText(e)}`)
-    }
-  }
+          }
 
   const before = inst.setAside ?? {}
   if (JSON.stringify(before) !== JSON.stringify(aside)) saveInstance({ ...getInstance(id), setAside: Object.keys(aside).length ? aside : undefined })
@@ -216,4 +161,7 @@ async function run(id: string, say: (line: string) => void): Promise<void> {
     log.info(`${id}: mods made to fit`)
     emit('mods', { instanceId: id })
   }
+
+  // 3. versions that don't suit another mod, and mods that are missing
+  await makeFit(id, say)
 }

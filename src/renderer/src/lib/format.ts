@@ -1,4 +1,4 @@
-import { LOADER_LABEL, type Instance } from '@shared/types'
+import { LOADER_LABEL, type Instance, type TaskProgress } from '@shared/types'
 
 export function compact(n: number): string {
   if (n >= 1e9) return `${(n / 1e9).toFixed(1).replace(/\.0$/, '')}B`
@@ -37,6 +37,15 @@ export function duration(sec: number): string {
 
 export function loaderLine(i: Pick<Instance, 'loader' | 'mcVersion' | 'loaderVersion'>): string {
   return i.loader === 'vanilla' ? `Vanilla ${i.mcVersion}` : `${LOADER_LABEL[i.loader]} ${i.mcVersion}`
+}
+
+/**
+ * What is going on with an instance. A task that has just finished still counts for the moment it stays in
+ * the list, so nothing flashes when the next one follows (the game, then Java, then a mod).
+ */
+export function taskOf(tasks: Record<string, TaskProgress>, id?: string): TaskProgress | undefined {
+  const mine = Object.values(tasks).filter((t) => t.instanceId === id)
+  return mine.find((t) => t.status === 'running') ?? mine.filter((t) => t.status === 'done').pop()
 }
 
 export function cls(...parts: (string | false | undefined | null)[]): string {

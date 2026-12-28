@@ -3,6 +3,7 @@ package com.vantaclient.mixin.boost;
 import com.mojang.blaze3d.opengl.GlStateManager;
 import com.vantaclient.perf.DriverAnswers;
 import net.minecraft.client.Minecraft;
+import org.lwjgl.opengl.ARBDirectStateAccess;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30C;
 import org.spongepowered.asm.mixin.Mixin;
@@ -26,6 +27,12 @@ public abstract class VoxyRenderMixin {
 
 	@Redirect(method = "renderOpaque", at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL30C;glGetIntegeri(II)I"), require = 0, remap = false)
 	private int vanta$buffer(int what, int index) { return DriverAnswers.ask(index, vanta$key(), () -> GL30C.glGetIntegeri(what, index)); }
+
+	/** Width and height of the depth picture, asked by newer Voxy versions (0.2.18 and up). */
+	@Redirect(method = "renderOpaque", at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/ARBDirectStateAccess;glGetTextureLevelParameteri(III)I"), require = 0, remap = false)
+	private int vanta$size(int texture, int level, int what) {
+		return DriverAnswers.ask(28 + (what & 1), vanta$key() * 31 + texture, () -> ARBDirectStateAccess.glGetTextureLevelParameteri(texture, level, what));
+	}
 
 	@Redirect(method = "renderOpaque", at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL11;glGetInteger(I)I"), require = 0, remap = false)
 	private int vanta$framebuffer(int what) { return DriverAnswers.ask(16, vanta$key(), () -> GL11.glGetInteger(what)); }

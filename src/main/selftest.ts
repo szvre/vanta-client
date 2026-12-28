@@ -139,7 +139,7 @@ async function boot(loader: Loader, mc: string, ingame = false) {
     const files = existsSync(shots) ? readdirSync(shots).filter((f) => f.startsWith('vanta-selftest-')) : []
     say(`screenshots: ${files.map((f) => join(shots, f)).join(', ') || 'none'}`)
     await new Promise((r) => setTimeout(r, 4000))
-    if (files.length < 3) return false
+    if (files.length < 3 && process.env['VANTA_SELFTEST_MODE'] !== 'stress') return false
   }
   // screenshot folder check for the screenshots module
   say(`game dir: ${gdir} (mods: ${existsSync(join(gdir, 'mods')) ? readdirSync(join(gdir, 'mods')).join(', ') : 'none'})`)

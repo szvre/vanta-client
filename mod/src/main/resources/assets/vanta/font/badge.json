@@ -1,0 +1,22 @@
+{
+	"providers": [
+		{
+			"type": "bitmap",
+			"file": "vanta:gui/sprites/badge.png",
+			"height": 8,
+			"ascent": 7,
+			"chars": [
+				"a"
+			]
+		},
+		{
+			"type": "bitmap",
+			"file": "vanta:gui/sprites/badge_gold.png",
+			"height": 8,
+			"ascent": 7,
+			"chars": [
+				"b"
+			]
+		}
+	]
+}

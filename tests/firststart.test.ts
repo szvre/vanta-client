@@ -8,12 +8,14 @@ let dir = ''
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'vanta-first-'))))
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-it('gives a new instance its sound and skips the welcome page', () => {
+it('gives a new instance its sound and skips the welcome page, the caution page and the tutorial', () => {
   expect(firstStartOptions(join(dir, 'new'))).toBe(true)
   const o = readFileSync(join(dir, 'new', 'options.txt'), 'utf8')
   expect(o).toContain('soundCategory_master:0.6\n')
   expect(o).toContain('soundCategory_music:0.2\n')
   expect(o).toContain('onboardAccessibility:false\n')
+  expect(o).toContain('skipMultiplayerWarning:true\n')
+  expect(o).toContain('tutorialStep:none\n')
 })
 
 it("never touches a player's own options", () => {

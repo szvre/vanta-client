@@ -238,6 +238,10 @@ public final class Bench implements ClientModInitializer {
 			return;
 		}
 		if (openFrames > 0) { openFrames--; LOG.info("Vanta bench:   frame after opening: {} ms", (now - lastFrame) / 1_000_000); }
+		if (MOODS[mood].startsWith("fresh") && now - moodType > 100_000_000L && mc.player != null) { // flies over land nobody has seen yet: the server has to make it
+			moodType = now;
+			mc.player.connection.sendCommand("tp @s ~2.5 110 ~2.5");
+		}
 		if (MOODS[mood].startsWith("type") && now - moodType > 120_000_000L && mc.screen != null) {
 			moodType = now;
 			mc.screen.charTyped(new net.minecraft.client.input.CharacterEvent('a' + (int) (now / 1000 % 26), 0));
@@ -392,7 +396,7 @@ public final class Bench implements ClientModInitializer {
 						mc.options.broadcastOptions(); // the server sends chunks for the distance it was told
 						if (Boolean.getBoolean("vantabench.max")) org.lwjgl.glfw.GLFW.glfwSetWindowPos(mc.getWindow().handle(), 200, 200);
 						if (Boolean.getBoolean("vantabench.max")) org.lwjgl.glfw.GLFW.glfwMaximizeWindow(mc.getWindow().handle());
-						if (Boolean.getBoolean("vantabench.window")) org.lwjgl.glfw.GLFW.glfwSetWindowSize(mc.getWindow().handle(), 1280, 720);
+						if (Boolean.getBoolean("vantabench.window")) org.lwjgl.glfw.GLFW.glfwSetWindowSize(mc.getWindow().handle(), Integer.getInteger("vantabench.w", 1280), Integer.getInteger("vantabench.h", 720));
 						mc.player.connection.sendCommand("time set 6000");
 						mc.player.connection.sendCommand("weather clear 100000");
 						mc.player.connection.sendCommand("tp @s 0 ~ 0");
@@ -451,7 +455,7 @@ public final class Bench implements ClientModInitializer {
 				case 10 -> {
 					String jfr = System.getProperty("vantabench.jfr");
 					if (jfr != null) {
-						recording = new jdk.jfr.Recording(jdk.jfr.Configuration.getConfiguration("profile"));
+						recording = new jdk.jfr.Recording(); // some of Mojang's Java copies have no ready-made profiles
 						recording.enable("jdk.ExecutionSample").withPeriod(java.time.Duration.ofMillis(10));
 						recording.enable("jdk.NativeMethodSample").withPeriod(java.time.Duration.ofMillis(10));
 						recording.start();

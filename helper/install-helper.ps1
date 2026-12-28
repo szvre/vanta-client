@@ -35,6 +35,18 @@ try {
         Remove-Item (Join-Path $env:ProgramFiles 'MinecraftWifiMode') -Recurse -Force -ErrorAction SilentlyContinue
     }
 
+    # Someone without admin rights could have made these folders first (or put a link to another folder in
+    # their place) and kept rights over them: links are refused, owner and rights start from nothing.
+    $admins = New-Object System.Security.Principal.SecurityIdentifier 'S-1-5-32-544'
+    foreach ($d in @((Split-Path $dst), $dst, (Split-Path $state), $state, (Join-Path $state 'inbox'))) {
+        if ((Test-Path $d) -and ((Get-Item $d -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "'$d' is a link to another folder" }
+        New-Item -ItemType Directory -Force $d | Out-Null
+        $acl = Get-Acl $d
+        $acl.SetOwner($admins)
+        foreach ($r in @($acl.Access | Where-Object { -not $_.IsInherited })) { [void]$acl.RemoveAccessRule($r) }
+        Set-Acl $d $acl
+    }
+
     # Code that runs as SYSTEM lives where only administrators can write.
     New-Item -ItemType Directory -Force $dst | Out-Null
     Copy-Item (Join-Path $Source 'vanta-network-helper.ps1') (Join-Path $dst 'vanta-network-helper.ps1') -Force

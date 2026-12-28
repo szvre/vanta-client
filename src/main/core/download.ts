@@ -4,6 +4,7 @@ import { dirname } from 'path'
 import { Readable } from 'stream'
 import { pipeline } from 'stream/promises'
 import { HttpError, isTrustedUrl, request } from './http'
+import { getSettings } from '../settings'
 
 /** A connection that sends nothing for this long is given up and tried again. */
 const STALL_MS = 45000
@@ -139,7 +140,7 @@ export async function downloadAll(
       report()
     }
   }
-  const n = Math.max(1, Math.min(opts.concurrency ?? 12, list.length))
+  const n = Math.max(1, Math.min(opts.concurrency ?? getSettings().maxConcurrentDownloads, list.length))
   await Promise.all(Array.from({ length: n }, worker))
   if (failed) throw failed
 }

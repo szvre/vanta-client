@@ -34,16 +34,25 @@ public final class TitleBar {
 		};
 	}
 
-	/** Called when the window is made. */
+	/** Called when the window is made, and again from the first tick if Windows could not name it yet. */
 	public static void window(long handle) {
 		if (!WINDOWS) return;
-		hwnd = nativeHandle(handle);
+		hwnd = com.vantaclient.compat.NativeWindow.of(handle);
 		applied = Integer.MIN_VALUE;
-		tick();
+		if (hwnd != 0) tick();
+	}
+
+	private static boolean asked;
+	private static void find() {
+		if (asked || !WINDOWS) return;
+		asked = true;
+		window(net.minecraft.client.Minecraft.getInstance().getWindow().handle());
+		VantaClient.LOG.info("Vanta: game window {}", hwnd == 0 ? "not found, so no title bar colour and no check for minimised" : "found on the second try");
 	}
 
 	/** Every client tick: only does something when the setting has changed. */
 	public static void tick() {
+		if (hwnd == 0) find();
 		if (hwnd == 0) return;
 		int w = wanted();
 		if (w == applied) return;
@@ -75,6 +84,24 @@ public final class TitleBar {
 		}
 	}
 
+	/** Developer self-tests: Windows' ShowWindow (6 = minimise, 9 = restore) on the real window. */
+	public static void show(int command) {
+		Pointer w = new Pointer(hwnd);
+		Function.getFunction("user32", "ShowWindow").invokeInt(new Object[]{w, command});
+		if (command == 9) Function.getFunction("user32", "SetForegroundWindow").invokeInt(new Object[]{w});
+	}
+
+	/** Developer self-tests: real key presses, so the whole way from the keyboard is tested. Only while the game is in front. */
+	public static boolean type(String letters) {
+		for (char c : letters.toUpperCase(java.util.Locale.ROOT).toCharArray()) {
+			long front = Pointer.nativeValue(Function.getFunction("user32", "GetForegroundWindow").invokePointer(new Object[0]));
+			if (front != hwnd) { com.vantaclient.VantaClient.LOG.info("Vanta selftest: in front is window {}, the game is {}", front, hwnd); return false; }
+			int scan = Function.getFunction("user32", "MapVirtualKeyW").invokeInt(new Object[]{(int) c, 0});
+			for (int up = 0; up <= 2; up += 2) Function.getFunction("user32", "keybd_event").invokeVoid(new Object[]{(byte) c, (byte) scan, up, null});
+		}
+		return true;
+	}
+
 	private static void set(int attribute, int value) {
 		Function.getFunction("dwmapi", "DwmSetWindowAttribute").invokeInt(new Object[]{new Pointer(hwnd), attribute, new IntByReference(value), 4});
 	}
@@ -85,20 +112,4 @@ public final class TitleBar {
 		return (0.299 * (rgb >> 16 & 255) + 0.587 * (rgb >> 8 & 255) + 0.114 * (rgb & 255)) / 255;
 	}
 
-	/** The window's Windows handle, from GLFW (1.21.x) or SDL (26.x). */
-	private static long nativeHandle(long handle) {
-		try {
-			return (long) Class.forName("org.lwjgl.glfw.GLFWNativeWin32").getMethod("glfwGetWin32Window", long.class).invoke(null, handle);
-		} catch (ReflectiveOperationException | LinkageError ignored) {
-			// not GLFW
-		}
-		try {
-			int props = (int) Class.forName("org.lwjgl.sdl.SDLVideo").getMethod("SDL_GetWindowProperties", long.class).invoke(null, handle);
-			return (long) Class.forName("org.lwjgl.sdl.SDLProperties").getMethod("SDL_GetPointerProperty", int.class, CharSequence.class, long.class)
-					.invoke(null, props, "SDL.window.win32.hwnd", 0L);
-		} catch (ReflectiveOperationException | LinkageError e) {
-			VantaClient.LOG.warn("Vanta: no window handle for the title bar colour: {}", e.toString());
-			return 0;
-		}
-	}
 }

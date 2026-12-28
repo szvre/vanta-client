@@ -18,6 +18,7 @@ import {
   Plus,
   ExternalLink,
   ChevronDown,
+  Crosshair,
   ChevronUp,
   Monitor
 } from 'lucide-react'
@@ -29,6 +30,7 @@ import { useStore } from '../lib/store'
 import { cls } from '../lib/format'
 import { Confirm, Notice, Seg, Slider, SkinHead, Toggle } from '../components/ui'
 import { SignIn } from '../dialogs/SignIn'
+import { Aim } from './Aim'
 
 const TABS = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
@@ -36,6 +38,7 @@ const TABS = [
   { id: 'menu', label: 'Main menu', icon: Monitor },
   { id: 'minecraft', label: 'Minecraft', icon: LayoutGrid },
   { id: 'performance', label: 'Performance', icon: Gauge },
+  { id: 'aim', label: 'Aim trainer', icon: Crosshair },
   { id: 'network', label: 'Network', icon: Network },
   { id: 'accounts', label: 'Accounts', icon: Users },
   { id: 'storage', label: 'Storage', icon: HardDrive },
@@ -111,6 +114,9 @@ export function Settings() {
             </button>
           ))}
         </div>
+        {tab === 'aim' ? (
+          <Aim />
+        ) : (
         <div className="card" style={{ paddingTop: 6, paddingBottom: 6 }}>
           {tab === 'general' && <General s={settings} />}
           {tab === 'menu' && <MainMenuTab s={settings} />}
@@ -122,6 +128,7 @@ export function Settings() {
           {tab === 'interface' && <Interface s={settings} />}
           {tab === 'about' && <About />}
         </div>
+        )}
       </div>
     </div>
   )

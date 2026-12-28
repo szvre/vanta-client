@@ -104,7 +104,12 @@ export class VantaOnline extends DurableObject {
             out.error(new Error('not reading'))
           } else out.enqueue(enc.encode(text))
         },
-        end: (text) => resolve(new Response(text, head))
+        end(text) {
+          if (!out) return resolve(new Response(text, head))
+          if (!open) return
+          close()
+          out.close()
+        }
       }
       void this.core.handle(req, res)
     })

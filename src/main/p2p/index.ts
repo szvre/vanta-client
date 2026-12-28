@@ -5,7 +5,7 @@ import { join as pathJoin } from 'path'
 import type { P2PState } from '@shared/types'
 import { emit, toast } from '../core/events'
 import { logger, errorText } from '../core/log'
-import { mainWindow } from '../core/windows'
+import { devServer, mainWindow } from '../core/windows'
 import { p2pCall, onP2PSignal, onSocialOnline } from '../social'
 import { pingServer } from '../servers'
 import { setTunnelActive } from '../performance/quiet'
@@ -63,6 +63,9 @@ let joined: Joined | undefined
 /** This launcher joined its own server: Minecraft connects straight to it. */
 let ownJoin = false
 
+const MAX_CONNECTIONS = 8
+const MAX_GUESTS = 64
+
 let state: P2PState = { hosting: undefined, joined: undefined, players: 0 }
 function publish(patch: Partial<P2PState>): void {
   state = { ...state, ...patch }
@@ -86,7 +89,7 @@ function ensureWorker(): Promise<void> {
   })
   const w = worker
   workerReady = new Promise<void>((resolve) => w.webContents.once('did-finish-load', () => resolve()))
-  if (process.env['ELECTRON_RENDERER_URL']) void w.loadURL(process.env['ELECTRON_RENDERER_URL'] + '#p2p')
+  if (devServer()) void w.loadURL(devServer() + '#p2p')
   else void w.loadFile(pathJoin(__dirname, '../renderer/index.html'), { hash: 'p2p' })
   w.on('closed', () => {
     worker = undefined
@@ -121,6 +124,11 @@ async function fromWorker(m: Msg): Promise<void> {
       } else if (hosting) {
         // host: a joiner opened a channel = one Minecraft connection; connect it to our server
         const map = hostSockets.get(m.sid) ?? new Map<string, Socket>()
+        // Minecraft needs one connection (two while the server list asks): a guest can't flood the server with them
+        if (map.size >= MAX_CONNECTIONS || (!hostSockets.has(m.sid) && hostSockets.size >= MAX_GUESTS)) {
+          toWorker({ t: 'close', sid: m.sid, ch: m.ch })
+          break
+        }
         hostSockets.set(m.sid, map)
         const sock = connect({ host: '127.0.0.1', port: hosting.port })
         sock.setNoDelay(true)
@@ -240,7 +248,10 @@ export function isHostingPort(port: number): boolean {
 // ---------------------------------------------------------------- joining
 
 export async function lookup(code: string): Promise<{ name: string; version: string; host: string }> {
-  return p2pCall('/v1/p2p/lookup', { code: cleanCode(code) })
+  const r = await p2pCall<{ name: string; version: string; host: string }>('/v1/p2p/lookup', { code: cleanCode(code) })
+  // typed in by the host's launcher: nothing but a version may reach the installer
+  if (!/^[0-9A-Za-z][0-9A-Za-z.\-]{0,23}$/.test(String(r.version))) throw new Error('That server sent an unknown Minecraft version.')
+  return { name: String(r.name).slice(0, 48), version: r.version, host: String(r.host).slice(0, 16) }
 }
 
 function cleanCode(code: string): string {
@@ -355,7 +366,21 @@ export function closeIdleWorker(): void {
   if (!hosting && !joined && worker && !worker.isDestroyed()) worker.destroy()
 }
 
+/** The instance the open connection is for. */
+let game: string | undefined
+export function useFor(instanceId: string): void {
+  game = instanceId
+}
+
+/** Minecraft was closed (or crashed): nobody uses the connection any more. */
+export function gameClosed(instanceId: string): void {
+  if (game !== instanceId || !state.joined) return
+  log.info(`join ${state.joined.code}: the game was closed, so the connection is too`)
+  void leave()
+}
+
 export async function leave(): Promise<void> {
+  game = undefined
   if (ownJoin) {
     ownJoin = false
     publish({ joined: undefined })

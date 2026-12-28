@@ -4,6 +4,7 @@ import { Check, CloudUpload, Plus, RotateCw, Trash2, UserPlus, X } from 'lucide-
 import type { SkinPreset } from '@shared/types'
 import { api, on } from '../lib/api'
 import { useStore } from '../lib/store'
+import { useKept } from '../lib/kept'
 import { cls } from '../lib/format'
 import { Confirm, Modal, Notice, Seg } from '../components/ui'
 import { SignIn } from '../dialogs/SignIn'
@@ -24,18 +25,18 @@ export function Skins() {
   const { accounts, openModal, run, notify } = useStore()
   const account = accounts.accounts.find((a) => a.id === accounts.activeId)
   const [tab, setTab] = useState<'skins' | 'capes'>('skins')
-  const [presets, setPresets] = useState<SkinPreset[]>([])
+  const [presets, setPresets] = useKept<SkinPreset[]>('skins.presets', [])
   const [skinPick, setSkinPick] = useState<SkinPick>({ kind: 'account' })
   const [capePick, setCapePick] = useState<CapePick>({ kind: 'current' })
   const [accountSkin, setAccountSkin] = useState<string | undefined>(() => (account?.skinUrl ? seen.get(account.skinUrl) : undefined))
-  const [skinData, setSkinData] = useState<string>()
+  const [skinData, setSkinData] = useState<string | undefined>(accountSkin)
   const [capeData, setCapeData] = useState<string | null>(null)
-  const [variant, setVariant] = useState<'classic' | 'slim'>('classic')
+  const [variant, setVariant] = useState<'classic' | 'slim'>(account?.skinVariant ?? 'classic')
   const [walking, setWalking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [localCape, setLocalCape] = useState(false)
-  const [skinThumbs, setSkinThumbs] = useState<Record<string, string>>({})
-  const [capeImgs, setCapeImgs] = useState<Record<string, string>>({})
+  const [skinThumbs, setSkinThumbs] = useKept<Record<string, string>>('skins.thumbs', {})
+  const [capeImgs, setCapeImgs] = useKept<Record<string, string>>('skins.capes', {})
   const canvas = useRef<HTMLCanvasElement>(null)
   const viewer = useRef<SkinViewer | undefined>(undefined)
 
@@ -265,14 +266,15 @@ export function Skins() {
                 <span className="grow muted">
                   {skinIsCurrent ? 'Pick a skin to try it on.' : `Previewing ${pickedPreset?.name ?? ''}. Nothing changes until you apply it.`}
                 </span>
-                {account?.skinUrl && skinIsCurrent && (
-                  <button className="btn ghost sm" onClick={() => run(async () => (await api.saveCurrentSkin(account.id, `${account.name} skin`), await reload()), 'Saved to your skins')}>
+                {account?.skinUrl && (
+                  <button className="btn ghost sm" disabled={!skinIsCurrent} onClick={() => run(async () => (await api.saveCurrentSkin(account.id, `${account.name} skin`), await reload()), 'Saved to your skins')}>
                     Save a copy
                   </button>
                 )}
-                {account && skinIsCurrent && (
+                {account && (
                   <button
                     className="btn ghost sm"
+                    disabled={!skinIsCurrent}
                     onClick={() =>
                       openModal(
                         <Confirm

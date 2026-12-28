@@ -1,0 +1,29 @@
+// Vanta in-game client for Minecraft 26.4. The code is shared: see port.gradle in mod-26.3.
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+ext.layers = ['../mod-26.3/src/main/java', 'src/main/java'] // files that replace the shared ones
+ext.skip = [] // but not these: here the shared one fits
+ext.first = [] // renames before the usual ones
+ext.last = [ // and after them
+	[/import net\.minecraft\.client\.renderer\.RenderPipelines;/, ''],
+	[/\bRenderPipelines\.GUI_(TEXTURED|INVERT)\b/, 'net.minecraft.client.gui.GuiPipeline.$1'],
+	[/com\.mojang\.renderpearl\.api\.pipeline\.RenderPipeline\b/, 'net.minecraft.client.gui.GuiPipeline'],
+	[/com\/mojang\/renderpearl\/api\/pipeline\/RenderPipeline;/, 'net/minecraft/client/gui/GuiPipeline;'],
+	[/\bRenderPipeline p\b/, 'GuiPipeline p'],
+	[/GuiGraphicsExtractor g, DeltaTracker d, CallbackInfo ci/, 'GuiGraphicsExtractor g, CallbackInfo ci'],
+	// the mouse and the time are no longer handed over when drawing
+	[/\b(extractRenderState|extractBackground|extractWidgetRenderState|vanta.render|vanta.badge)\(GuiGraphicsExtractor g, int (\w+), int (\w+), float (\w+)(, CallbackInfo ci)?\) \{/, '$1(GuiGraphicsExtractor g$5) { int $2 = g.mouseX(), $3 = g.mouseY(); float $4 = net.minecraft.client.Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks();'],
+	[/\bparent\.(extractRenderState|extractBackground)\(g, -1, -1, d\);/, 'g.extractWithoutMouse(() -> parent.$1(g));'],
+	[/\b(super|w|panel)\.(extractRenderState|extractBackground|extractWidgetRenderState)\(g, m\w*, m\w*, \w+\)/, '$1.$2(g)'],
+	[/extractPanorama\(g, delta\)/, 'extractPanorama(g)'],
+	[/\bisHoveredOrFocused\(\)/, 'isHighlighted()'],
+	[/\bv\.visible && v\.getWidth/, 'v.isVisible() && v.getWidth'],
+	[/new KeyEvent\(([^()]+), (\w+), (\w+)\)/, 'new KeyEvent($1, $2, $3, false)'],
+	[/(SimpleSoundInstance\.forUI\([\w.]+), 1\.0F\)/, '$1)'],
+	[/create\(mc\.getProxy\(\)\)/, 'create(mc.getProxy(), net.minecraft.SharedConstants.getCurrentVersion().name())'],
+	[/(minecraft|Minecraft\.getInstance\(\))\.getTextureManager\(\)\.release\(/, 'com.vantaclient.compat.Tex.release('],
+]
+ext.own = ext.last.findAll { !it[1].contains('compat.Tex.release') } // renames for the files in the layers; Tex itself must call the game's own release
+apply from: '../mod-26.3/port.gradle'

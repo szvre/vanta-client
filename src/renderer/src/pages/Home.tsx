@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Box, Camera, FileText, Folder, Gamepad2, Pencil, Play, Plus, Square, Terminal, Users, Wifi, Wrench, X } from 'lucide-react'
-import type { BedrockStatus, Screenshot, WifiModeStatus } from '@shared/types'
+import { Box, Folder, Gamepad2, Pencil, Play, Plus, Square, Terminal, Users, Wifi, X } from 'lucide-react'
+import type { BedrockStatus, WifiModeStatus } from '@shared/types'
 import { api } from '../lib/api'
 import { useStore, isActive } from '../lib/store'
-import { ago, cls, duration, loaderLine } from '../lib/format'
+import { useKept } from '../lib/kept'
+import { ago, cls, duration, loaderLine, taskOf } from '../lib/format'
 import { Empty, Progress, VantaMark } from '../components/ui'
 import { greeting } from '../lib/i18n'
 import { CreateInstance } from '../dialogs/CreateInstance'
 import { HomeCard } from '../dialogs/HomeCard'
 import { SignIn } from '../dialogs/SignIn'
 import { Servers } from '../components/Servers'
+import { Trouble } from '../components/Trouble'
 
 export function Home() {
-  const { social, settings, selected, sessions, tasks, run, openModal, accounts, go, consoleOf, consoleVersion, shotsTick, wifiTick } = useStore()
-  const [heroImg, setHeroImg] = useState<string>()
+  const { social, settings, selected, sessions, tasks, run, openModal, accounts, go, consoleOf, consoleVersion, wifiTick } = useStore()
+  const [heroImg, setHeroImg] = useKept<string | undefined>('home.hero', undefined)
   useEffect(() => {
     const load = (): void => void api.getHeroImage().then(setHeroImg).catch(() => setHeroImg(undefined))
     load()
@@ -22,14 +24,12 @@ export function Home() {
   }, [settings?.heroStyle])
   const heroStyle = settings?.heroStyle === 'image' && !heroImg ? 'glow' : (settings?.heroStyle ?? 'glow')
   const [showConsole, setShowConsole] = useState(false)
-  const [shots, setShots] = useState<Screenshot[]>([])
-  const [thumbs, setThumbs] = useState<Record<string, string>>({})
-  const [wifi, setWifi] = useState<WifiModeStatus>()
+  const [wifi, setWifi] = useKept<WifiModeStatus | undefined>('home.wifi', undefined)
   const consoleRef = useRef<HTMLDivElement>(null)
 
   const session = selected ? sessions[selected.id] : undefined
   const live = isActive(session)
-  const task = Object.values(tasks).find((t) => t.instanceId === selected?.id && t.status === 'running')
+  const task = taskOf(tasks, selected?.id)
   const account = accounts.accounts.find((a) => a.id === accounts.activeId)
   // "Welcome" the very first time, then a greeting for the time of day
   const [firstVisit] = useState(() => {
@@ -43,8 +43,8 @@ export function Home() {
     api.wifiStatus().then(setWifi).catch(() => undefined)
   }, [wifiTick])
 
-  const [bedrock, setBedrock] = useState<BedrockStatus>()
-  const [bedrockRunning, setBedrockRunning] = useState(false)
+  const [bedrock, setBedrock] = useKept<BedrockStatus | undefined>('home.bedrock', undefined)
+  const [bedrockRunning, setBedrockRunning] = useKept('home.bedrockRunning', false)
   useEffect(() => {
     let dead = false
     api.bedrockStatus().then((b) => !dead && (setBedrock(b), setBedrockRunning(!!b.running))).catch(() => undefined)
@@ -54,28 +54,6 @@ export function Home() {
       clearInterval(t)
     }
   }, [])
-
-  useEffect(() => {
-    if (!selected) return
-    let dead = false
-    api.screenshots().then(async (all) => {
-      const mine = all.filter((s) => s.instanceId === selected.id).slice(0, 4)
-      if (dead) return
-      setShots(mine)
-      const t: Record<string, string> = {}
-      for (const s of mine) {
-        try {
-          t[s.path] = await api.screenshotThumb(s.path)
-        } catch {
-          /* thumbnails load lazily on the Screenshots page */
-        }
-      }
-      if (!dead) setThumbs(t)
-    }).catch(() => undefined)
-    return () => {
-      dead = true
-    }
-  }, [selected, shotsTick])
 
   const lines = useMemo(() => (selected ? consoleOf(selected.id).slice(-400) : []), [selected, consoleOf, consoleVersion])
   useEffect(() => {
@@ -130,7 +108,9 @@ export function Home() {
             </div>
             <h1>{hello}</h1>
             <div className="hero-sub">
-              {!selected.installed && !task
+              {task && !selected.lastPlayed
+                ? `Getting Minecraft ${selected.mcVersion} ready.`
+                : !selected.installed && !task
                 ? `Minecraft ${selected.mcVersion} installs when you press Play.`
                 : selected.lastPlayed
                   ? `Last played ${ago(selected.lastPlayed).toLowerCase()} · ${duration(selected.playTime)} played`
@@ -149,7 +129,7 @@ export function Home() {
             </button>
           ) : (
             <button
-              className="play-btn"
+              className={cls('play-btn', (!!task || !selected.installed) && 'long')}
               disabled={!!task}
               onClick={() => {
                 if (!account) {
@@ -197,29 +177,7 @@ export function Home() {
       </div>
 
       {crashed && session && (
-        <div className="notice bad" style={{ marginTop: 14 }}>
-          <AlertTriangle size={16} />
-          <div className="grow">
-            <div style={{ fontWeight: 650, color: 'var(--text)' }}>Minecraft {session.exitCode != null ? `exited with code ${session.exitCode}` : 'failed to start'}</div>
-            <div>{session.problem}</div>
-            <div className="row" style={{ marginTop: 8 }}>
-              <button className="btn sm" onClick={() => setShowConsole(true)}>
-                <Terminal size={13} /> Console
-              </button>
-              {session.crashReport && (
-                <button className="btn sm" onClick={() => run(() => api.openCrashReport(session.crashReport!))}>
-                  <FileText size={13} /> Crash report
-                </button>
-              )}
-              <button className="btn sm" onClick={() => run(() => api.repairInstance(selected.id))}>
-                <Wrench size={13} /> Repair files
-              </button>
-              <button className="btn ghost sm" onClick={() => api.clearGameSession(selected.id)}>
-                Dismiss
-              </button>
-            </div>
-          </div>
-        </div>
+        <Trouble inst={selected} session={session} onConsole={() => setShowConsole(true)} />
       )}
 
       {showConsole && (
@@ -270,45 +228,23 @@ export function Home() {
           onClick={() => go('friends')}
         />
         <Tile
-          icon={<Wifi size={22} />}
-          color={wifi?.scansOff ? 'green' : 'amber'}
-          title="Wi-Fi mode"
-          sub={!wifi ? '…' : !wifi.enabled ? 'Off' : !wifi.helperInstalled ? 'Not set up' : wifi.scansOff ? 'Active now' : 'On when you play'}
-          onClick={() => go('settings', { settingsTab: 'network' })}
-        />
-        <Tile
           icon={<Gamepad2 size={22} />}
           color="green"
           title="Bedrock"
           sub={bedrock === undefined ? '…' : !bedrock.installed ? 'Not installed' : bedrockRunning ? 'Running now' : 'Ready to play'}
           onClick={() => go('bedrock')}
         />
+        <Tile
+          icon={<Wifi size={22} />}
+          color={wifi?.scansOff ? 'green' : 'amber'}
+          title="Wi-Fi mode"
+          sub={!wifi ? '…' : !wifi.enabled ? 'Off' : !wifi.helperInstalled ? 'Not set up' : wifi.scansOff ? 'Active now' : 'On when you play'}
+          onClick={() => go('settings', { settingsTab: 'network' })}
+        />
       </div>
       </div>
 
       <Servers inst={selected} />
-      <div className="home-stack">
-        <div className="card">
-          <div className="row" style={{ marginBottom: 12 }}>
-            <h2 className="grow" style={{ margin: 0 }}>
-              Recent screenshots
-            </h2>
-            <button className="btn ghost sm" onClick={() => go('screenshots')}>
-              View all
-            </button>
-          </div>
-          {shots.length ? (
-            <div className="shot-strip">
-              {shots.map((s) => (thumbs[s.path] ? <img key={s.path} src={thumbs[s.path]} onClick={() => go('screenshots')} alt="" /> : <div key={s.path} className="skeleton" style={{ aspectRatio: '16/9' }} />))}
-            </div>
-          ) : (
-            <div className="muted" style={{ fontSize: 12.5, padding: '18px 0' }}>
-              <Camera size={14} style={{ verticalAlign: -2, marginRight: 6 }} />
-              Press <span className="kbd">F2</span> in game to take a screenshot. They show up here automatically.
-            </div>
-          )}
-        </div>
-      </div>
     </div>
   )
 }

@@ -1,0 +1,20 @@
+// Vanta in-game client for Minecraft 26.1. The code is shared: see port.gradle in mod-26.3.
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+ext.layers = ['../mod-26.3/src/main/java', 'src/main/java'] // files that replace the shared ones
+ext.skip = ['com/vantaclient/compat/Auth.java', 'com/vantaclient/compat/NativeWindow.java', 'com/vantaclient/compat/TextInput.java', 'com/vantaclient/compat/Avatar.java', 'com/vantaclient/mixin/boost/FlipFrameMixin.java', 'com/vantaclient/mixin/boost/VoxyRenderMixin.java', 'com/vantaclient/mixin/boost/VoxyShadeMixin.java', 'com/vantaclient/mixin/boost/RingBufferMixin.java', 'com/vantaclient/perf/FrameFence.java', 'com/vantaclient/perf/DrawHook.java'] // but not these: here the shared one fits
+ext.first = [] // renames before the usual ones
+ext.last = [
+	[/new OptionsScreen\(screen, mc\.options\)/, 'new OptionsScreen(screen, mc.options, false)'],
+	[/PauseScreen\(true\), mc\.options\)/, 'PauseScreen(true), mc.options, true)'],
+	[/g\.submitSkinRenderState\(/, 'g.skin('],
+] // and after them
+ext.own = [
+	[/com\.mojang\.renderpearl\.api\.(buffers|pipeline)/, 'com.mojang.blaze3d.$1'],
+	[/com\/mojang\/renderpearl\/api\/(buffers|pipeline)/, 'com/mojang/blaze3d/$1'],
+	[/net\.minecraft\.client\.gui\.Hud\b/, 'net.minecraft.client.gui.Gui'],
+	[/@Mixin\(Hud\.class\)/, '@Mixin(Gui.class)'],
+] // renames for the files in the layers
+apply from: '../mod-26.3/port.gradle'

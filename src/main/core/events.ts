@@ -11,6 +11,8 @@ export interface EventMap {
   instances: null
   accounts: null
   wifi: null
+  /** the user closed the window while a game keeps Vanta running in the tray */
+  closed: null
   screenshots: null
   mods: { instanceId: string }
   authProgress: { stage: string; message: string }

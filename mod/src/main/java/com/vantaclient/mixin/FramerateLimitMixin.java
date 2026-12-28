@@ -19,7 +19,7 @@ public abstract class FramerateLimitMixin {
 
 	@Inject(method = "getFramerateLimit", at = @At("RETURN"), cancellable = true)
 	private void vanta$notTen(CallbackInfoReturnable<Integer> cir) {
-		if (cir.getReturnValueI() == 10 && framerateLimit > 10 && minecraft.getWindow().isIconified()) cir.setReturnValue(Windowed.whileMinimised(framerateLimit));
+		if (cir.getReturnValueI() == 10 && framerateLimit > 10 && ((FramerateLimitTracker) (Object) this).getThrottleReason() == FramerateLimitTracker.FramerateThrottleReason.WINDOW_ICONIFIED) cir.setReturnValue(Windowed.whileMinimised(framerateLimit));
 		else if (cir.getReturnValueI() == 60) cir.setReturnValue(Modes.menuLimit(minecraft, 60, framerateLimit));
 	}
 }

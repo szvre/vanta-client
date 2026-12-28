@@ -18,7 +18,7 @@ export function BlockIcon({ kind, size = 40 }: { kind: string; size?: number }) 
   const c = BUILTIN_ICONS[kind] ?? BUILTIN_ICONS.grass
   return (
     <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden>
-      <rect x="0" y="0" width="40" height="40" rx="10" fill="var(--panel-3)" />
+      <rect x="0" y="0" width="40" height="40" style={{ rx: 'calc(10px * var(--round))' }} fill="var(--panel-3)" />
       <g transform="translate(20 21)">
         <path d="M0 -12 L11 -6 L0 0 L-11 -6 Z" fill={c.top} />
         <path d="M-11 -6 L0 0 L0 12 L-11 6 Z" fill={c.left} />
@@ -32,7 +32,7 @@ export function BlockIcon({ kind, size = 40 }: { kind: string; size?: number }) 
 export function InstanceIcon({ inst, size = 40 }: { inst: Instance; size?: number }) {
   const { icons } = useStore()
   const custom = icons[inst.id]
-  if (custom) return <img src={custom} width={size} height={size} style={{ borderRadius: size / 4, objectFit: 'cover', flex: 'none', imageRendering: 'auto' }} alt="" />
+  if (custom) return <img src={custom} width={size} height={size} style={{ borderRadius: `calc(${size / 4}px * var(--round))`, objectFit: 'cover', flex: 'none', imageRendering: 'auto' }} alt="" />
   const kind = inst.icon?.startsWith('builtin:') ? inst.icon.slice(8) : 'grass'
   return (
     <div style={{ flex: 'none', width: size, height: size }}>

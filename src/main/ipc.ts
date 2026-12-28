@@ -1,5 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { fitMods, listWithUpdates } from './modrinth/fit'
+import { check, fix, updateMods } from './modrinth/doctor'
+import * as upgrade from './modrinth/upgrade'
+import { undo, undoable, undoInfo } from './modrinth/undo'
 import { addFiles, addMissing } from './modrinth/dropped'
 import { aimSources } from './instances/aim'
 import { execFile } from 'child_process'
@@ -8,7 +11,7 @@ import { extname, join } from 'path'
 import { promisify } from 'util'
 import os from 'os'
 import type { VantaApi } from '@shared/api'
-import type { AppInfo } from '@shared/types'
+import type { AppInfo, UpdateAllResult } from '@shared/types'
 import { paths, setDataRoot } from './core/paths'
 import { CancelledError, cancelTask, runningTasks } from './core/events'
 import { logger, errorText } from './core/log'
@@ -37,7 +40,7 @@ import * as social from './social'
 import { recommendations, systemStats } from './performance/recommend'
 import { availableBuilds, vantaSupported } from './vanta/mod'
 import { emit, toast } from './core/events'
-import { mainWindow } from './core/windows'
+import { isOwnPage, mainWindow } from './core/windows'
 
 const run = promisify(execFile)
 const log = logger('ipc')
@@ -64,6 +67,8 @@ async function ping(host: string): Promise<number[]> {
       .filter((n) => Number.isFinite(n))
   }
 }
+
+const playing = (id: string): boolean => gameSessions().some((s) => s.instanceId === id && ['launching', 'running', 'preparing', 'stopping'].includes(s.status))
 
 const handlers: VantaApi = {
   async appInfo(): Promise<AppInfo> {
@@ -234,6 +239,37 @@ const handlers: VantaApi = {
     await installInstance(id, true)
     toast('success', 'Repair finished', 'Every game file was checked.')
   },
+  checkInstance: (id) => check(String(id)),
+  async fixInstance(id) {
+    if (playing(String(id))) throw new Error('Close Minecraft first, then try again.')
+    const r = await fix(String(id), (deep) => installInstance(String(id), deep))
+    if (!r.groups.length) clearSession(String(id))
+    return r
+  },
+  async updateAllContent(id, type) {
+    const list = (await listWithUpdates(String(id), type, false)).filter((m) => m.updateAvailable && m.projectId)
+    if (type === 'mod' && store.getInstance(id).loader !== 'vanilla') return updateMods(String(id), list)
+    const out: UpdateAllResult = { updated: [], kept: [], failed: [], also: [] }
+    await undoable(String(id), type, 'update', async () => {
+      for (const m of list)
+        try {
+          await mods.executePlan(id, await mods.planInstall(id, m.projectId!, m.updateAvailable!.versionId, type), type, m.fileName)
+          out.updated.push(m.name)
+        } catch (e) {
+          log.warn(`${m.name}: ${errorText(e)}`)
+          out.failed.push(m.name)
+        }
+    })
+    return out
+  },
+  modUndo: async (id, type) => undoInfo(String(id), type),
+  undoMods: (id, type) => undo(String(id), type),
+  upgradeTargets: (id) => upgrade.targets(String(id)),
+  planUpgrade: (id, mc) => upgrade.plan(String(id), String(mc)),
+  async upgradeInstance(id, mc, copy) {
+    if (playing(String(id))) throw new Error('Close Minecraft first, then try again.')
+    return upgrade.upgrade(String(id), String(mc), !!copy, (x) => installInstance(x))
+  },
   async instanceIcon(id) {
     const inst = store.getInstance(id)
     if (!inst.icon || inst.icon.startsWith('builtin:')) return null
@@ -242,7 +278,15 @@ const handlers: VantaApi = {
     return iconDataUrl(f)
   },
   launch: (id, server) => launchInstance(id, { server: typeof server === 'string' && /^[A-Za-z0-9.\-:\[\]_]{1,255}$/.test(server) ? server : undefined }),
-  servers: async (id) => servers.listServers(store.gameDir(store.getInstance(id))),
+  servers: async (id) => servers.listServers(store.gameDir(store.getInstance(id)), servers.readMarks(store.instanceDir(String(id)))),
+  async hideServer(id, address, hide) {
+    servers.hideServer(store.instanceDir(store.getInstance(id).id), String(address), !!hide)
+  },
+  async deleteServer(id, address) {
+    if (playing(String(id))) throw new Error('Close Minecraft first: it is using the server list.')
+    const inst = store.getInstance(id)
+    servers.deleteServer(store.gameDir(inst), store.instanceDir(inst.id), String(address))
+  },
   pingServer: (address) => servers.pingServer(String(address)),
   hostList: async () => hosting.snapshot(),
   hostVersions: (sw) => hosting.versions(sw),
@@ -272,6 +316,7 @@ const handlers: VantaApi = {
     let id = instanceId ? String(instanceId) : ''
     if (!id) id = store.createInstanceRecord({ name: `Minecraft ${host.version}`, mcVersion: host.version, loader: 'fabric' }).id
     emit('instances', null)
+    p2p.useFor(id)
     try {
       await launchInstance(id, { server: address, serverName: host.name })
     } catch (e) {
@@ -335,7 +380,9 @@ const handlers: VantaApi = {
     return r
   },
   async setContentEnabled(instanceId, fileName, enabled, type) {
-    mods.setEnabled(instanceId, fileName, enabled, type)
+    // the open game keeps its own list and would write it over ours when it saves
+    if (type && type !== 'mod' && playing(String(instanceId))) throw new Error(`Minecraft is open. Switch ${type === 'shader' ? 'shaders' : 'resource packs'} in the game, or close it first.`)
+    await mods.setEnabled(instanceId, fileName, enabled, type)
   },
   async removeContent(instanceId, fileName, type) {
     mods.removeContent(instanceId, fileName, type)
@@ -489,30 +536,12 @@ const handlers: VantaApi = {
   }
 }
 
-/** Only Vanta's own UI page (the installed file, or the dev server in development) may call in. */
-function isOwnPage(url: string): boolean {
-  const dev = !app.isPackaged ? process.env['ELECTRON_RENDERER_URL'] : undefined
-  if (dev) {
-    try {
-      if (new URL(url).origin === new URL(dev).origin) return true
-    } catch {
-      return false
-    }
-  }
-  try {
-    const u = new URL(url)
-    return u.protocol === 'file:' && decodeURIComponent(u.pathname).replace(/\\/g, '/').toLowerCase().endsWith('/renderer/index.html')
-  } catch {
-    return false
-  }
-}
-
 export function registerIpc(): void {
   ipcMain.handle('vanta', async (event, method: keyof VantaApi, ...args: unknown[]) => {
     // only our own window may call in
     const url = event.senderFrame?.url ?? ''
     if (!isOwnPage(url)) throw new Error('Refused IPC from an unknown origin')
-    const fn = handlers[method] as ((...a: unknown[]) => Promise<unknown>) | undefined
+    const fn = (Object.hasOwn(handlers, method) ? handlers[method] : undefined) as ((...a: unknown[]) => Promise<unknown>) | undefined
     if (typeof fn !== 'function') throw new Error(`Unknown method ${String(method)}`)
     try {
       return await fn(...args)

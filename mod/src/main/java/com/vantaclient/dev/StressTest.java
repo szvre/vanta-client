@@ -60,7 +60,7 @@ public final class StressTest {
 			mc.stop(); // the way a player closes it
 			return;
 		}
-		int e = com.vantaclient.perf.Boost.OPENGL ? GL11C.glGetError() : 0;
+		int e = openGlError();
 		if (e != 0) { problems++; log("PROBLEM OpenGL error " + e + " after " + ACTIONS[Math.floorMod(turn - 1, ACTIONS.length)]); }
 		String a = ACTIONS[turn++ % ACTIONS.length];
 		log("stress " + turn + ": " + a);
@@ -80,11 +80,34 @@ public final class StressTest {
 			case "distance" -> mc.options.renderDistance().set(new int[]{6, 24, 12, 16}[random.nextInt(4)]);
 			case "window" -> { int w = 640 + random.nextInt(1000); mc.getWindow().setWindowed(w, 360 + random.nextInt(500)); }
 			case "nether" -> cmd(mc, "execute in minecraft:" + (random.nextBoolean() ? "the_nether" : "the_end") + " run tp @s 0 90 0");
-			case "screens" -> mc.setScreen(random.nextBoolean() ? new InventoryScreen(mc.player) : new PauseScreen(true));
+			case "screens" -> { if (random.nextInt(3) > 0 || !map(mc)) mc.setScreen(random.nextBoolean() ? new InventoryScreen(mc.player) : new PauseScreen(true)); }
 			case "resources" -> { mc.setScreen(null); mc.reloadResourcePacks(); wait = 60; }
 			case "shaders" -> { shaders(); wait = 60; }
-			case "world" -> { if (!leaving) { leaving = true; mc.disconnectFromWorld(Component.literal("Vanta selftest")); mc.setScreen(new TitleScreen()); } }
+			case "world" -> { if (!leaving) { leaving = true; com.vantaclient.compat.World.leave(mc, Component.literal("Vanta selftest")); mc.setScreen(new TitleScreen()); } }
 		}
+	}
+
+	/** 0 with Vulkan: there is no OpenGL to ask then. */
+	private static int openGlError() {
+		if (!com.vantaclient.perf.Boost.OPENGL) return 0;
+		try {
+			org.lwjgl.opengl.GL.getCapabilities();
+			return GL11C.glGetError();
+		} catch (IllegalStateException e) {
+			return 0;
+		}
+	}
+
+	/** Presses the key of Xaero's World Map, if it is there. */
+	private static boolean map(Minecraft mc) {
+		for (net.minecraft.client.KeyMapping k : mc.options.keyMappings)
+			if (k.getName().equals("gui.xaero_open_map")) {
+				mc.setScreen(null);
+				net.minecraft.client.KeyMapping.click(k.getDefaultKey());
+				log("world map key pressed");
+				return true;
+			}
+		return false;
 	}
 
 	private static void shaders() {

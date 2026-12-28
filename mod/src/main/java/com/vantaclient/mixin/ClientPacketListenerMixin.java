@@ -20,7 +20,9 @@ public abstract class ClientPacketListenerMixin {
 	/** The server let you in: the Rejoin button offers this one from now on. */
 	@Inject(method = "handleLogin", at = @At("TAIL"))
 	private void vanta$joined(net.minecraft.network.protocol.game.ClientboundLoginPacket p, CallbackInfo ci) {
-		com.vantaclient.util.LastServer.joined(((ClientPacketListener) (Object) this).getServerData());
+		var server = ((ClientPacketListener) (Object) this).getServerData();
+		com.vantaclient.util.LastServer.joined(server);
+		com.vantaclient.util.Reconnect.trying(server);
 	}
 
 	@Inject(method = "handleSetTime", at = @At("TAIL"))

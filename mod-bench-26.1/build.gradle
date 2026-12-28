@@ -1,0 +1,10 @@
+// The frame-time benchmark for Minecraft 26.x. gen.mjs makes the sources from ../mod-bench.
+plugins { id 'net.fabricmc.fabric-loom' version "${loom_version}" }
+base { archivesName = project.archives_base_name }
+version = "${project.version}+${project.minecraft_version}"
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+}
+processResources { def v = project.version; inputs.property "version", v; filesMatching("fabric.mod.json") { expand "version": v } }
+tasks.withType(JavaCompile).configureEach { it.options.release = 25; it.options.encoding = 'UTF-8' }

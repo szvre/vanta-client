@@ -87,7 +87,7 @@ export function Bedrock() {
       <div className="hero" style={{ minHeight: 180 }}>
         <div className="grid-bg" />
         <div className="hero-top">
-          <div className="mod-icon" style={{ width: 64, height: 64, borderRadius: 16, background: 'linear-gradient(135deg,#3a7d2c,#1f4a18)' }}>
+          <div className="mod-icon" style={{ width: 64, height: 64, borderRadius: 'calc(16px * var(--round))', background: 'linear-gradient(135deg,#3a7d2c,#1f4a18)' }}>
             <Gamepad2 size={30} color="#d8f5c8" />
           </div>
           <div className="grow">

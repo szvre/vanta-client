@@ -36,7 +36,7 @@ public final class VantaConfig {
 	/** Corner roundness of Vanta panels and buttons (0 = square, 1 = normal, 1.5 = round). */
 	public float roundness = 0.75f;
 	/** config format, for one-time migrations */
-	public int configVersion = 3;
+	public int configVersion = 4;
 	/** How see-through Vanta panels are (0.6 - 1). */
 	public float panelOpacity = 0.95f;
 	public boolean cornerLogo = true;
@@ -61,6 +61,8 @@ public final class VantaConfig {
 	public String savedLook = "";
 	/** Minecraft's "30 FPS after a minute without input" was switched off once; what you choose later stays. */
 	public boolean idleFpsChecked;
+	/** Minecraft's tutorial pop-ups and the caution page before Multiplayer were switched off once. */
+	public boolean hintsChecked;
 
 	public static VantaConfig get() { return INSTANCE; }
 
@@ -94,12 +96,17 @@ public final class VantaConfig {
 			if (o.has("roundness")) roundness = Math.max(0f, Math.min(1.5f, o.get("roundness").getAsFloat()));
 			int ver = o.has("configVersion") ? o.get("configVersion").getAsInt() : 1;
 			if (ver < 2 && roundness == 1f) roundness = 0.75f; // the new default
-			configVersion = 3;
+			if (ver < 4) { // Vanta's font was the default until Minecraft's became it: a font picked for a HUD that is on stays
+				boolean untouched = Hud.MODULES.stream().filter(m -> mods.has(m.id)).allMatch(m -> m.vantaFont);
+				for (HudModule m : Hud.MODULES) if (untouched || !m.enabled) m.vantaFont = false;
+			}
+			configVersion = 4;
 			if (o.has("panelOpacity")) panelOpacity = Math.max(0.6f, Math.min(1f, o.get("panelOpacity").getAsFloat()));
 			if (o.has("showOnline")) showOnline = o.get("showOnline").getAsBoolean();
 			if (o.has("perfPreset")) perfPreset = o.get("perfPreset").getAsString();
 			if (o.has("savedLook")) savedLook = o.get("savedLook").getAsString();
 			if (o.has("idleFpsChecked")) idleFpsChecked = o.get("idleFpsChecked").getAsBoolean();
+			if (o.has("hintsChecked")) hintsChecked = o.get("hintsChecked").getAsBoolean();
 			if (o.has("cornerLogo")) cornerLogo = o.get("cornerLogo").getAsBoolean();
 			if (o.has("menuStyle")) menuStyle = o.get("menuStyle").getAsString();
 			if (o.has("hideClient")) hideClient = o.get("hideClient").getAsBoolean();
@@ -157,6 +164,7 @@ public final class VantaConfig {
 		o.addProperty("perfPreset", perfPreset);
 		o.addProperty("savedLook", savedLook);
 		o.addProperty("idleFpsChecked", idleFpsChecked);
+		o.addProperty("hintsChecked", hintsChecked);
 		o.addProperty("hudRefresh", hudRefresh);
 		JsonObject mods = new JsonObject();
 		for (HudModule m : Hud.MODULES) mods.add(m.id, m.save());

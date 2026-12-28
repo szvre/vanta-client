@@ -109,6 +109,100 @@ export interface GameSession {
   crashReport?: string
 }
 
+/** One thing that keeps an instance from starting, in plain words. */
+export interface ModProblem {
+  title: string
+  text?: string
+  iconUrl?: string | null
+}
+
+/** One thing Vanta does about it. */
+export interface FixStep {
+  kind: 'update' | 'older' | 'add' | 'on' | 'remove' | 'off' | 'again' | 'loader' | 'java' | 'files'
+  name: string
+  from?: string
+  to?: string
+  /** why a mod has to go, or what the step does */
+  why?: string
+  iconUrl?: string | null
+}
+
+/** Problems that belong together, and what solves all of them. */
+export interface ProblemGroup {
+  problems: ModProblem[]
+  /** empty: nothing Vanta can do by itself, the text says what to do */
+  steps: FixStep[]
+}
+
+export interface Checkup {
+  instanceId: string
+  groups: ProblemGroup[]
+  /** Minecraft's or the loader's own words about it */
+  exact: string[]
+  /** Modrinth could not be reached: versions could not be looked up */
+  offline?: boolean
+}
+
+/** The last bigger change to an instance's mods, which can be taken back (and then done again). */
+export interface ModUndo {
+  /** what the button would do now */
+  next: 'undo' | 'redo'
+  what: 'update' | 'fix'
+  count: number
+  time: number
+}
+
+export interface UpdateAllResult {
+  updated: string[]
+  /** left at the version they have, because another mod can't work with the new one */
+  kept: string[]
+  failed: string[]
+  /** other mods that changed so that everything fits */
+  also: string[]
+}
+
+export interface UpgradeTarget {
+  id: string
+  date: string
+  /** mods that have a version for it */
+  ready: number
+  /** the Vanta in-game client is out for it */
+  vanta?: boolean
+  total: number
+}
+
+export interface UpgradeMod {
+  name: string
+  iconUrl?: string | null
+  from?: string
+  to?: string
+  /** only a test version is out */
+  test?: boolean
+  /** not on Modrinth */
+  unknown?: boolean
+}
+
+export interface UpgradePlan {
+  mc: string
+  /** what the copy would be called */
+  name: string
+  ready: UpgradeMod[]
+  /** the installed file works on the new version too */
+  same: UpgradeMod[]
+  missing: UpgradeMod[]
+  /** mods that are switched off now */
+  off: number
+  /** the Vanta in-game client is out for it */
+  vanta: boolean
+}
+
+export interface UpgradeResult {
+  instanceId: string
+  name: string
+  updated: number
+  off: { name: string; iconUrl?: string | null; why: string }[]
+}
+
 export interface ConsoleLine {
   instanceId: string
   stream: 'out' | 'err' | 'vanta'
@@ -252,6 +346,7 @@ export interface ModrinthTeamMember {
 }
 
 export interface InstalledMod {
+  sha1?: string
   fileName: string
   enabled: boolean
   size: number
@@ -462,7 +557,9 @@ export interface Settings {
   quietBackground?: boolean
   openOnStartup: boolean
   notifications: boolean
+  /** selected when Vanta opens; empty = the one selected last */
   defaultInstanceId?: string
+  lastInstanceId?: string
   defaultMemoryMb: number
   defaultJvmArgs: string
   defaultResolution: InstanceResolution
@@ -565,6 +662,8 @@ export interface ServerEntry {
   lastJoined?: number
   /** in the in-game server list */
   saved: boolean
+  /** taken off the launcher's list; still in Minecraft */
+  hidden?: boolean
   order: number
 }
 

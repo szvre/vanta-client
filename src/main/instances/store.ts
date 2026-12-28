@@ -13,7 +13,7 @@ const log = logger('instances')
 export function instanceDir(id: string): string {
   if (!/^[A-Za-z0-9 _\-().,'!&+]+$/.test(id)) throw new Error('Bad instance id')
   const dir = join(paths.instances(), id)
-  if (!isInside(paths.instances(), dir)) throw new Error('Bad instance id')
+  if (/^[. ]+$/.test(id) || !isInside(paths.instances(), dir)) throw new Error('Bad instance id')
   return dir
 }
 
@@ -58,9 +58,15 @@ export function saveInstance(inst: Instance): Instance {
   return inst
 }
 
+/** The program an instance starts with: only ever a Java. */
+function checkJava(p: unknown): void {
+  if (p && (typeof p !== 'string' || !/[\\/]javaw?(\.exe)?$/i.test(p) || /^[\\/]{2}/.test(p))) throw new Error('Pick java.exe or javaw.exe on this PC')
+}
+
 export function updateInstance(id: string, patch: Partial<Instance>): Instance {
   const inst = getInstance(id)
   const allowed: (keyof Instance)[] = ['name', 'icon', 'javaPath', 'memoryMb', 'jvmArgs', 'resolution', 'vantaMod', 'performanceProfile', 'gameDir']
+  checkJava(patch.javaPath)
   for (const k of allowed) if (k in patch) (inst as unknown as Record<string, unknown>)[k] = patch[k]
   if (inst.name !== undefined) inst.name = inst.name.trim().slice(0, 64) || 'Instance'
   if (inst.memoryMb !== undefined) inst.memoryMb = Math.max(512, Math.min(65536, Math.round(inst.memoryMb)))
@@ -78,6 +84,7 @@ function uniqueFolder(name: string): string {
 export function createInstanceRecord(req: CreateInstanceRequest, extra: Partial<Instance> = {}): Instance {
   const name = req.name.trim().slice(0, 64)
   if (!name) throw new Error('Give the instance a name')
+  checkJava(req.javaPath)
   const id = uniqueFolder(name)
   const dir = instanceDir(id)
   mkdirSync(join(dir, 'minecraft'), { recursive: true })

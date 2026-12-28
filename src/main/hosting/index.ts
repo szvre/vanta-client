@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'child_process'
 import { randomUUID } from 'crypto'
+import { constants, setPriority } from 'os'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { shell } from 'electron'
@@ -297,6 +298,14 @@ export async function start(id: string): Promise<void> {
   setState(id, { status: 'starting', stage: 'Starting', startedAt: Date.now(), lanAddress: `${localAddress() ?? 'localhost'}:${s.port}` })
   const args = [`-Xms${Math.min(1024, s.memoryMb)}M`, `-Xmx${s.memoryMb}M`, '-XX:+UseG1GC', '-XX:+ParallelRefProcEnabled', '-XX:MaxGCPauseMillis=200', '-jar', jar, 'nogui']
   const proc = spawn(java, args, { cwd: dir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+  // started while a game runs it would get Vanta's own low priority, and mobs and blocks would lag behind
+  if (proc.pid) {
+    try {
+      setPriority(proc.pid, constants.priority.PRIORITY_NORMAL)
+    } catch {
+      /* it ended at once: "exit" says so */
+    }
+  }
   proc.stdin.on('error', () => {}) // the server ended just as a command was sent
   const r: Running = { proc, console: [], stopRequested: false }
   running.set(id, r)

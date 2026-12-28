@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
-import { FolderOpen, Upload } from 'lucide-react'
+import { ArrowUpCircle, FolderOpen, Upload } from 'lucide-react'
 import type { Instance, JavaInstall, PerformanceProfileId } from '@shared/types'
 import { api } from '../lib/api'
 import { useStore } from '../lib/store'
 import { cls, duration, loaderLine } from '../lib/format'
 import { Modal, Seg, Slider, Toggle } from '../components/ui'
+import { noClient } from '../lib/client'
+import { UpgradeInstance } from './UpgradeInstance'
 import { BlockIcon, BUILTIN_ICONS, InstanceIcon } from '../components/InstanceIcon'
 
 export function EditInstance({ inst }: { inst: Instance }) {
-  const { closeModal, info, run, notify, refreshInstances, settings } = useStore()
+  const { closeModal, openModal, info, run, notify, refreshInstances, settings } = useStore()
   const [name, setName] = useState(inst.name)
   const [mem, setMem] = useState(inst.memoryMb ?? settings?.defaultMemoryMb ?? 4096)
   const [jvm, setJvm] = useState(inst.jvmArgs ?? '')
@@ -16,7 +18,7 @@ export function EditInstance({ inst }: { inst: Instance }) {
   const [javas, setJavas] = useState<JavaInstall[]>([])
   const [res, setRes] = useState(inst.resolution ?? settings?.defaultResolution ?? { width: 1280, height: 720, fullscreen: false })
   const [vanta, setVanta] = useState(inst.vantaMod)
-  const [vantaOk, setVantaOk] = useState(false)
+  const [vantaOk, setVantaOk] = useState<boolean>()
   const [profile, setProfile] = useState<PerformanceProfileId | ''>(inst.performanceProfile ?? '')
   const [icon, setIcon] = useState(inst.icon ?? 'builtin:grass')
 
@@ -68,6 +70,9 @@ export function EditInstance({ inst }: { inst: Instance }) {
             {inst.source?.name ? ` · from ${inst.source.name}` : ''}
           </div>
         </div>
+        <button className="btn" onClick={() => openModal(<UpgradeInstance inst={inst} />)}>
+          <ArrowUpCircle size={15} /> Upgrade version
+        </button>
       </div>
       <div className="form-grid">
         <div className="field full">
@@ -168,9 +173,9 @@ export function EditInstance({ inst }: { inst: Instance }) {
           <div className="row">
             <div className="grow">
               <div className="label">Vanta in-game client</div>
-              <div className="hint">{vantaOk ? 'Right Shift opens the Vanta menu and HUD editor in game.' : 'Not available for this Minecraft version and loader yet.'}</div>
+              <div className="hint">{vantaOk === false ? noClient(inst.loader, inst.mcVersion, info?.vantaModAvailable) : 'Right Shift opens the Vanta menu and HUD editor in game.'}</div>
             </div>
-            <Toggle on={vanta && vantaOk} disabled={!vantaOk} onChange={setVanta} />
+            <Toggle on={vanta && !!vantaOk} disabled={!vantaOk} onChange={setVanta} />
           </div>
         </div>
       </div>

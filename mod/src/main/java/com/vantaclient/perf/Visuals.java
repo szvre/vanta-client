@@ -50,6 +50,14 @@ public final class Visuals {
 		if (checked || mc.options == null || mc.getWindow() == null) return;
 		checked = true;
 		VantaConfig c = VantaConfig.get();
+		if (!c.hintsChecked) {
+			c.hintsChecked = true;
+			c.save();
+			mc.options.skipMultiplayerWarning = true;
+			mc.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE); // also takes away a pop-up that is showing
+			com.vantaclient.VantaClient.LOG.info("Vanta: no tutorial pop-ups and no caution page before Multiplayer");
+			mc.options.save();
+		}
 		if (!c.idleFpsChecked) {
 			c.idleFpsChecked = true;
 			c.save();

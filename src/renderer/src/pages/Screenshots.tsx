@@ -3,21 +3,32 @@ import { ChevronLeft, ChevronRight, Clipboard, Copy, ExternalLink, FolderOpen, I
 import type { Screenshot } from '@shared/types'
 import { api } from '../lib/api'
 import { useStore } from '../lib/store'
+import { useKept } from '../lib/kept'
 import { bytes } from '../lib/format'
 import { Confirm, Empty } from '../components/ui'
+
+/** Small pictures already loaded, so they don't blink when the page opens again. */
+const thumbs = new Map<string, string>()
 
 /** Loads a thumbnail only when the card scrolls into view. */
 function Thumb({ s, onClick }: { s: Screenshot; onClick: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [src, setSrc] = useState<string>()
+  const [src, setSrc] = useState(() => thumbs.get(s.path))
   useEffect(() => {
     const el = ref.current
-    if (!el) return
+    if (!el || thumbs.has(s.path)) return
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
           io.disconnect()
-          api.screenshotThumb(s.path).then(setSrc).catch(() => undefined)
+          api
+            .screenshotThumb(s.path)
+            .then((d) => {
+              if (thumbs.size > 300) thumbs.clear()
+              thumbs.set(s.path, d)
+              setSrc(d)
+            })
+            .catch(() => undefined)
         }
       },
       { rootMargin: '300px' }
@@ -38,7 +49,7 @@ function Thumb({ s, onClick }: { s: Screenshot; onClick: () => void }) {
 
 export function Screenshots() {
   const { shotsTick, run, openModal, notify } = useStore()
-  const [shots, setShots] = useState<Screenshot[]>()
+  const [shots, setShots] = useKept<Screenshot[] | undefined>('screenshots', undefined)
   const [instance, setInstance] = useState('all')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<number>()

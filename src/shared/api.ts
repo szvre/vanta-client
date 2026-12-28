@@ -5,6 +5,12 @@ import type {
   AimSource,
   AppInfo,
   BedrockAccount,
+  Checkup,
+  UpgradePlan,
+  UpgradeResult,
+  UpgradeTarget,
+  ModUndo,
+  UpdateAllResult,
   BedrockGraphics,
   BedrockRunning,
   BedrockStatus,
@@ -94,6 +100,17 @@ export interface VantaApi {
   duplicateInstance(id: string): Promise<Instance>
   deleteInstance(id: string): Promise<void>
   repairInstance(id: string): Promise<void>
+  /** everything that keeps this instance from starting, with what would solve it */
+  checkInstance(id: string): Promise<Checkup>
+  /** does what the last checkInstance worked out, then checks again */
+  fixInstance(id: string): Promise<Checkup>
+  updateAllContent(id: string, type: ContentType): Promise<UpdateAllResult>
+  modUndo(id: string, type: ContentType): Promise<ModUndo | null>
+  undoMods(id: string, type: ContentType): Promise<void>
+  /** newer Minecraft versions for an instance, newest first */
+  upgradeTargets(id: string): Promise<UpgradeTarget[]>
+  planUpgrade(id: string, mc: string): Promise<UpgradePlan>
+  upgradeInstance(id: string, mc: string, copy: boolean): Promise<UpgradeResult>
   instanceIcon(id: string): Promise<string | null>
   /** server: "host" or "host:port" to join once the game has loaded */
   launch(id: string, server?: string): Promise<void>
@@ -103,6 +120,9 @@ export interface VantaApi {
   openCrashReport(path: string): Promise<void>
   vantaModSupport(loader: Loader, mc: string): Promise<boolean>
   servers(instanceId: string): Promise<ServerEntry[]>
+  hideServer(instanceId: string, address: string, hide: boolean): Promise<void>
+  /** Out of Minecraft's own server list too. */
+  deleteServer(instanceId: string, address: string): Promise<void>
   pingServer(address: string): Promise<ServerStatus>
   // hosting a server on this PC
   hostList(): Promise<{ servers: HostedServer[]; states: HostedState[] }>
@@ -230,4 +250,4 @@ export interface VantaApi {
   systemStats(): Promise<SystemStats>
 }
 
-export type EventName = 'task' | 'game' | 'console' | 'toast' | 'instances' | 'accounts' | 'wifi' | 'screenshots' | 'mods' | 'authProgress' | 'social' | 'socialMessage' | 'hosted' | 'hostedConsole' | 'bedrockHud' | 'bedrockKeys' | 'p2p' | 'skins'
+export type EventName = 'task' | 'game' | 'console' | 'toast' | 'instances' | 'accounts' | 'wifi' | 'screenshots' | 'mods' | 'authProgress' | 'social' | 'socialMessage' | 'hosted' | 'hostedConsole' | 'bedrockHud' | 'bedrockKeys' | 'p2p' | 'skins' | 'closed'

@@ -18,10 +18,10 @@ const busy = new Map<string, Promise<void>>()
  * remembered, so one the player deletes or switches off stays that way. A mod that has no version
  * for this Minecraft yet, or that clashes with one already there, is tried again once a day.
  */
-export function ensureDefaultMods(id: string, say: (line: string) => void = () => {}, stopped: () => void = () => {}): Promise<void> {
+export function ensureDefaultMods(id: string, say: (line: string) => void = () => {}, stopped: () => void = () => {}, step: (title: string, n: number, total: number) => void = () => {}): Promise<void> {
   const running = busy.get(id)
   if (running) return running
-  const p = run(id, say, stopped).finally(() => busy.delete(id))
+  const p = run(id, say, stopped, step).finally(() => busy.delete(id))
   busy.set(id, p)
   return p
 }
@@ -29,7 +29,7 @@ export function ensureDefaultMods(id: string, say: (line: string) => void = () =
 const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 const patch = (id: string, p: Partial<Instance>) => saveInstance({ ...getInstance(id), ...p })
 
-async function run(id: string, say: (line: string) => void, stopped: () => void): Promise<void> {
+async function run(id: string, say: (line: string) => void, stopped: () => void, step: (title: string, n: number, total: number) => void): Promise<void> {
   const inst = getInstance(id)
   if (inst.loader === 'vanilla') return
 
@@ -68,13 +68,14 @@ async function run(id: string, say: (line: string) => void, stopped: () => void)
     const added: string[] = []
     let later = false // something to look at again tomorrow
     let failed = false // something that went wrong now: try again at the next start
-    for (const r of recs) {
+    for (const [n, r] of recs.entries()) {
       if (done.has(r.projectId)) continue
       stopped()
       if (!r.available) {
         later = true
         continue
       }
+      step(r.title, n, recs.length)
       try {
         const plan = await planInstall(id, r.projectId, undefined, 'mod')
         if (plan.problems.length || plan.conflicts.length) {

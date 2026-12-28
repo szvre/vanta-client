@@ -1,4 +1,5 @@
 import { BrowserWindow, app, screen } from 'electron'
+import { devServer } from '../core/windows'
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'child_process'
 import { createSocket } from 'dgram'
 import { lookup } from 'dns/promises'
@@ -254,7 +255,7 @@ function ensureOverlay(): BrowserWindow {
   })
   overlay.setAlwaysOnTop(true, 'screen-saver')
   overlay.setIgnoreMouseEvents(true)
-  if (process.env['ELECTRON_RENDERER_URL']) void overlay.loadURL(process.env['ELECTRON_RENDERER_URL'] + '#overlay')
+  if (devServer()) void overlay.loadURL(devServer() + '#overlay')
   else void overlay.loadFile(join(__dirname, '../renderer/index.html'), { hash: 'overlay' })
   overlay.on('page-title-updated', (e) => e.preventDefault())
   overlay.on('closed', () => (overlay = undefined))

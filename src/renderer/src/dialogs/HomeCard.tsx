@@ -5,6 +5,7 @@ import { api } from '../lib/api'
 import { useStore } from '../lib/store'
 import { cls } from '../lib/format'
 import { Modal, Slider, Toggle } from '../components/ui'
+import { noClient } from '../lib/client'
 import { BlockIcon, BUILTIN_ICONS } from '../components/InstanceIcon'
 import { EditInstance } from './EditInstance'
 
@@ -165,7 +166,7 @@ export function HomeCard({ inst: initial }: { inst: Instance }) {
             <span className="hc-k">Vanta in-game client</span>
             <span className="muted" style={{ fontSize: 12.5 }}>
               {vantaOk === false
-                ? `Not available for ${inst.loader} ${inst.mcVersion}.`
+                ? noClient(inst.loader, inst.mcVersion, info?.vantaModAvailable)
                 : 'Right Shift HUD editor, title screen, Wardrobe and Tab logo. Off: the game starts without it.'}
             </span>
           </div>

@@ -15,6 +15,10 @@ const SESSION_DAYS = 30
 const MAX_HISTORY = 200
 const MAX_TEXT = 500
 const MAX_FRIENDS = 200
+/** Friend requests one player can have waiting, live connections one player can hold, requests one player can make. */
+const MAX_REQUESTS = 100
+const MAX_STREAMS = 6
+const MAX_PER_MINUTE = 240
 
 /**
  * @param {object} o
@@ -207,7 +211,9 @@ export function createCore({ db, write, canReach, devAuth = false, askMojang = t
    * caller can't fake.
    */
   function ip(req) {
-    return req.ip
+    // one home has a whole /64 of IPv6 addresses, so the limits count that as one caller
+    const a = String(req.ip ?? '')
+    return a.includes(':') && !a.includes('.') ? a.split(':').slice(0, 4).join(':') : a
   }
 
   function newSession(uuid) {
@@ -263,6 +269,8 @@ export function createCore({ db, write, canReach, devAuth = false, askMojang = t
         const h = p2pHosts.get(String(b.code).toUpperCase())
         if (!h) throw Object.assign(new Error('No server is using that code right now.'), { code: 404 })
         to = h.uuid
+        const had = p2pSessions.get(sid)
+        if (had && had.a !== uuid) throw Object.assign(new Error('Unknown session'), { code: 404 }) // somebody else's
         p2pSessions.set(sid, { a: uuid, b: to, at: Date.now() })
       } else {
         // replies only within a session the other side opened
@@ -276,8 +284,8 @@ export function createCore({ db, write, canReach, devAuth = false, askMojang = t
     // A hosted Vanta server asks: what address does the internet see, and can it reach my port?
     // Only ever connects back to the caller's own address, one port, a few times a minute.
     'GET /v1/portcheck': async (req) => {
-      const addr = ip(req)
-      if (limited(`portcheck:${addr}`, 6, 60000)) throw Object.assign(new Error('Slow down'), { code: 429 })
+      const addr = String(req.ip ?? '')
+      if (limited(`portcheck:${ip(req)}`, 6, 60000)) throw Object.assign(new Error('Slow down'), { code: 429 })
       const port = Number(new URL(req.url, 'http://x').searchParams.get('port'))
       if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Object.assign(new Error('Bad port'), { code: 400 })
       const v4 = addr.replace(/^::ffff:/, '')
@@ -328,6 +336,12 @@ export function createCore({ db, write, canReach, devAuth = false, askMojang = t
       const set = streams.get(uuid) ?? new Set()
       streams.set(uuid, set)
       set.add(res)
+      // the oldest makes room: after a dropped connection it is usually a dead one
+      if (set.size > MAX_STREAMS) {
+        const oldest = set.values().next().value
+        set.delete(oldest)
+        oldest.end()
+      }
       res.write(`event: state\ndata: ${JSON.stringify(snapshot(uuid))}\n\n`)
       if (!wasOnline) broadcastPresence(uuid)
       const ping = setInterval(() => res.write(': ping\n\n'), 25000)
@@ -380,6 +394,7 @@ export function createCore({ db, write, canReach, devAuth = false, askMojang = t
       const them = user(other)
       if (!them.name || b.profile) them.name = p.name
       if (me.friends.includes(other)) return { status: 'friends' }
+      if (!me.incoming.includes(other) && !me.outgoing.includes(other) && (me.outgoing.length >= MAX_REQUESTS || them.incoming.length >= MAX_REQUESTS)) throw Object.assign(new Error('There are too many open friend requests.'), { code: 400 })
       if (me.friends.length >= MAX_FRIENDS) throw Object.assign(new Error('Your friend list is full'), { code: 400 })
       them.skinUrl = p.skinUrl ?? them.skinUrl ?? (askMojang && !b.profile ? await skinOf(other) : undefined)
       if (me.incoming.includes(other)) return accept(uuid, other)
@@ -397,7 +412,7 @@ export function createCore({ db, write, canReach, devAuth = false, askMojang = t
     },
 
     'POST /v1/friends/decline': async (req, b, uuid) => {
-      if (!isUuid(b.uuid)) throw Object.assign(new Error('Bad request'), { code: 400 })
+      if (!isUuid(b.uuid) || !db.users[dashed(b.uuid)]) throw Object.assign(new Error('Bad request'), { code: 400 }) // or anyone could fill the database
       const other = dashed(b.uuid)
       const me = user(uuid)
       const them = user(other)
@@ -412,7 +427,7 @@ export function createCore({ db, write, canReach, devAuth = false, askMojang = t
     },
 
     'POST /v1/friends/remove': async (req, b, uuid) => {
-      if (!isUuid(b.uuid)) throw Object.assign(new Error('Bad request'), { code: 400 })
+      if (!isUuid(b.uuid) || !db.users[dashed(b.uuid)]) throw Object.assign(new Error('Bad request'), { code: 400 })
       const other = dashed(b.uuid)
       user(uuid).friends = user(uuid).friends.filter((x) => x !== other)
       user(other).friends = user(other).friends.filter((x) => x !== uuid)
@@ -494,6 +509,7 @@ export function createCore({ db, write, canReach, devAuth = false, askMojang = t
       if (!PUBLIC.has(key)) {
         uuid = authed(req)
         if (!uuid) return json(res, 401, { error: 'Sign in again' })
+        if (limited(`any:${uuid}`, MAX_PER_MINUTE, 60000)) return json(res, 429, { error: 'Slow down' })
       }
       if (PUBLIC.has(key) && key.startsWith('POST /v1/auth') && limited(`auth:${ip(req)}`, 30, 60000)) return json(res, 429, { error: 'Slow down' })
       const b = req.method === 'POST' ? await body(req) : {}

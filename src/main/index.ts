@@ -1,5 +1,6 @@
-import { app, BrowserWindow, Menu, nativeImage, session, shell, Tray } from 'electron'
+import { app, BrowserWindow, Menu, nativeImage, session, Tray } from 'electron'
 import { join } from 'path'
+import { emit } from './core/events'
 import { initLog, logger } from './core/log'
 import { paths } from './core/paths'
 import { registerIpc } from './ipc'
@@ -11,7 +12,7 @@ import { writeMenuDesign } from './settings'
 import * as hosting from './hosting'
 import { closeIdleWorker } from './p2p'
 import { setBackgroundQuiet } from './performance/quiet'
-import { setMainWindow } from './core/windows'
+import { devServer, guardWindows, setMainWindow } from './core/windows'
 import { syncBedrockHud } from './bedrock/overlay'
 import { syncProfiles } from './auth/accounts'
 import { watchPresets } from './skins'
@@ -29,7 +30,8 @@ process.on('unhandledRejection', (e) => log.error('unhandled rejection', e))
 // collide with an installed Vanta that is open at the same time (single-instance lock, cookies).
 if (!app.isPackaged) app.setPath('userData', join(app.getPath('appData'), `Vanta Client (dev${process.env['VANTA_PROFILE'] ? ` ${process.env['VANTA_PROFILE'].replace(/[^a-z0-9]/gi, '')}` : ''})`))
 
-const selftest = process.argv.find((a) => a.startsWith('--selftest='))?.split('=')[1]
+// the self-test and the picture aid are for development only: an installed Vanta ignores them
+const selftest = app.isPackaged ? undefined : process.argv.find((a) => a.startsWith('--selftest='))?.split('=')[1]
 if (selftest) {
   const data = process.argv.find((a) => a.startsWith('--selftest-data='))?.split('=')[1] ?? join(app.getPath('temp'), 'vanta-selftest')
   const outFile = process.argv.find((a) => a.startsWith('--selftest-out='))?.split('=')[1]
@@ -96,34 +98,23 @@ function createWindow(): void {
   // coming back from minecraft.net or the Xbox app: pick up a new username, skin or cape
   win.on('focus', () => void syncProfiles(3 * 60 * 1000))
 
-  // links open in the system browser, never inside the app
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) void shell.openExternal(url)
-    return { action: 'deny' }
-  })
-  win.webContents.on('will-navigate', (e, url) => {
-    const dev = process.env['ELECTRON_RENDERER_URL']
-    if (!(dev && url.startsWith(dev))) {
-      e.preventDefault()
-      if (/^https?:\/\//.test(url)) void shell.openExternal(url)
-    }
-  })
-
   win.on('close', (e) => {
     // keep running in the tray while a game is open (so the console and Wi-Fi mode keep working)
     const playing = gameSessions().some((s) => ['preparing', 'launching', 'running'].includes(s.status))
     if (!quitting && playing) {
       e.preventDefault()
       liveWindow()?.hide()
+      emit('closed', null)
     }
   })
 
   const hash = process.env['VANTA_PAGE'] ? `page=${process.env['VANTA_PAGE']}` : undefined
-  if (process.env['ELECTRON_RENDERER_URL']) void win.loadURL(process.env['ELECTRON_RENDERER_URL'] + (hash ? `#${hash}` : ''))
+  const dev = devServer()
+  if (dev) void win.loadURL(dev + (hash ? `#${hash}` : ''))
   else void win.loadFile(join(__dirname, '../renderer/index.html'), { hash })
 
   // dev aid: VANTA_CAPTURE=<file.png> saves a screenshot of the window a few seconds after load
-  const capture = process.env['VANTA_CAPTURE']
+  const capture = app.isPackaged ? undefined : process.env['VANTA_CAPTURE']
   if (capture) {
     win.webContents.once('did-finish-load', () =>
       setTimeout(async () => {
@@ -161,10 +152,11 @@ function start(): void {
   initLog(paths.logs())
   log.info(`Vanta Client ${app.getVersion()} starting, data in ${paths.root()}`)
   Menu.setApplicationMenu(null)
+  guardWindows()
 
   // Strict Content-Security-Policy for the UI (images from Modrinth/Mojang CDNs only)
   session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
-    const dev = !!process.env['ELECTRON_RENDERER_URL']
+    const dev = !!devServer()
     cb({
       responseHeaders: {
         ...details.responseHeaders,
@@ -185,6 +177,8 @@ function start(): void {
     })
   })
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'clipboard-sanitized-write' || permission === 'pointerLock' || permission === 'fullscreen')) // the last two: aim trainer
+
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => ['clipboard-sanitized-write', 'pointerLock', 'fullscreen'].includes(permission))
 
   registerIpc()
   writeMenuDesign()

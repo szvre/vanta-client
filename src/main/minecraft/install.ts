@@ -134,7 +134,7 @@ export async function installAssets(v: VersionJson, task: Task, opts: { deep?: b
     size: o.size
   }))
   task.stage('Downloading assets', 0, items.length)
-  await downloadAll(items, { signal: task.signal, deep: opts.deep, concurrency: opts.concurrency ?? 16, onProgress: (p) => task.progress(p.done, p.total) })
+  await downloadAll(items, { signal: task.signal, deep: opts.deep, concurrency: opts.concurrency, onProgress: (p) => task.progress(p.done, p.total) })
   return index
 }
 

@@ -22,10 +22,13 @@ import { setBackgroundQuiet, setLauncherQuiet } from '../performance/quiet'
 import { ensureVantaMod, removeVantaMod } from '../vanta/mod'
 import { ensureDefaultMods } from '../performance/defaults'
 import { fitMods } from '../modrinth/fit'
+import { modFiles } from '../modrinth/doctor'
+import { setCrash, type Crash } from './crash'
 import { firstStartOptions } from '../instances/firststart'
 import { mainWindow } from '../core/windows'
 import { gameStarted, gameStopped } from '../network/wifimode'
 import { onGameSession, serviceUrl } from '../social'
+import { gameClosed } from '../p2p'
 import { bridgeEnv } from '../bridge'
 import { gameListens, pushToGames } from '../bridge/events'
 
@@ -54,6 +57,7 @@ function update(r: Running, patch: Partial<GameSession>): void {
   onGameSession(r.session)
   setLauncherQuiet([...running.values()].some((x) => x.session.status === 'launching' || x.session.status === 'running'))
   void setBackgroundQuiet([...running.values()].some((x) => x.session.status === 'running'), getSettings().quietBackground ?? false)
+  if (patch.status === 'exited' || patch.status === 'crashed') gameClosed(r.session.instanceId)
 }
 
 function consoleLine(instanceId: string, stream: 'out' | 'err' | 'vanta', text: string): void {
@@ -86,9 +90,14 @@ async function install(id: string, deep: boolean): Promise<Instance> {
     }
     fresh.installed = true
     saveInstance(fresh)
+    // one task from beginning to end: with a gap between the game and each mod, Home jumped between Play and Installing
+    const say = (line: string) => consoleLine(id, 'vanta', line)
+    task.stage('Looking for speed mods')
+    await ensureDefaultMods(id, say, () => task.throwIfCancelled(), (title, n, total) => task.stage(`Adding ${title}`, n, total))
+    task.throwIfCancelled()
+    task.stage('Checking the mods')
+    await fitMods(id, say)
     task.finish()
-    await ensureDefaultMods(id, (line) => consoleLine(id, 'vanta', line))
-    await fitMods(id, (line) => consoleLine(id, 'vanta', line))
     return getInstance(id)
   } catch (e) {
     task.fail(e)
@@ -172,6 +181,7 @@ function checkStop(r: Running): void {
 async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }): Promise<void> {
   let inst = getInstance(id)
   const settings = getSettings()
+  setCrash(id, undefined)
 
   // 1. account (refresh before anything slow so a sign-in problem shows at once)
   const accounts = getAccounts()
@@ -300,6 +310,7 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
   const proc = spawn(java, args, { cwd: gdir, windowsHide: false, detached: false, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, VANTA_BRIDGE_TOKEN: bridge.token } })
   r.proc = proc
   const startedAt = Date.now()
+  const started = modFiles(id)
 
   const parsers = { out: new Log4jParser(), err: new Log4jParser() }
   const partial = { out: '', err: '' }
@@ -368,6 +379,7 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
     const failed = !r.stopRequested && code !== 0 && code !== null
     const diagnosis = failed ? diagnose(r.tail, gdir, startedAt, proc.pid) : undefined
     const crashed = failed && !diagnosis?.closing
+    if (crashed) setCrash(id, { tail: r.tail, problem: diagnosis?.problem, kind: diagnosis?.kind, report: diagnosis?.report, seconds: (Date.now() - startedAt) / 1000, mods: started })
     update(r, {
       status: crashed ? 'crashed' : 'exited',
       exitCode: code,
@@ -422,11 +434,14 @@ export function stopGame(id: string): void {
 
 export function clearSession(id: string): void {
   const r = running.get(id)
-  if (r && !['preparing', 'launching', 'running', 'stopping'].includes(r.session.status)) running.delete(id)
+  if (r && !['preparing', 'launching', 'running', 'stopping'].includes(r.session.status)) {
+    running.delete(id)
+    emit('game', { ...r.session, status: 'exited', problem: undefined })
+  }
 }
 
 /** Explains a crash from the log tail, crash reports and JVM error logs. */
-export function diagnose(tail: string[], gdir: string, startedAt: number, pid?: number): { problem: string; report?: string; closing?: boolean } {
+export function diagnose(tail: string[], gdir: string, startedAt: number, pid?: number): { problem: string; kind?: Crash['kind']; report?: string; closing?: boolean } {
   const text = tail.join('\n')
   let report: string | undefined
   try {
@@ -452,17 +467,17 @@ export function diagnose(tail: string[], gdir: string, startedAt: number, pid?: 
     const mod = /^\tat (?:knot\/\/)?(?!java|net\.minecraft|com\.mojang)([\w.]+)\./m.exec(reportText)?.[1]?.split('.').slice(0, 4).join('.')
     return { problem: `Minecraft took too long to close${mod ? ` (waiting for ${mod})` : ''}, so it was ended. This isn't a crash while playing.`, report, closing: true }
   }
-  const rules: [RegExp, string][] = [
-    [/UnsupportedClassVersionError|has been compiled by a more recent version of the Java Runtime/, 'A mod or the game needs a newer Java than the one used. Remove the custom Java path or pick a newer Java.'],
-    [/Incompatible mods found|Incompatible mod set|requires .* of .*, but only the wrong version is present|Mod resolution failed/i, 'Fabric found incompatible or missing mods. Open the console for the exact list, then fix them in Mods.'],
-    [/Missing or unsupported mandatory dependencies|ModLoadingException|Mod loading has failed|LoadingFailedException/, 'A mod failed to load (missing dependency or wrong version). Check the console or the crash report.'],
-    [/OutOfMemoryError|Could not reserve enough space for object heap/, 'Minecraft ran out of memory. Lower or raise the RAM setting (very high values can also fail on 32-bit Java).'],
-    [/EXCEPTION_ACCESS_VIOLATION|atio6axx|nvoglv64|ig\d+icd64/, 'The graphics driver crashed. Update your GPU driver; shader or rendering mods can also trigger this.'],
-    [/Failed to verify username|Invalid session|401 Unauthorized/, 'Your Minecraft session was rejected. Sign in again from the account switcher.'],
-    [/ClassNotFoundException|NoClassDefFoundError/, 'Game files are missing or a mod is for another loader version. Try Repair in the instance menu.'],
-    [/Pixel format not accelerated|GLFW error 65542|WGL: The driver does not appear to support OpenGL/, 'OpenGL is not available. Install your GPU driver (not the Windows basic display driver).']
+  const rules: [RegExp, string, Crash['kind']][] = [
+    [/UnsupportedClassVersionError|has been compiled by a more recent version of the Java Runtime/, 'A mod or the game needs a newer Java than the one used. Remove the custom Java path or pick a newer Java.', 'java'],
+    [/Incompatible mods found|Incompatible mod set|requires .* of .*, but only the wrong version is present|Mod resolution failed/i, 'Some of your mods don\'t fit together or don\'t fit this Minecraft version.', 'mods'],
+    [/Missing or unsupported mandatory dependencies|ModLoadingException|Mod loading has failed|LoadingFailedException/, 'A mod failed to load: something it needs is missing or has the wrong version.', 'mods'],
+    [/OutOfMemoryError|Could not reserve enough space for object heap/, 'Minecraft ran out of memory. Lower or raise the RAM setting (very high values can also fail on 32-bit Java).', 'memory'],
+    [/EXCEPTION_ACCESS_VIOLATION|atio6axx|nvoglv64|ig\d+icd64/, 'The graphics driver crashed. Update your GPU driver; shader or rendering mods can also trigger this.', 'gpu'],
+    [/Failed to verify username|Invalid session|401 Unauthorized/, 'Your Minecraft session was rejected. Sign in again from the account switcher.', 'login'],
+    [/ClassNotFoundException|NoClassDefFoundError/, 'Game files are missing or a mod is for another loader version. Click Fix it to find out which.', 'files'],
+    [/Pixel format not accelerated|GLFW error 65542|WGL: The driver does not appear to support OpenGL/, 'OpenGL is not available. Install your GPU driver (not the Windows basic display driver).', 'opengl']
   ]
-  for (const [re, msg] of rules) if (re.test(all)) return { problem: msg, report }
+  for (const [re, msg, kind] of rules) if (re.test(all)) return { problem: msg, kind, report }
   return { problem: report ? 'See the crash report for details.' : 'Check the console output for the cause.', report }
 }
 

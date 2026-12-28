@@ -108,9 +108,17 @@ final class GpuOthers {
 			if (pid > 4 && pid != self && !name.contains("copy") && !name.contains("video")) use.merge(pid, value, Double::sum);
 		}
 		double most = 0;
-		for (var e : use.entrySet()) if (e.getValue() > most && (e.getValue() < LITTLE || !isWindows(e.getKey()))) most = e.getValue();
+		int who = 0;
+		for (var e : use.entrySet()) if (e.getValue() > most && (e.getValue() < LITTLE || !isWindows(e.getKey()))) { most = e.getValue(); who = e.getKey(); }
+		seen = most < LITTLE ? "nothing much" : (who == otherPid ? otherName : "a program") + " " + Math.round(most) + " %";
 		return most;
 	}
+
+	private static volatile String seen = "not measured";
+	private static String otherName = "a program";
+
+	/** For the log: the program that uses the graphics card most, besides the game and Windows. */
+	static String seen() { return seen; }
 
 	/** From "pid_1234_luid_…_engtype_3d". */
 	static int pid(String name) {
@@ -139,6 +147,7 @@ final class GpuOthers {
 					windowsPid = pid;
 					return true;
 				}
+				otherName = exe;
 			}
 		} finally {
 			Kernel32.INSTANCE.CloseHandle(all);

@@ -8,6 +8,7 @@ import { logger, errorText } from '../core/log'
 import { readEntry } from '../core/zip'
 import { gameDir, getInstance, instanceDir } from '../instances/store'
 import * as api from './api'
+import { activePacks, renamePack, setPackActive } from './packs'
 
 const log = logger('mods')
 
@@ -217,6 +218,7 @@ export async function listInstalled(instanceId: string, type: ContentType = 'mod
 
   const updates = checkUpdates ? await findUpdates(inst, type, Object.values(idx).filter((e) => e.projectId).map((e) => e.sha1), checkUpdates === true) : {}
 
+  const on = type === 'mod' ? undefined : new Set(activePacks(inst, type))
   const out: InstalledMod[] = []
   for (const f of files) {
     const p = join(dir, f)
@@ -225,7 +227,8 @@ export async function listInstalled(instanceId: string, type: ContentType = 'mod
     const upd = e ? updates[e.sha1] : undefined
     out.push({
       fileName: f,
-      enabled: !f.endsWith('.disabled'),
+      sha1: e?.sha1,
+      enabled: !f.endsWith('.disabled') && (!on || on.has(f)),
       size: statSync(p).size,
       name: e?.title ?? meta.name ?? baseName(f).replace(/\.(jar|zip)$/, ''),
       version: e?.versionNumber ?? meta.version,
@@ -376,6 +379,7 @@ export async function executePlan(instanceId: string, plan: InstallPlan, type: C
       for (const old of replaces[i]) {
         if (old !== name) change(old, () => rmSync(safeJoin(dir, old), { recursive: true, force: true }))
         delete idx[baseName(old)]
+        if (type !== 'mod' && !off) renamePack(inst, type, old, name)
       }
       idx[f.filename] = {
         sha1: f.hashes.sha1,
@@ -402,14 +406,16 @@ export async function executePlan(instanceId: string, plan: InstallPlan, type: C
   }
 }
 
-export function setEnabled(instanceId: string, fileName: string, enabled: boolean, type: ContentType = 'mod'): void {
+/** Mods are switched by their file name, packs and shaders the way the game itself does it. */
+export async function setEnabled(instanceId: string, fileName: string, enabled: boolean, type: ContentType = 'mod'): Promise<void> {
   const inst = getInstance(instanceId)
   const dir = contentDir(inst, type)
   const from = safeJoin(dir, fileName)
   if (!existsSync(from)) throw new Error('File not found')
   const base = baseName(fileName)
-  const to = safeJoin(dir, enabled ? base : `${base}.disabled`)
+  const to = safeJoin(dir, enabled ? base : type === 'mod' ? `${base}.disabled` : fileName)
   if (from !== to) change(fileName, () => renameSync(from, to))
+  if (type !== 'mod') await setPackActive(inst, type, base, enabled)
   emit('mods', { instanceId })
 }
 

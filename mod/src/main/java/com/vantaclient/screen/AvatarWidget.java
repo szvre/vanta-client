@@ -2,7 +2,7 @@ package com.vantaclient.screen;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.vantaclient.compat.Avatar;
-import com.vantaclient.mixin.TextureManagerAccessor;
+import com.vantaclient.compat.Tex;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -16,8 +16,7 @@ import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.model.player.PlayerModel;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.PlayerModelType;
@@ -37,7 +36,7 @@ import java.util.function.Supplier;
 public class AvatarWidget extends AbstractWidget {
 	private static final Identifier COMBINED = Identifier.fromNamespaceAndPath("vanta", "avatar/skin_and_cape");
 	private static Object wide, slim, wideCape, slimCape;
-	private static DynamicTexture combined;
+	private static NativeImage combined;
 	private static Identifier builtSkin, builtCape;
 	private static final Map<Identifier, NativeImage> resourceImages = new HashMap<>();
 
@@ -87,8 +86,8 @@ public class AvatarWidget extends AbstractWidget {
 	/** The pixels behind a texture: downloaded skins/capes keep theirs, built-in ones come from resources. */
 	private static NativeImage pixels(Identifier id) {
 		Minecraft mc = Minecraft.getInstance();
-		AbstractTexture t = ((TextureManagerAccessor) mc.getTextureManager()).vanta$byPath().get(id);
-		if (t instanceof DynamicTexture d) return d.getPixels();
+		NativeImage known = Tex.pixels(id);
+		if (known != null) return known;
 		if (resourceImages.containsKey(id)) return resourceImages.get(id);
 		NativeImage img = null;
 		if (mc.getResourceManager().getResource(id).isPresent()) {
@@ -108,10 +107,10 @@ public class AvatarWidget extends AbstractWidget {
 		if (s == null || c == null || c.getWidth() < 64) return false;
 		Minecraft mc = Minecraft.getInstance();
 		if (combined == null) {
-			combined = new DynamicTexture(() -> "vanta avatar", new NativeImage(128, 64, true));
-			mc.getTextureManager().register(COMBINED, combined);
+			combined = new NativeImage(128, 64, true);
+			Tex.register(COMBINED, "vanta avatar", combined);
 		}
-		NativeImage out = combined.getPixels();
+		NativeImage out = combined;
 		out.fillRect(0, 0, 128, 64, 0);
 		int sh = Math.min(64, s.getHeight()), sw = Math.min(64, s.getWidth());
 		for (int y = 0; y < sh; y++) for (int x = 0; x < sw; x++) out.setPixel(x, y, s.getPixel(x, y));
@@ -121,7 +120,7 @@ public class AvatarWidget extends AbstractWidget {
 			int sx = Math.min(c.getWidth() - 1, (int) (x * step)), sy = Math.min(c.getHeight() - 1, (int) (y * step));
 			out.setPixel(64 + x, y, c.getPixel(sx, sy));
 		}
-		combined.upload();
+		Tex.upload(COMBINED);
 		builtSkin = skinId;
 		builtCape = capeId;
 		return true;

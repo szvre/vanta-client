@@ -1,5 +1,6 @@
 package com.vantaclient.screen;
 
+import com.vantaclient.compat.Tex;
 import com.vantaclient.util.Keys;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.vantaclient.util.Ui;
@@ -8,7 +9,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -152,7 +153,7 @@ public final class ScreenshotsScreen extends Screen {
 				if (img == null) return;
 				if (minecraft.screen != this) { img.close(); return; }
 				Identifier id = Identifier.fromNamespaceAndPath("vanta", "shots/" + Integer.toHexString(p.toString().hashCode()) + "_" + thumbs.size());
-				minecraft.getTextureManager().register(id, new DynamicTexture(() -> "vanta screenshot thumb", img));
+				Tex.register(id, "vanta screenshot thumb", img);
 				thumbs.put(p, new Thumb(id, img.getWidth(), img.getHeight()));
 			});
 		});
@@ -213,7 +214,7 @@ public final class ScreenshotsScreen extends Screen {
 				if (done == null) return;
 				if (!p.equals(fullFor) || minecraft.screen != this) { done.close(); return; }
 				Identifier id = Identifier.fromNamespaceAndPath("vanta", "shots/full");
-				minecraft.getTextureManager().register(id, new DynamicTexture(() -> "vanta screenshot", done)); // replaces (and frees) the last one
+				Tex.register(id, "vanta screenshot", done); // replaces (and frees) the last one
 				full = id;
 				fullW = done.getWidth();
 				fullH = done.getHeight();

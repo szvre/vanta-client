@@ -1,10 +1,11 @@
 package com.vantaclient.util;
 
+import com.vantaclient.compat.Tex;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+
 import net.minecraft.resources.Identifier;
 
 import com.vantaclient.config.VantaConfig;
@@ -70,7 +71,7 @@ public final class Heads {
 	private static void show(String url, NativeImage img) {
 		Minecraft.getInstance().execute(() -> {
 			Identifier tex = Identifier.fromNamespaceAndPath("vanta", "head/" + Integer.toHexString(url.hashCode()).toLowerCase(Locale.ROOT));
-			Minecraft.getInstance().getTextureManager().register(tex, new DynamicTexture(() -> "vanta head", img));
+			Tex.register(tex, "vanta head", img);
 			LOADED.put(url, tex);
 		});
 	}

@@ -1,18 +1,21 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Download, FileArchive, FolderOpen, Package, Search, Sparkles, Upload, Wand2 } from 'lucide-react'
-import type { JavaInstall, Loader, LoaderVersion, McVersion, ModrinthSearchHit } from '@shared/types'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, ArrowUpCircle, ChevronRight, Download, FileArchive, FolderOpen, Package, Search, Sparkles, Upload, Wand2 } from 'lucide-react'
+import type { Instance, JavaInstall, Loader, LoaderVersion, McVersion, ModrinthSearchHit } from '@shared/types'
 import type { PackPreview } from '@shared/api'
 import { api } from '../lib/api'
 import { useStore } from '../lib/store'
-import { cls, compact } from '../lib/format'
-import { Modal, Notice, Slider, Toggle } from '../components/ui'
-import { BlockIcon, BUILTIN_ICONS } from '../components/InstanceIcon'
+import { ago, cls, compact, loaderLine } from '../lib/format'
+import { Empty, Modal, Notice, Slider, Toggle } from '../components/ui'
+import { noClient } from '../lib/client'
+import { BlockIcon, BUILTIN_ICONS, InstanceIcon } from '../components/InstanceIcon'
+import { UpgradeInstance } from './UpgradeInstance'
 
-type Step = 'choose' | 'scratch' | 'pack'
+type Step = 'choose' | 'scratch' | 'pack' | 'upgrade'
 
 export function CreateInstance() {
-  const { closeModal } = useStore()
+  const { closeModal, instances } = useStore()
   const [step, setStep] = useState<Step>('choose')
+  const [old, setOld] = useState<Instance>()
   const back = (
     <button className="icon-btn" onClick={() => setStep('choose')} aria-label="Back">
       <ArrowLeft size={17} />
@@ -20,6 +23,18 @@ export function CreateInstance() {
   )
   if (step === 'scratch') return <Scratch back={back} />
   if (step === 'pack') return <PackImport back={back} />
+  if (step === 'upgrade' && old)
+    return (
+      <UpgradeInstance
+        inst={old}
+        back={
+          <button className="icon-btn" onClick={() => setOld(undefined)} aria-label="Back">
+            <ArrowLeft size={17} />
+          </button>
+        }
+      />
+    )
+  if (step === 'upgrade') return <PickOld back={back} pick={setOld} />
   return (
     <Modal title="New instance" onClose={closeModal} size="wide">
       <div className="choice-grid">
@@ -37,6 +52,43 @@ export function CreateInstance() {
           <div className="ct">Import a Modrinth modpack</div>
           <div className="cd">Browse and install modpacks from Modrinth, or import a .mrpack file you already have. Each pack gets its own new instance.</div>
         </button>
+        <button className="choice" disabled={instances.length === 0} onClick={() => setStep('upgrade')}>
+          <div className="ci">
+            <ArrowUpCircle size={20} />
+          </div>
+          <div className="ct">Update an instance</div>
+          <div className="cd">Bring one of your instances to a newer Minecraft version, with its worlds, settings and mods. The old one stays unless you choose otherwise.</div>
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+/** Which instance to bring to a newer Minecraft version; the ones on the oldest version come first. */
+function PickOld({ back, pick }: { back: React.ReactNode; pick: (i: Instance) => void }) {
+  const { closeModal, instances } = useStore()
+  const [newest, setNewest] = useState<string>()
+  useEffect(() => {
+    api.listMinecraftVersions().then((r) => setNewest(r.latest.release)).catch(() => undefined)
+  }, [])
+  const list = useMemo(() => [...instances].sort((a, b) => a.mcVersion.localeCompare(b.mcVersion, undefined, { numeric: true }) || a.name.localeCompare(b.name)), [instances])
+  return (
+    <Modal title="Update an instance" icon={back} onClose={closeModal} size="wide">
+      <div className="muted" style={{ marginBottom: 14 }}>Pick the instance. Next, you choose the Minecraft version and see which mods come along.</div>
+      <div className="old-list">
+        {list.map((i) => (
+          <button key={i.id} className="old-inst" onClick={() => pick(i)}>
+            <InstanceIcon inst={i} size={44} />
+            <span className="grow">
+              <b className="ellipsis">{i.name}</b>
+              <span className="muted ellipsis">
+                {loaderLine(i)} · {ago(i.lastPlayed)}
+              </span>
+            </span>
+            {i.mcVersion === newest && <span className="chip">Newest version</span>}
+            <ChevronRight size={18} className="muted" />
+          </button>
+        ))}
       </div>
     </Modal>
   )
@@ -67,7 +119,7 @@ function Scratch({ back }: { back: React.ReactNode }) {
   const [java, setJava] = useState('')
   const [gameDir, setGameDir] = useState('')
   const [vanta, setVanta] = useState(true)
-  const [vantaOk, setVantaOk] = useState(false)
+  const [vantaOk, setVantaOk] = useState<boolean>()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
 
@@ -223,6 +275,11 @@ function Scratch({ back }: { back: React.ReactNode }) {
               ))}
             </select>
           </div>
+          {vantaOk === false && mc && (
+            <div className="field full">
+              <Notice kind={info?.vantaModAvailable.some((b) => b.mcVersion === mc) ? 'info' : 'warn'}>{noClient(loader, mc, info?.vantaModAvailable)}</Notice>
+            </div>
+          )}
           <div className="field full">
             <label>Name</label>
             <input
@@ -294,12 +351,10 @@ function Scratch({ back }: { back: React.ReactNode }) {
               <div className="grow">
                 <div className="label">Vanta in-game client</div>
                 <div className="hint">
-                  {vantaOk
-                    ? 'Adds the Vanta menu and Right Shift HUD editor to this instance.'
-                    : `The in-game client is available for ${info?.vantaModAvailable.map((b) => `${b.loader} ${b.mcVersion}`).join(', ') || 'no versions in this build'}. The launcher works with every version.`}
+                  {vantaOk === false ? `Not in ${loader === 'vanilla' ? 'vanilla' : LOADERS.find((l) => l.v === loader)!.label} ${mc}.` : 'Adds the Vanta menu and Right Shift HUD editor to this instance.'}
                 </div>
               </div>
-              <Toggle on={vanta && vantaOk} disabled={!vantaOk} onChange={setVanta} />
+              <Toggle on={vanta && !!vantaOk} disabled={!vantaOk} onChange={setVanta} />
             </div>
           </div>
         </div>
@@ -313,29 +368,54 @@ function PackImport({ back }: { back: React.ReactNode }) {
   const [tab, setTab] = useState<'browse' | 'file'>('browse')
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<ModrinthSearchHit[]>([])
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
+  const listRef = useRef<HTMLDivElement>(null)
+  const endRef = useRef<HTMLDivElement>(null)
+  const reqId = useRef(0)
   const [file, setFile] = useState<string>()
   const [preview, setPreview] = useState<PackPreview>()
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState<string>()
   const [over, setOver] = useState(false)
 
+  const load = useCallback(
+    async (offset: number) => {
+      const id = offset === 0 ? ++reqId.current : reqId.current
+      setLoading(true)
+      setErr('')
+      try {
+        const r = await api.search({ query: q, projectType: 'modpack', sort: q ? 'relevance' : 'downloads', offset, limit: 20 })
+        if (id !== reqId.current) return
+        setHits((h) => (offset === 0 ? r.hits : [...h, ...r.hits.filter((x) => !h.some((y) => y.project_id === x.project_id))]))
+        setTotal(r.hits.length ? r.total_hits : 0)
+        if (offset === 0) listRef.current?.scrollTo(0, 0)
+      } catch (e) {
+        if (id === reqId.current) setErr((e as Error).message)
+      } finally {
+        if (id === reqId.current) setLoading(false)
+      }
+    },
+    [q]
+  )
+
   useEffect(() => {
     if (tab !== 'browse') return
     setLoading(true)
-    let dead = false
-    const t = setTimeout(() => {
-      api
-        .search({ query: q, projectType: 'modpack', sort: q ? 'relevance' : 'downloads', offset: 0, limit: 20 })
-        .then((r) => !dead && (setHits(r.hits), setErr('')))
-        .catch((e) => !dead && setErr(e.message))
-        .finally(() => !dead && setLoading(false))
-    }, 250)
-    return () => {
-      dead = true
-      clearTimeout(t)
-    }
-  }, [q, tab])
+    reqId.current++ // answers to the last search don't count any more
+    const t = setTimeout(() => void load(0), q ? 250 : 0)
+    return () => clearTimeout(t)
+  }, [load, q, tab])
+
+  // the next packs load a bit before the end of the list is reached
+  const more = hits.length > 0 && hits.length < total
+  useEffect(() => {
+    const el = endRef.current
+    if (!el || !more || loading || err) return
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && void load(hits.length), { root: listRef.current, rootMargin: '700px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [more, loading, err, hits.length, load, tab])
 
   const choose = async (f: string) => {
     setErr('')
@@ -373,12 +453,12 @@ function PackImport({ back }: { back: React.ReactNode }) {
       </div>
       {err && <Notice kind="bad">{err}</Notice>}
       {tab === 'browse' ? (
-        <div className="col">
+        <div className="pack-browse">
           <div className="search">
             <Search size={16} />
             <input className="input" autoFocus placeholder="Search modpacks…" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          <div className="col" style={{ gap: 8, maxHeight: 440, overflowY: 'auto' }}>
+          <div className="pack-list" ref={listRef}>
             {loading && hits.length === 0 && [0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 76 }} />)}
             {hits.map((h) => (
               <div key={h.project_id} className="mod-card" style={{ cursor: 'default' }}>
@@ -404,6 +484,10 @@ function PackImport({ back }: { back: React.ReactNode }) {
                 </button>
               </div>
             ))}
+            {!loading && !err && hits.length === 0 && <Empty icon={<Search size={20} />} title="No modpacks found">Try another name.</Empty>}
+            <div ref={endRef} style={{ height: 1 }} />
+            {more && loading && <div className="row" style={{ justifyContent: 'center', padding: '10px 0 14px' }}><span className="spinner" /></div>}
+            {more && err && !loading && <button className="btn sm" style={{ alignSelf: 'center' }} onClick={() => void load(hits.length)}>Try again</button>}
           </div>
         </div>
       ) : (

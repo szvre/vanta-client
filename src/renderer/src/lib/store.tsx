@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AccountsState, AppInfo, ConsoleLine, GameSession, Instance, Settings, SocialState, TaskProgress, ToastMessage } from '@shared/types'
 import { THEMES, christmasSeason } from '@shared/types'
+import { keepOrder, pickInstance } from '@shared/order'
 import { api, on } from './api'
 import { setLanguage } from './i18n'
 
-export type Page = 'home' | 'mods' | 'skins' | 'screenshots' | 'friends' | 'servers' | 'bedrock' | 'aim' | 'settings'
+export type Page = 'home' | 'mods' | 'skins' | 'screenshots' | 'friends' | 'servers' | 'bedrock' | 'settings'
 
 interface Toast extends ToastMessage {
   id: number
@@ -54,6 +55,7 @@ function fitWindow(): void {
   root.classList.toggle('tight', w < 1060)
   root.classList.toggle('narrow', w < 960)
   root.classList.toggle('narrower', w < 740)
+  root.classList.toggle('roomy', w >= 1400 && h >= 850)
   root.classList.toggle('low', h < 700)
   root.classList.toggle('lower', h < 545)
 }
@@ -70,12 +72,15 @@ export function useStore(): Store {
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [page, setPage] = useState<Page>(() => (/page=(\w+)/.exec(location.hash)?.[1] as Page) || 'home')
   const [settingsTab, setSettingsTab] = useState(() => /tab=(\w+)/.exec(location.hash)?.[1] || 'general')
-  const [modsTab, setModsTab] = useState<ModsTab>('browse')
+  const [modsTab, setModsTab] = useState<ModsTab>('installed')
   const [social, setSocial] = useState<SocialState>({ connection: 'off', friends: [], incoming: [], outgoing: [] })
   const [info, setInfo] = useState<AppInfo>()
   const [settings, setSettings] = useState<Settings>()
   const [instances, setInstances] = useState<Instance[]>([])
   const [selectedId, setSelectedId] = useState<string>()
+  const order = useRef<string[]>([])
+  const startWith = useRef<(string | undefined)[]>([])
+  const live = useRef<Record<string, GameSession['status']>>({})
   const [accounts, setAccounts] = useState<AccountsState>({ accounts: [] })
   const [tasks, setTasks] = useState<Record<string, TaskProgress>>({})
   const [sessions, setSessions] = useState<Record<string, GameSession>>({})
@@ -97,7 +102,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), [])
 
   const refreshInstances = useCallback(async () => {
-    const list = await api.listInstances()
+    const list = keepOrder(order.current, await api.listInstances())
+    order.current = list.map((i) => i.id)
     setInstances(list)
     // icons for instances with custom images
     const next: Record<string, string | null> = {}
@@ -107,7 +113,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       })
     )
     setIcons(next)
-    setSelectedId((cur) => (cur && list.some((i) => i.id === cur) ? cur : list[0]?.id))
+    setSelectedId((cur) => pickInstance(order.current, cur, ...startWith.current))
+  }, [])
+
+  /** Remembered, so Vanta opens on the same instance again. */
+  const select = useCallback((id: string) => {
+    setSelectedId(id)
+    void api.updateSettings({ lastInstanceId: id }).catch(() => undefined)
   }, [])
 
   const refreshAccounts = useCallback(async () => setAccounts(await api.accounts()), [])
@@ -117,7 +129,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const [i, s] = await Promise.all([api.appInfo(), api.getSettings()])
       setInfo(i)
       setSettings(s)
-      if (s.defaultInstanceId) setSelectedId(s.defaultInstanceId)
+      startWith.current = [s.defaultInstanceId, s.lastInstanceId]
       await Promise.all([refreshInstances(), refreshAccounts()])
       api.socialState().then(setSocial).catch(() => undefined)
       const sess = await api.gameSessions()
@@ -131,7 +143,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           return next
         })
       ),
-      on<GameSession>('game', (g) => setSessions((cur) => ({ ...cur, [g.instanceId]: g }))),
+      on<GameSession>('game', (g) => {
+        setSessions((cur) => ({ ...cur, [g.instanceId]: g }))
+        // a game that starts, from wherever it was started, is the one Home shows
+        if (g.status === 'preparing' && live.current[g.instanceId] !== 'preparing') select(g.instanceId)
+        live.current[g.instanceId] = g.status
+      }),
       on<ConsoleLine>('console', (l) => {
         const arr = (consoleRef.current[l.instanceId] ??= [])
         arr.push(l)
@@ -141,13 +158,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       on<ToastMessage>('toast', (t) => notify(t.kind, t.title, t.body)),
       on('instances', () => void refreshInstances()),
       on('accounts', () => void refreshAccounts()),
+      // closed to the tray: opens like a fresh start next time, only the instance stays
+      on('closed', () => {
+        setPage('home')
+        setSettingsTab('general')
+        setModsTab('installed')
+      }),
       on('wifi', () => setWifiTick((v) => v + 1)),
       on('mods', () => setModsTick((v) => v + 1)),
       on('screenshots', () => setShotsTick((v) => v + 1)),
       on<SocialState>('social', setSocial)
     ]
     return () => offs.forEach((o) => o())
-  }, [notify, refreshInstances, refreshAccounts])
+  }, [notify, refreshInstances, refreshAccounts, select])
 
   // theme + accent
   useEffect(() => {
@@ -226,7 +249,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       page,
       go: (p, opts) => {
         if (opts?.settingsTab) setSettingsTab(opts.settingsTab)
+        // Mods opens on what is installed, unless a button asks for Browse
         if (opts?.modsTab) setModsTab(opts.modsTab)
+        else if (p === 'mods' && page !== 'mods') setModsTab('installed')
         setPage(p)
       },
       settingsTab,
@@ -238,7 +263,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       saveSettings,
       instances,
       selected: instances.find((i) => i.id === selectedId),
-      select: setSelectedId,
+      select,
       accounts,
       tasks,
       sessions,

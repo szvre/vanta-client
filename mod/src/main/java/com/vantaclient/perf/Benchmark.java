@@ -45,7 +45,7 @@ public final class Benchmark {
 		if (a == 0) return;
 		after = 0;
 		if (a == 2) {
-			mc.disconnectFromWorld(Component.literal("Vanta benchmark finished")); // what the pause menu's Save and Quit does
+			com.vantaclient.compat.World.leave(mc, Component.literal("Vanta benchmark finished")); // what the pause menu's Save and Quit does
 			try (var access = mc.getLevelSource().createAccess(WORLD)) {
 				access.deleteLevel();
 			} catch (Exception e) {

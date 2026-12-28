@@ -89,8 +89,12 @@ async function post(path: string, body: unknown, token?: string) {
   const r = await fetch(base + path, { method: 'POST', headers: { ...PROBE, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })
   return { status: r.status, body: (await r.json()) as Record<string, unknown> }
 }
+/** One sign-in per player: the service allows 30 a minute from one address. */
+const tokens = new Map<string, string>()
 async function login(uuid: string, name: string) {
-  return (await post('/v1/auth/dev', { uuid, name })).body.token as string
+  let t = tokens.get(uuid)
+  if (!t) tokens.set(uuid, (t = (await post('/v1/auth/dev', { uuid, name })).body.token as string))
+  return t
 }
 /** Opens the live event stream and collects events. */
 function listen(token: string) {
@@ -257,5 +261,34 @@ describe('Vanta online service', () => {
     expect((await post('/v1/vanta-players', { uuids: [ALICE] })).body.vanta).toEqual([ALICE])
     const r = await fetch(base + '/v1/auth/verify', { method: 'POST', headers: PROBE, body: '{nope' })
     expect(r.status).toBe(400)
+  })
+
+  it('a stranger cannot take over a join, fill the database or hold endless connections', async () => {
+    const CARL = '44444444-4444-4444-4444-444444444444'
+    const a = await login(ALICE, 'Alice')
+    const b = await login(BOB, 'Bob')
+    const c = await login(CARL, 'Carl')
+    const ea = listen(a)
+    await new Promise((r) => setTimeout(r, 200))
+    const code = (await post('/v1/p2p/host', { name: 'World', version: '1.21.11' }, a)).body.code as string
+    const sid = 'a'.repeat(32)
+    expect((await post('/v1/p2p/signal', { sid, code, data: { sdp: 'offer' } }, b)).status).toBe(200)
+    expect((await post('/v1/p2p/signal', { sid, code, data: { sdp: 'mine now' } }, c)).status).toBe(404)
+    const nobody = '99999999-9999-9999-9999-999999999999'
+    expect((await post('/v1/friends/decline', { uuid: nobody }, c)).status).toBe(400)
+    expect((await post('/v1/friends/remove', { uuid: nobody }, c)).status).toBe(400)
+    // a seventh connection ends the oldest one; the player stays online
+    const many = Array.from({ length: 7 }, () => listen(c))
+    await new Promise((r) => setTimeout(r, 400))
+    const before = many.map((m) => m.events.length)
+    const got = () => many.filter((m, i) => m.events.length > before[i]).length
+    await post('/v1/friends/request', { name: 'Alice' }, c)
+    await post('/v1/friends/request', { name: 'Alice' }, b)
+    await post('/v1/friends/decline', { uuid: CARL }, a)
+    await until(() => got() >= 6)
+    await new Promise((r) => setTimeout(r, 200))
+    expect(got()).toBe(6)
+    expect((await post('/v1/vanta-players', { uuids: [CARL] })).body.vanta).toEqual([CARL])
+    ;[ea, ...many].forEach((m) => m.close())
   })
 })

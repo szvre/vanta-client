@@ -31,8 +31,8 @@ public abstract class HudModule {
 	public String format = "{label} {value}";
 	/** Draw the label (and any fixed text) in the label colour; off = everything in the text colour. */
 	public boolean colourLabel = true;
-	/** Inter like the launcher (true) or Minecraft's pixel font. */
-	public boolean vantaFont = true;
+	/** Inter like the launcher (true) or Minecraft's own font, which follows the resource pack (the default). */
+	public boolean vantaFont = false;
 	public boolean background = true;
 	public int bgColor = 0x8C0E0E12;
 	public boolean border = false;

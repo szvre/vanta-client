@@ -1,5 +1,6 @@
 package com.vantaclient.screen;
 
+import com.vantaclient.compat.Tex;
 import com.vantaclient.util.Keys;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.vantaclient.skin.Capes;
@@ -12,7 +13,7 @@ import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+
 import net.minecraft.core.ClientAsset;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -91,7 +92,7 @@ public final class WardrobeScreen extends Screen {
 			try (InputStream in = Files.newInputStream(p)) {
 				NativeImage img = NativeImage.read(in);
 				Identifier id = Identifier.fromNamespaceAndPath("vanta", "cape/" + Integer.toHexString(p.toString().hashCode()));
-				minecraft.getTextureManager().register(id, new DynamicTexture(() -> "vanta cape", img));
+				Tex.register(id, "vanta cape", img);
 				return id;
 			} catch (Exception e) {
 				return null;

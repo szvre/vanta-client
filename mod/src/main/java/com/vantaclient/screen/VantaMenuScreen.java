@@ -106,6 +106,7 @@ public final class VantaMenuScreen extends Screen {
 
 	@Override
 	public void render(GuiGraphics g, int mx, int my, float delta) {
+		com.vantaclient.compat.TextInput.want(minecraft, this, panel.isTyping() || section == Page.HUD && open == null);
 		float e = Math.min(1f, (System.currentTimeMillis() - openedAt) / 140f);
 		g.pose().pushMatrix();
 		g.pose().translate(0, (1 - e) * (1 - e) * 8);
@@ -464,6 +465,9 @@ public final class VantaMenuScreen extends Screen {
 	public void onClose() {
 		minecraft.setScreen(parent);
 	}
+
+	/** Developer self-test: what the module search holds. */
+	public String searchedForTest() { return query; }
 
 	/** Developer self-test: type into the module search. */
 	public void searchForTest(String q) {

@@ -93,7 +93,7 @@ public final class LauncherLink {
 	private static void join(Minecraft mc, String address, String name) {
 		if (address == null || !ServerAddress.isValidAddress(address)) return;
 		VantaClient.LOG.info("Vanta: the launcher asked to join {}", address);
-		if (mc.level != null) mc.disconnectFromWorld(Component.literal("Joining " + name));
+		if (mc.level != null) com.vantaclient.compat.World.leave(mc, Component.literal("Joining " + name));
 		ConnectScreen.startConnecting(new TitleScreen(), mc, ServerAddress.parseString(address), new ServerData(name == null ? "Server" : name, address, ServerData.Type.OTHER), false, null);
 	}
 }

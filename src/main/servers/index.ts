@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
-import { join } from 'path'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'fs'
+import { dirname, join } from 'path'
 import { gunzipSync } from 'zlib'
 import { Socket } from 'net'
 import { resolveSrv } from 'dns/promises'
@@ -10,7 +10,7 @@ import type { ServerEntry, ServerStatus } from '@shared/types'
 type Nbt = string | number | bigint | Nbt[] | { [k: string]: Nbt } | Uint8Array | Int32Array
 
 /** Minimal reader for the uncompressed NBT that Minecraft writes to servers.dat. */
-export function readNbt(buf: Buffer): Record<string, Nbt> {
+export function readNbt(buf: Buffer, onList?: (name: string, countAt: number, items: [number, number][]) => void): Record<string, Nbt> {
   let o = 0
   const u8 = () => buf.readUInt8(o++)
   const i16 = () => ((o += 2), buf.readInt16BE(o - 2))
@@ -21,7 +21,7 @@ export function readNbt(buf: Buffer): Record<string, Nbt> {
     o += n
     return buf.toString('utf8', o - n, o)
   }
-  const payload = (t: number): Nbt => {
+  const payload = (t: number, tag = ''): Nbt => {
     switch (t) {
       case 1: return buf.readInt8(o++)
       case 2: return i16()
@@ -34,8 +34,15 @@ export function readNbt(buf: Buffer): Record<string, Nbt> {
       case 9: {
         const et = u8()
         const n = i32()
+        const at = o - 4
         const out: Nbt[] = []
-        for (let i = 0; i < n; i++) out.push(payload(et))
+        const items: [number, number][] = []
+        for (let i = 0; i < n; i++) {
+          const from = o
+          out.push(payload(et))
+          items.push([from, o])
+        }
+        onList?.(tag, at, items)
         return out
       }
       case 10: {
@@ -44,7 +51,7 @@ export function readNbt(buf: Buffer): Record<string, Nbt> {
           const ct = u8()
           if (ct === 0) return obj
           const name = str()
-          obj[name] = payload(ct)
+          obj[name] = payload(ct, name)
         }
       }
       case 11: { const n = i32(); const a = new Int32Array(n); for (let i = 0; i < n; i++) a[i] = i32(); return a }
@@ -75,6 +82,77 @@ function savedServers(gameDir: string): { name: string; address: string; icon?: 
   } catch {
     return []
   }
+}
+
+/** servers.dat without every entry `drop` picks. Byte for byte the same apart from that. */
+export function withoutServers(buf: Buffer, drop: (ip: string) => boolean): Buffer {
+  let at = 0
+  let items: [number, number][] = []
+  const root = readNbt(buf, (name, countAt, list) => {
+    if (name === 'servers') [at, items] = [countAt, list]
+  })
+  const list = (root.servers as Record<string, Nbt>[] | undefined) ?? []
+  const keep = items.filter((_, i) => !(typeof list[i].ip === 'string' && drop(list[i].ip as string)))
+  if (keep.length === items.length) return buf
+  const count = Buffer.alloc(4)
+  count.writeInt32BE(keep.length)
+  return Buffer.concat([buf.subarray(0, at), count, ...keep.map(([a, b]) => buf.subarray(a, b)), buf.subarray(items.at(-1)![1])])
+}
+
+// ---------------------------------------------------------------- hidden and deleted servers
+
+/** What the launcher remembers about an instance's servers. */
+interface Marks {
+  hidden: string[]
+  /** address -> when it was deleted. Joins before that (from the logs) don't bring it back. */
+  deleted: Record<string, number>
+}
+const marksFile = (instanceDir: string): string => join(instanceDir, '.vanta', 'servers.json')
+
+export function readMarks(instanceDir: string): Marks {
+  try {
+    const m = JSON.parse(readFileSync(marksFile(instanceDir), 'utf8')) as Partial<Marks>
+    return { hidden: Array.isArray(m.hidden) ? m.hidden : [], deleted: m.deleted ?? {} }
+  } catch {
+    return { hidden: [], deleted: {} }
+  }
+}
+
+function writeMarks(instanceDir: string, m: Marks): void {
+  const f = marksFile(instanceDir)
+  mkdirSync(dirname(f), { recursive: true })
+  writeFileSync(f, JSON.stringify(m))
+}
+
+const keyOf = (address: string): string => {
+  const { host, port } = splitAddress(address)
+  return normalise(host, port)
+}
+
+export function hideServer(instanceDir: string, address: string, hide: boolean): void {
+  const m = readMarks(instanceDir)
+  const key = keyOf(address)
+  m.hidden = m.hidden.filter((x) => x !== key)
+  if (hide) m.hidden.push(key)
+  writeMarks(instanceDir, m)
+}
+
+export function deleteServer(gameDir: string, instanceDir: string, address: string): void {
+  const key = keyOf(address)
+  const f = join(gameDir, 'servers.dat')
+  if (existsSync(f)) {
+    const was = readFileSync(f)
+    const now = withoutServers(was, (ip) => keyOf(ip) === key)
+    if (now !== was) {
+      copyFileSync(f, join(gameDir, 'servers.dat_old')) // Minecraft keeps the last list there too
+      writeFileSync(`${f}.vanta-new`, now)
+      renameSync(`${f}.vanta-new`, f)
+    }
+  }
+  const m = readMarks(instanceDir)
+  m.hidden = m.hidden.filter((x) => x !== key)
+  m.deleted[key] = Date.now()
+  writeMarks(instanceDir, m)
 }
 
 // ---------------------------------------------------------------- recent joins from the game logs
@@ -119,7 +197,7 @@ function splitAddress(address: string): { host: string; port?: number } {
 }
 
 /** Saved servers plus servers joined recently, newest first. */
-export function listServers(gameDir: string): ServerEntry[] {
+export function listServers(gameDir: string, marks: Marks = { hidden: [], deleted: {} }): ServerEntry[] {
   const joins = recentJoins(gameDir)
   const entries: ServerEntry[] = []
   const seen = new Set<string>()
@@ -131,10 +209,11 @@ export function listServers(gameDir: string): ServerEntry[] {
     entries.push({ name: s.name, address: s.address, icon: s.icon, lastJoined: joins.get(key), saved: true, order: i })
   })
   for (const [key, t] of joins) {
-    if (seen.has(key)) continue
+    if (seen.has(key) || t <= (marks.deleted[key] ?? 0)) continue
     seen.add(key)
     entries.push({ name: key, address: key, lastJoined: t, saved: false, order: 1e6 })
   }
+  for (const e of entries) if (marks.hidden.includes(keyOf(e.address))) e.hidden = true
   return entries.sort((a, b) => (b.lastJoined ?? 0) - (a.lastJoined ?? 0) || a.order - b.order)
 }
 

@@ -14,12 +14,16 @@ public abstract class MinecraftMixin {
 	private void vanta$frame(boolean advance, CallbackInfo ci) {
 		Minecraft mc = (Minecraft) (Object) this;
 		com.vantaclient.perf.Windowed.frame(mc);
+		if (com.vantaclient.dev.MinimiseTest.ACTIVE) com.vantaclient.dev.MinimiseTest.frame();
 		if (mc.level != null && !mc.isPaused()) com.vantaclient.perf.Freezes.frame(mc);
 		else com.vantaclient.perf.Freezes.pause();
 	}
 
-	@Inject(method = "destroy", at = @At("HEAD"), require = 0) // 26.3 has no driver part and another name for it
-	private void vanta$closing(CallbackInfo ci) { com.vantaclient.perf.DriverBoost.ended(); }
+	@Inject(method = "stop", at = @At("HEAD")) // the player ends the game; a crash never comes along here
+	private void vanta$closing(CallbackInfo ci) {
+		com.vantaclient.perf.DriverBoost.ended();
+		com.vantaclient.perf.VulkanChoice.ended();
+	}
 
 	@Inject(method = "tick", at = @At("TAIL"))
 	private void vanta$tick(CallbackInfo ci) {
@@ -27,10 +31,12 @@ public abstract class MinecraftMixin {
 		com.vantaclient.perf.DriverBoost.tick();
 		if (SelfTest.ACTIVE) SelfTest.tick((Minecraft) (Object) this);
 		if (com.vantaclient.dev.StressTest.ACTIVE) com.vantaclient.dev.StressTest.tick((Minecraft) (Object) this);
+		if (com.vantaclient.dev.MinimiseTest.ACTIVE) com.vantaclient.dev.MinimiseTest.tick((Minecraft) (Object) this);
 		if (com.vantaclient.dev.MenuTest.ACTIVE) com.vantaclient.dev.MenuTest.tick((Minecraft) (Object) this);
 		com.vantaclient.online.VantaOnline.tick((Minecraft) (Object) this);
 		com.vantaclient.online.Social.tick((Minecraft) (Object) this);
 		com.vantaclient.hud.Stats.tick();
+		com.vantaclient.perf.AfterBreak.tick((Minecraft) (Object) this);
 		com.vantaclient.perf.Benchmark.tick((Minecraft) (Object) this);
 		com.vantaclient.perf.Visuals.tick((Minecraft) (Object) this);
 	}

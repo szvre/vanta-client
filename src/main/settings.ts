@@ -55,7 +55,8 @@ export function updateSettings(patch: Partial<Settings>): Settings {
   for (const k of ['buttonColor', 'buttonBg', 'frameColor'] as const) if (next[k] && !/^#[0-9a-fA-F]{6}$/.test(next[k]!)) next[k] = undefined
   if (!/^#[0-9a-fA-F]{6}$/.test(next.accent)) next.accent = DEFAULT_SETTINGS.accent
   if (next.msaClientId && !/^[0-9a-fA-F-]{36}$/.test(next.msaClientId.trim())) throw new Error('The client ID must be a GUID like 1a2b3c4d-....')
-  if (next.serviceUrl && !/^https?:\/\/[^\s]+$/.test(next.serviceUrl.trim())) throw new Error('The service address must start with https://')
+  // sign-ins and messages go there: never unencrypted, except to this PC (tests)
+  if (next.serviceUrl && !/^(https:\/\/[^\s]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?)$/.test(next.serviceUrl.trim())) throw new Error('The service address must start with https://')
   current = next
   const f = paths.settingsFile()
   writeFileSync(f + '.tmp', JSON.stringify(next, null, 2))

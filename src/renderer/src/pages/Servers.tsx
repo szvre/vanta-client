@@ -3,6 +3,7 @@ import { Check, ChevronRight, Copy, File, Folder, FolderOpen, Globe, Plus, Play,
 import type { HostedFile, HostedServer, HostedState, P2PState, ServerSoftware } from '@shared/types'
 import { api, on } from '../lib/api'
 import { useStore } from '../lib/store'
+import { useKept } from '../lib/kept'
 import { cls } from '../lib/format'
 import { Confirm, Empty, Modal, Notice, Seg, Slider, Toggle } from '../components/ui'
 
@@ -22,7 +23,7 @@ const STATUS: Record<HostedState['status'], { text: string; kind: string }> = {
 }
 
 function useP2P(): P2PState | undefined {
-  const [s, set] = useState<P2PState>()
+  const [s, set] = useKept<P2PState | undefined>('p2p', undefined)
   useEffect(() => {
     void api.p2pState().then(set)
     return on<P2PState>('p2p', set)
@@ -182,9 +183,9 @@ function JoinBox() {
 
 export function Servers() {
   const { openModal } = useStore()
-  const [servers, setServers] = useState<HostedServer[]>()
-  const [states, setStates] = useState<Record<string, HostedState>>({})
-  const [sel, setSel] = useState<string>()
+  const [servers, setServers] = useKept<HostedServer[] | undefined>('hosted.servers', undefined)
+  const [states, setStates] = useKept<Record<string, HostedState>>('hosted.states', {})
+  const [sel, setSel] = useKept<string | undefined>('hosted.sel', undefined)
 
   const reload = useCallback(async () => {
     const r = await api.hostList()

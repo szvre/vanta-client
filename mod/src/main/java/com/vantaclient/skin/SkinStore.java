@@ -1,5 +1,6 @@
 package com.vantaclient.skin;
 
+import com.vantaclient.compat.Tex;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -8,7 +9,7 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.vantaclient.VantaClient;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.PlayerModelType;
@@ -160,7 +161,7 @@ public final class SkinStore {
 				NativeImage img = NativeImage.read(in);
 				if (img.getHeight() == 32) img = upgradeLegacy(img);
 				Identifier id = Identifier.fromNamespaceAndPath("vanta", "skin/" + Integer.toHexString(f.toString().hashCode()));
-				Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "vanta skin preview", img));
+				Tex.register(id, "vanta skin preview", img);
 				return new ClientAsset.ResourceTexture(id, id);
 			} catch (IOException e) {
 				VantaClient.LOG.warn("Vanta: could not load skin {}: {}", f, e.toString());

@@ -7,6 +7,7 @@ export const testRoot = mkdtempSync(join(tmpdir(), 'vanta-test-'))
 export const trashed: string[] = []
 
 export const electronMock = {
+  ipcMain: { on: () => undefined, handle: () => undefined },
   app: { getPath: () => testRoot, getVersion: () => '0.0.0-test', isPackaged: false },
   BrowserWindow: { getAllWindows: () => [] },
   shell: {

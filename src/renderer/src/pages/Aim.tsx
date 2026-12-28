@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Circle, Crosshair, MoveHorizontal, Pause, PersonStanding, Play, RefreshCw, RotateCcw, Shrink, Sparkles, Target, Trophy, Wind, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Circle, Crosshair, LogOut, MoveHorizontal, Pause, PersonStanding, Play, RefreshCw, RotateCcw, Shrink, Sparkles, Target, Trophy, Wind, X } from 'lucide-react'
 import type { AimSource } from '@shared/types'
 import { useStore } from '../lib/store'
 import { api } from '../lib/api'
@@ -74,8 +75,9 @@ function tick(hz: number, volume: number): void {
   o.stop(audio.currentTime + 0.1)
 }
 
+/** The aim trainer, a part of Settings. */
 export function Aim() {
-  const { sessions } = useStore()
+  const { sessions, go } = useStore()
   const [p, setP] = useState(load)
   const [sources, setSources] = useState<AimSource[]>([])
   const [playing, setPlaying] = useState(false)
@@ -96,12 +98,10 @@ export function Aim() {
   const best = p.best[recordKey(c)]
 
   return (
-    <div className="page aim">
-      <div className="page-head">
-        <div className="grow">
-          <h1>Aim trainer</h1>
+    <div className="aim">
+      <div className="aim-head">
+          <h2>Aim trainer</h2>
           <div className="sub">Practise with the same mouse feel and view as in your game.</div>
-        </div>
       </div>
       <div className="aim-presets">
         {PRESETS.map((x) => {
@@ -199,7 +199,7 @@ export function Aim() {
           </Opt>
         </div>
       </div>
-      {playing && <Round p={p} mouse={mouse} onClose={() => setPlaying(false)} onResult={(n) => setP((cur) => ({ ...cur, best: { ...cur.best, [recordKey(cur.cfg)]: Math.max(n, cur.best[recordKey(cur.cfg)] ?? 0) } }))} />}
+      {playing && createPortal(<Round p={p} mouse={mouse} onClose={() => setPlaying(false)} onLeave={() => go('home')} onResult={(n) => setP((cur) => ({ ...cur, best: { ...cur.best, [recordKey(cur.cfg)]: Math.max(n, cur.best[recordKey(cur.cfg)] ?? 0) } }))} />, document.body)}
     </div>
   )
 }
@@ -266,7 +266,7 @@ function Preview({ p, still }: { p: Prefs; still: boolean }) {
 
 type Phase = 'count' | 'run' | 'pause' | 'done'
 
-function Round({ p, mouse, onClose, onResult }: { p: Prefs; mouse: { sensitivity: number; fov: number; invert: boolean }; onClose: () => void; onResult: (score: number) => void }) {
+function Round({ p, mouse, onClose, onLeave, onResult }: { p: Prefs; mouse: { sensitivity: number; fov: number; invert: boolean }; onClose: () => void; onLeave: () => void; onResult: (score: number) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [phase, setPhaseState] = useState<Phase>('count')
@@ -329,6 +329,11 @@ function Round({ p, mouse, onClose, onResult }: { p: Prefs; mouse: { sensitivity
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
     onClose()
   }, [onClose])
+  /** Out of the aim trainer altogether, not back to its settings. */
+  const leave = (): void => {
+    close()
+    onLeave()
+  }
 
   useEffect(() => {
     let scene: AimScene
@@ -459,14 +464,14 @@ function Round({ p, mouse, onClose, onResult }: { p: Prefs; mouse: { sensitivity
             </h2>
             {note && <div className="muted">{note}</div>}
             <div className="aim-actions">
-              <button className="btn primary lg" onClick={() => begin(false)}>
-                <Play size={16} /> Resume
+              <button className="btn primary" onClick={() => begin(false)}>
+                <Play size={15} /> Resume
               </button>
-              <button className="btn lg" onClick={() => begin(true)}>
-                <RotateCcw size={16} /> Restart
+              <button className="btn" onClick={() => begin(true)}>
+                <RotateCcw size={15} /> Restart
               </button>
-              <button className="btn ghost lg" onClick={close}>
-                <X size={16} /> Leave
+              <button className="btn ghost" onClick={close}>
+                <X size={15} /> Leave
               </button>
             </div>
           </div>
@@ -506,11 +511,14 @@ function Round({ p, mouse, onClose, onResult }: { p: Prefs; mouse: { sensitivity
               )}
             </div>
             <div className="aim-actions">
-              <button className="btn primary lg" onClick={() => begin(true)}>
-                <RotateCcw size={16} /> Play again
+              <button className="btn primary" onClick={() => begin(true)}>
+                <RotateCcw size={15} /> Play again
               </button>
-              <button className="btn lg" onClick={close}>
-                <Crosshair size={16} /> Change settings
+              <button className="btn" onClick={close}>
+                <Crosshair size={15} /> Change settings
+              </button>
+              <button className="btn" title="Back to Home" onClick={leave}>
+                <LogOut size={15} /> Leave
               </button>
             </div>
           </div>

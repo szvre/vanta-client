@@ -1,0 +1,134 @@
+// Vanta for Minecraft versions before 1.21.11. The code is the one in mod/src (1.21.11): it is copied with the
+// renames below, and files in the src folder of an older build replace the shared ones. Each build also takes
+// the files of the builds between it and 1.21.11 (ext.layers, the closest to its own version last).
+base { archivesName = project.archives_base_name }
+version = "${project.version}+${project.minecraft_version}"
+
+repositories {
+	exclusiveContent {
+		forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+		filter { includeGroup 'maven.modrinth' }
+	}
+}
+
+// the third entry: the first Minecraft version that no longer needs the rename
+def RENAMES = [
+	[/"renderWithTooltipAndSubtitles"/, '"renderWithTooltip"', '1.21.9'],
+	// input events, player skins, object text and named fonts came with 1.21.9
+	[/net\.minecraft\.client\.input\.(\w+)/, 'com.vantaclient.compat.$1', '1.21.9'],
+	[/\.mouseClicked\(new MouseButtonEvent\((.+?), new MouseButtonInfo\(([\w.]+), 0\)\), false\)/, '.mouseClicked($1, $2)', '1.21.9'],
+	[/public boolean mouseClicked\(MouseButtonEvent ev, boolean dbl\) \{/, 'public boolean mouseClicked(double vx, double vy, int vb) { return mouseClicked(new MouseButtonEvent(vx, vy, new com.vantaclient.compat.MouseButtonInfo(vb, 0)), false); }\n\tpublic boolean mouseClicked(MouseButtonEvent ev, boolean dbl) {', '1.21.9'],
+	[/public boolean mouseReleased\(MouseButtonEvent ev\) \{/, 'public boolean mouseReleased(double vx, double vy, int vb) { return mouseReleased(new MouseButtonEvent(vx, vy, new com.vantaclient.compat.MouseButtonInfo(vb, 0))); }\n\tpublic boolean mouseReleased(MouseButtonEvent ev) {', '1.21.9'],
+	[/public boolean mouseDragged\(MouseButtonEvent ev, double dx, double dy\) \{/, 'public boolean mouseDragged(double vx, double vy, int vb, double dx, double dy) { return mouseDragged(new MouseButtonEvent(vx, vy, new com.vantaclient.compat.MouseButtonInfo(vb, 0)), dx, dy); }\n\tpublic boolean mouseDragged(MouseButtonEvent ev, double dx, double dy) {', '1.21.9'],
+	[/public boolean charTyped\(CharacterEvent ev\) \{/, 'public boolean charTyped(char vc, int vm) { return charTyped(new CharacterEvent(vc, vm)); }\n\tpublic boolean charTyped(CharacterEvent ev) {', '1.21.9'],
+	[/public boolean keyPressed\((com\.vantaclient\.compat\.)?KeyEvent ev\) \{/, 'public boolean keyPressed(int vk, int vs, int vm) { return keyPressed(new com.vantaclient.compat.KeyEvent(vk, vs, vm)); }\n\tpublic boolean keyPressed(com.vantaclient.compat.KeyEvent ev) {', '1.21.9'],
+	[/super\.mouseClicked\(ev, dbl\)/, 'super.mouseClicked(ev.x(), ev.y(), ev.button())', '1.21.9'],
+	[/super\.mouseReleased\(ev\)/, 'super.mouseReleased(ev.x(), ev.y(), ev.button())', '1.21.9'],
+	[/super\.mouseDragged\(ev, dx, dy\)/, 'super.mouseDragged(ev.x(), ev.y(), ev.button(), dx, dy)', '1.21.9'],
+	[/super\.charTyped\(ev\)/, 'super.charTyped((char) ev.codepoint(), ev.modifiers())', '1.21.9'],
+	[/super\.keyPressed\(ev\)/, 'super.keyPressed(ev.key(), ev.scancode(), ev.modifiers())', '1.21.9'],
+	[/void onClick\(MouseButtonEvent ev, boolean dbl\)/, 'void onClick(double vx, double vy)', '1.21.9'],
+	[/void onDrag\(MouseButtonEvent ev, double dx, double dy\)/, 'void onDrag(double vx, double vy, double dx, double dy)', '1.21.9'],
+	[/import net\.minecraft\.world\.entity\.player\.PlayerModelType;/, '', '1.21.9'],
+	[/net\.minecraft\.world\.entity\.player\.PlayerSkin\b/, 'net.minecraft.client.resources.PlayerSkin', '1.21.9'],
+	[/\bPlayerModelType\b/, 'PlayerSkin.Model', '1.21.9'],
+	[/now\.body\(\) instanceof ClientAsset\.DownloadedTexture t\b/, 'now.textureUrl() != null', '1.21.9'],
+	[/\bt\.url\(\)/, 'now.textureUrl()', '1.21.9'],
+	[/import net\.minecraft\.core\.ClientAsset;/, 'import net.minecraft.resources.Identifier;', '1.21.9'],
+	[/new (net\.minecraft\.core\.)?ClientAsset\.ResourceTexture\((\w+), \2\)/, '$2', '1.21.9'],
+	[/(net\.minecraft\.core\.)?ClientAsset\.Texture\b/, 'net.minecraft.resources.Identifier', '1.21.9'],
+	[/\.(body|cape)\(\)\.texturePath\(\)/, '.$1()', '1.21.9'],
+	[/\b(s|own|o|base)\.body\(\)/, '$1.texture()', '1.21.9'],
+	[/\.cape\(\)/, '.capeTexture()', '1.21.9'],
+	[/\.elytra\(\)/, '.elytraTexture()', '1.21.9'],
+	[/new PlayerSkin\(([\w.()]+), /, 'new PlayerSkin($1, null, ', '1.21.9'],
+	[/PlayerSkin\.insecure\((\w+), null, null, (.+?)\);/, 'new PlayerSkin($1, null, null, null, $2, false);', '1.21.9'],
+	[/createLookup\((.+?), false\)/, 'lookupInsecure($1)', '1.21.9'],
+	[/\bget(Game)?Profile\(\)\.name\(\)/, 'get$1Profile().getName()', '1.21.9'],
+	[/\bget(Game)?Profile\(\)\.id\(\)/, 'get$1Profile().getId()', '1.21.9'],
+	[/getWindow\(\)\.handle\(\)/, 'getWindow().getWindow()', '1.21.9'],
+	[/\(\(Window\) \(Object\) this\)\.handle\(\)/, '((Window) (Object) this).getWindow()', '1.21.9'],
+	[/\.services\(\)\.sessionService\(\)/, '.getMinecraftSessionService()', '1.21.9'],
+	[/(new (?:net\.minecraft\.client\.)?User\([^;]*, (?:java\.util\.)?Optional\.empty\(\))\)\);/, '$1, net.minecraft.client.User.Type.MSA));', '1.21.9'],
+	[/import net\.minecraft\.network\.chat\.FontDescription;/, '', '1.21.9'],
+	[/new FontDescription\.Resource\((.+?)\);/, '$1;', '1.21.9'],
+	[/\bFontDescription\b/, 'Identifier', '1.21.9'],
+	[/net\.minecraft\.resources\.Identifier\b/, 'net.minecraft.resources.ResourceLocation', '1.21.11'],
+	[/\bIdentifier\b/, 'ResourceLocation', '1.21.11'],
+	[/Lnet\/minecraft\/resources\/Identifier;/, 'Lnet/minecraft/resources/ResourceLocation;', '1.21.11'],
+	[/\.identifier\(\)/, '.location()', '1.21.11'],
+	[/net\.minecraft\.util\.Util\b/, 'net.minecraft.Util', '1.21.11'],
+	[/net\.minecraft\.world\.level\.gamerules\.GameRules/, 'net.minecraft.world.level.GameRules', '1.21.11'],
+	[/net\.minecraft\.client\.model\.player\.PlayerModel/, 'net.minecraft.client.model.PlayerModel', '1.21.11'],
+	[/\.graphicsPreset\(\)/, '.graphicsMode()', '1.21.11'],
+	[/\b([\w.]+)\.cutoutLeaves\(\)\.get\(\)/, '($1.graphicsMode().get() != net.minecraft.client.GraphicsStatus.FAST)', '1.21.11'],
+	[/\b([\w.]+)\.cutoutLeaves\(\)\.set\(true\);/, 'if ($1.graphicsMode().get() == net.minecraft.client.GraphicsStatus.FAST) $1.graphicsMode().set(net.minecraft.client.GraphicsStatus.FANCY);', '1.21.11'],
+	[/\b([\w.]+)\.cutoutLeaves\(\)\.set\(false\);/, '$1.graphicsMode().set(net.minecraft.client.GraphicsStatus.FAST);', '1.21.11'],
+	[/\.withoutShadow\(\)/, '.withShadowColor(0)', '1.21.11'],
+	[/parent\.init\(width, height\)/, 'parent.init(minecraft, width, height)', '1.21.11'],
+	[/void resize\(int w, int h\)/, 'void resize(net.minecraft.client.Minecraft mc, int w, int h)', '1.21.11'],
+]
+def nr = { String v -> def a = v.tokenize('.')*.toInteger(); a[0] * 10000 + (a.size() > 1 ? a[1] : 0) * 100 + (a.size() > 2 ? a[2] : 0) }
+RENAMES = RENAMES.findAll { nr(project.minecraft_version) < nr(it[2]) } + (project.ext.last as List)
+def skip = project.ext.skip as Set
+
+def shared = file('../mod/src/main/java')
+def overrides = (project.ext.layers as List).collect { file(it) }
+def generated = layout.buildDirectory.dir('generated/port')
+
+tasks.register('generatePortSources') {
+	inputs.dir shared
+	inputs.files(overrides.findAll { it.exists() }.collect { fileTree(it) })
+	inputs.property 'renames', RENAMES.toString() + (project.ext.has('skip') ? project.ext.skip : '')
+	outputs.dir generated
+	doLast {
+		def out = generated.get().asFile
+		project.delete(out)
+		def write = { rel, text ->
+			RENAMES.each { r -> text = text.replaceAll(r[0], r[1]) }
+			def dest = new File(out, rel)
+			dest.parentFile.mkdirs()
+			dest.setText(text, 'UTF-8')
+		}
+		def dirs = [shared] + overrides
+		dirs.eachWithIndex { dir, i ->
+			if (dir.exists()) dir.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+				def rel = dir.toPath().relativize(f.toPath()).toString()
+				if (skip.contains(rel.replace('\\', '/')) || dirs.drop(i + 1).any { new File(it, rel).exists() }) return
+				write(rel, f.getText('UTF-8'))
+			}
+		}
+	}
+}
+
+sourceSets {
+	main {
+		java { srcDirs = [generated] }
+		resources { srcDirs = ['../mod/src/main/resources'] }
+	}
+}
+tasks.named('compileJava') { dependsOn 'generatePortSources' }
+
+dependencies {
+	modCompileOnly "maven.modrinth:sodium:${project.sodium_version}"
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	mappings loom.officialMojangMappings()
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	for (m in project.fabric_modules.tokenize(',')) include modImplementation(fabricApi.module(m, project.fabric_api_version))
+}
+
+def JAVA = project.java_version as int
+processResources {
+	def version = project.version
+	inputs.property "version", version
+	filesMatching("fabric.mod.json") { expand "version": version, "mcdep": project.minecraft_range, "javadep": "${JAVA}" }
+	filesMatching("*.mixins.json") { filter { it.replace('JAVA_21', "JAVA_${JAVA}") } }
+}
+tasks.withType(JavaCompile).configureEach { it.options.release = JAVA; it.options.encoding = 'UTF-8'; it.options.compilerArgs += ['-Xmaxerrs', '500'] }
+
+tasks.register('dist', Copy) {
+	dependsOn remapJar
+	from remapJar.archiveFile
+	into '../mod/dist'
+}
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }

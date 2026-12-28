@@ -49,7 +49,7 @@ It is not affiliated with or endorsed by Mojang Studios or Microsoft.
 
 - **Instances**: vanilla, Fabric, Forge and NeoForge, for any version. Game files come from Mojang's official servers, loaders from their official metadata, and downloads are checked against their SHA-1 hashes.
 - **Modrinth browser**: search the whole Modrinth catalogue, install mods with their dependencies, drag in files from Windows, update mods with one click, and import `.mrpack` modpacks. Mods for other loaders or versions are refused.
-- **In-game client** (Fabric 1.21.11 and 26.3): Right Shift opens the Vanta menu and a drag-and-drop HUD editor with modules like FPS, a frame-time graph, ping, coordinates, keystrokes and armour (as a list, or in hotbar boxes next to your hotbar), plus a Performance page with one-click setups that never change how the game looks (Lowest latency, Steady FPS, Restore visuals) and a 30-second in-game benchmark.
+- **In-game client** (Fabric, Minecraft 1.21.6 to 1.21.11 and 26.1 to 26.4.1): Right Shift opens the Vanta menu and a drag-and-drop HUD editor with modules like FPS, a frame-time graph, ping, coordinates, keystrokes and armour (as a list, or in hotbar boxes next to your hotbar), plus a Performance page with one-click setups that never change how the game looks (Lowest latency, Steady FPS, Restore visuals) and a 30-second in-game benchmark.
 - **Main menu**: eight designs plus Minecraft's original one, picked from pictures in the launcher (*Settings → Main menu*); a running game changes at once. Or hide every Vanta button so all menus look like plain Minecraft. The Windows title bar can be dark grey (default), black, white or your own colour.
 - **Crosshair editor**: shape, size, gap, colour (white by default, black, inverted, your own or rainbow) and an optional outline, or draw one on a big board with pixels as big as Minecraft's own, or quarters of them. Crosshairs can be shared as a code.
 - **Speed mods by default**: new Fabric, NeoForge and Forge instances get Sodium (Embeddium on Forge) and the other optimisation mods that exist for their version. Remove or switch one off and Vanta leaves it that way. If a mod you add needs another version of one of them (Voxy and Nvidium need an older Sodium), Vanta swaps it; if they can't run together (VulkanMod and Sodium), Vanta's one is switched off until yours is gone.
@@ -58,10 +58,11 @@ It is not affiliated with or endorsed by Mojang Studios or Microsoft.
 - **Accounts**: switch, add or remove Microsoft accounts in the launcher, or from the account button in the game's main menu.
 - **Friends**: add friends by Minecraft username or from the server you are on, in the launcher or in game, chat, and see who is online and what they're playing.
 - **Servers**: host a Paper server on your PC with a dashboard, console and files. Friends join on your Wi-Fi, from anywhere with a Vanta join code, or through playit.gg like a normal server.
-- **Aim trainer**: a 3D trainer in the launcher with seven orb movements, using your own Minecraft sensitivity and field of view.
+- **Fix and upgrade instances**: when Minecraft doesn't start, Vanta checks all mods at once and fixes what it finds, with undo. An instance can move to another Minecraft version; Vanta makes a new one and shows which mods are ready.
+- **Aim trainer** (in Settings): a 3D trainer in the launcher with seven orb movements, using your own Minecraft sensitivity and field of view.
 - **Bedrock Edition**: launches the official Minecraft for Windows, with a Right Shift HUD overlay (FPS, CPS, keystrokes, ping and more) that shows only while you are playing, and an optional performance boost. Bedrock itself is never modified.
 - **Customisable**: themes, accent and card colours, interface size, Home card backgrounds (including your own picture), English and German.
-- **Vanta Boost** (1.21.11, on by itself): takes repeated waiting for the graphics card out of every frame, and lets NVIDIA's driver use a second processor core. Nothing looks different. On our test PC (i5-12400F, RTX 4060, 1280x720, a server with 80 mobs around, one run each) a plain Vanta instance went from 900 to 1767 FPS. Yours will differ, and big mod packs gain less.
+- **Vanta Boost** (on by itself): takes repeated waiting for the graphics card out of every frame, and lets NVIDIA's driver use a second processor core. Nothing looks different. On our test PC (i5-12400F, RTX 4060, 1280x720, a server with 80 mobs around, one run each) a plain Vanta instance went from 900 to 1767 FPS. Yours will differ, and big mod packs gain less. On 26.2 and newer the game runs with Minecraft's own Vulkan when all mods allow it (26.3 in the same kind of test: 951 to 1526 FPS).
 - **Smooth picture**: Windows goes first on the graphics card, so what the game draws really reaches your screen, and heavy programs beside it share the card. It uses a part of Windows, not one graphics card maker's driver (tested on NVIDIA so far), and costs a few percent FPS; you can switch it off.
 - **Performance modes** (Competitive, High FPS, Balanced), chosen by measured benchmarks, a list of the mods that cost you the most FPS, and an optional Wi-Fi helper that pauses Windows background Wi-Fi scans while the game runs.
 
@@ -105,7 +106,7 @@ Security:
 
 ## Status
 
-Version 0.3.0, in active development. Microsoft sign-in is approved for the Minecraft services APIs. Every loader is tested by booting it to the title screen: vanilla 1.21.11, Fabric 1.21.11 and 26.3, NeoForge 1.21.1 and Forge 1.20.1.
+Version 0.3.3, in active development. Microsoft sign-in is approved for the Minecraft services APIs. The in-game client is tested on Fabric with an NVIDIA card; AMD and Intel cards are not tested yet. The other loaders were tested by booting them to the title screen: vanilla 1.21.11, NeoForge 1.21.1 and Forge 1.20.1.
 
 ## Legal
 
@@ -117,10 +118,11 @@ Vanta Client is open source under the **[GNU General Public License v3.0](LICENS
 | Folder | What it is |
 |---|---|
 | `src/` | The launcher (Electron, TypeScript, React) |
-| `mod/` | The in-game client for Minecraft 1.21.11 (Fabric) |
-| `mod-26.3/` | Build for Minecraft 26.3 (shares `mod/` sources) |
-| `mod-bench/` | The benchmark mod used to measure performance |
-| `service/` | The friends / online service (Node) |
+| `mod/` | The in-game client for Minecraft 1.21.11 (Fabric), shared by all other versions |
+| `mod-1.21.8/`, `mod-1.21.10/` | Builds for Minecraft 1.21.6 to 1.21.10 |
+| `mod-26.1/` to `mod-26.4/` | Builds for Minecraft 26.1 to 26.4.1 |
+| `mod-bench*/` | The benchmark mods used to measure performance |
+| `service/` | The friends / online service (Cloudflare Workers, or Node) |
 | `helper/` | The Wi-Fi mode helper (PowerShell) |
 | `tests/` | Launcher tests (Vitest) |
 
@@ -136,7 +138,7 @@ npm test             # run the tests
 npm run dist         # build the Windows installer into release/
 ```
 
-Build the in-game client with `./gradlew build dist` in `mod/` (and `./gradlew dist` in `mod-26.3/`); the jars go into `mod/dist/` and are bundled by `npm run dist`.
+Build the in-game client with `./gradlew build dist` in `mod/` (and `./gradlew dist` in each of the other `mod-` version folders); the jars go into `mod/dist/` and are bundled by `npm run dist`.
 
 If you publish your own build, register your own Azure app for Microsoft sign-in (see `docs/SETUP.md`) instead of reusing Vanta's.
 

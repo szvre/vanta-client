@@ -106,6 +106,7 @@ public final class HudEditorScreen extends Screen {
 
 	@Override
 	public void render(GuiGraphics g, int mx, int my, float delta) {
+		com.vantaclient.compat.TextInput.want(minecraft, this, panel.isTyping());
 		layoutToolbar();
 		layoutPanel();
 		boolean dragging = drag != Drag.NONE;

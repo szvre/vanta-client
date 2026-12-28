@@ -107,7 +107,7 @@ public final class Stats {
 		long now = System.currentTimeMillis();
 		if (now - lastSpikeLog < 2000) return;
 		lastSpikeLog = now;
-		com.vantaclient.VantaClient.LOG.info("Vanta ping spike: {} ms instead of about {}", rtt, Math.round(usualPing));
+		com.vantaclient.perf.HomeLink.spike(rtt, Math.round(usualPing));
 	}
 
 	/** The measured ping in ms, or -1 if there's no recent measurement. */
@@ -126,6 +126,7 @@ public final class Stats {
 		long now = net.minecraft.util.Util.getMillis();
 		if (now - lastPingRequest < (want ? 1000 : 3000)) return; // without the HUD only now and then, for the log
 		lastPingRequest = now;
+		com.vantaclient.perf.HomeLink.watch();
 		conn.send(new net.minecraft.network.protocol.ping.ServerboundPingRequestPacket(now));
 	}
 

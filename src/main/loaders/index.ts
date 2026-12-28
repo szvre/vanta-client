@@ -108,6 +108,8 @@ export async function listLoaderVersions(loader: Loader, mc: string): Promise<Lo
 
 /** Installs vanilla + the loader and returns the version id to launch. */
 export async function installGame(loader: Loader, mc: string, loaderVersion: string | undefined, task: Task, deep = false): Promise<string> {
+  // both can come from a modpack file or another player's launcher and become part of addresses and file names
+  for (const v of [mc, loaderVersion]) if (v && !/^[0-9A-Za-z][0-9A-Za-z.\-_+ ]{0,63}$/.test(v)) throw new Error('This asks for an unknown Minecraft or loader version.')
   await ensureVanillaJson(mc, task.signal)
   let launchId = mc
   if (loader === 'fabric') launchId = await installFabric(mc, loaderVersion, task)

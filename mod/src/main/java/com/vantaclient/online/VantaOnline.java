@@ -6,10 +6,7 @@ import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.contents.objects.AtlasSprite;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.Style;
-import net.minecraft.resources.Identifier;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -29,9 +26,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class VantaOnline {
 	private static final String SERVICE = Social.service();
-	/** The logo as a GUI-atlas sprite (assets/vanta/textures/gui/sprites/badge.png), drawn inline as a text object. */
-	private static final AtlasSprite BADGE = new AtlasSprite(Identifier.withDefaultNamespace("gui"), Identifier.fromNamespaceAndPath("vanta", "badge"));
-	private static final AtlasSprite BADGE_GOLD = new AtlasSprite(Identifier.withDefaultNamespace("gui"), Identifier.fromNamespaceAndPath("vanta", "badge_gold"));
 	/** Vanta's own accounts wear the golden logo. */
 	private static final Set<UUID> GOLD = Set.of(UUID.fromString("0f1d65f8-d84d-4dbf-8cf8-b7371beabf66"), UUID.fromString("888dcb7d-8216-4013-a67c-875424d91a19"));
 	private static final Set<UUID> vanta = ConcurrentHashMap.newKeySet();
@@ -51,7 +45,7 @@ public final class VantaOnline {
 		boolean self = mc.player != null && mc.player.getUUID().equals(id);
 		if (!self && !vanta.contains(id)) return name;
 		MutableComponent out = name.copy();
-		out.append(Component.object(GOLD.contains(id) ? BADGE_GOLD : BADGE).withStyle(Style.EMPTY.withoutShadow()));
+		out.append(com.vantaclient.compat.Logo.text(GOLD.contains(id)));
 		return out;
 	}
 

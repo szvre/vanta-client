@@ -4,7 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.vantaclient.config.VantaConfig;
 import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
@@ -43,7 +43,7 @@ public final class VantaClient implements ClientModInitializer {
 			if (Files.isRegularFile(f)) {
 				try (InputStream in = Files.newInputStream(f)) {
 					NativeImage img = NativeImage.read(in);
-					Minecraft.getInstance().getTextureManager().register(CAPE_ID, new DynamicTexture(() -> "vanta local cape", img));
+					com.vantaclient.compat.Tex.register(CAPE_ID, "vanta local cape", img);
 					capeTexture = new ClientAsset.ResourceTexture(CAPE_ID, CAPE_ID);
 				} catch (Exception e) {
 					LOG.warn("Vanta: could not load the local cape: {}", e.toString());

@@ -77,7 +77,7 @@ export async function ensureRuntime(
       if (f.executable) executables.push(dest)
     }
   }
-  await downloadAll(items, { signal: opts.signal, concurrency: 16, onProgress: (p) => opts.onProgress?.(p.done, p.total) })
+  await downloadAll(items, { signal: opts.signal, onProgress: (p) => opts.onProgress?.(p.done, p.total) })
   if (process.platform !== 'win32') for (const e of executables) chmodSync(e, 0o755)
   writeFileSync(marker, entry.manifest.sha1)
   return runtimeJava(component)

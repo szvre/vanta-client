@@ -4,6 +4,10 @@ import { dirname } from 'path'
 import { pipeline } from 'stream/promises'
 import { safeJoin } from './safepath'
 
+const MAX_READ = 256 * 1024 * 1024
+/** More than any real modpack holds: stops a file made to fill the disk. */
+const MAX_EXTRACT = 16 * 1024 * 1024 * 1024
+
 function open(file: string): Promise<yauzl.ZipFile> {
   return new Promise((res, rej) =>
     yauzl.open(file, { lazyEntries: true, autoClose: false, strictFileNames: false, validateEntrySizes: true }, (err, zf) =>
@@ -29,6 +33,8 @@ export async function forEachEntry(
       zf.on('entry', async (entry: yauzl.Entry) => {
         try {
           const read = async () => {
+            // read whole into memory: only small files are ever asked for
+            if (entry.uncompressedSize > MAX_READ) throw new Error(`${entry.fileName.slice(0, 80)} in this file is too big`)
             const s = await streamOf(zf, entry)
             const chunks: Buffer[] = []
             for await (const c of s) chunks.push(c as Buffer)
@@ -65,11 +71,13 @@ export async function readEntry(file: string, name: string): Promise<Buffer | un
  */
 export async function extract(file: string, dest: string, map: (name: string) => string | undefined = (n) => n): Promise<number> {
   let count = 0
+  let bytes = 0
   await forEachEntry(file, async (entry, _read, stream) => {
     if (entry.fileName.endsWith('/')) return
     const rel = map(entry.fileName)
     if (!rel) return
     const out = safeJoin(dest, rel)
+    if ((bytes += entry.uncompressedSize) > MAX_EXTRACT) throw new Error('This file unpacks to far more than a modpack should. It was stopped.')
     mkdirSync(dirname(out), { recursive: true })
     await pipeline(await stream(), createWriteStream(out))
     count++

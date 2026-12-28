@@ -1,0 +1,18 @@
+// Vanta in-game client for Minecraft 26.2. The code is shared: see port.gradle in mod-26.3.
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+ext.layers = ['../mod-26.3/src/main/java', 'src/main/java'] // files that replace the shared ones
+ext.skip = ['com/vantaclient/compat/Auth.java', 'com/vantaclient/compat/NativeWindow.java', 'com/vantaclient/compat/TextInput.java'] // but not these: here the shared one fits
+ext.first = [] // renames before the usual ones
+ext.last = [
+	[/new OptionsScreen\(screen, mc\.options\)/, 'new OptionsScreen(screen, mc.options, false)'],
+	[/PauseScreen\(true\), mc\.options\)/, 'PauseScreen(true), mc.options, true)'],
+] // and after them
+ext.own = [
+	[/com\.mojang\.renderpearl\.api\.(buffers|pipeline)/, 'com.mojang.blaze3d.$1'],
+	[/com\/mojang\/renderpearl\/api\/(buffers|pipeline)/, 'com/mojang/blaze3d/$1'],
+	[/com\.mojang\.renderpearl\.backend\.opengl/, 'com.mojang.blaze3d.opengl'],
+] // renames for the files in the layers
+apply from: '../mod-26.3/port.gradle'

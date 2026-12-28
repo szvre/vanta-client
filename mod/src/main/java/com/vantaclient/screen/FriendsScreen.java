@@ -169,6 +169,7 @@ public final class FriendsScreen extends Screen {
 		mouseClicked(new MouseButtonEvent(at[0], at[1], new net.minecraft.client.input.MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
 	}
 	public void typeForTest(String s) { add.text = s; }
+	public String typedForTest(boolean focus) { add.focused |= focus; return add.text; }
 	/** Everything the list shows, for the developer test. */
 	public String listForTest() {
 		StringBuilder b = new StringBuilder(String.valueOf(connection));
@@ -221,6 +222,7 @@ public final class FriendsScreen extends Screen {
 
 	@Override
 	public void render(GuiGraphics g, int mx, int my, float delta) {
+		com.vantaclient.compat.TextInput.want(minecraft, this, add.focused || message.focused);
 		if (System.currentTimeMillis() - lastPoll > 2500) poll();
 		super.render(g, mx, my, delta);
 		int online = 0;

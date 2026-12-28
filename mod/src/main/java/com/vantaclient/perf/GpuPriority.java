@@ -37,7 +37,7 @@ final class GpuPriority {
 			int result = Function.getFunction("gdi32", "D3DKMTSetProcessSchedulingPriorityClass").invokeInt(new Object[]{self, wanted});
 			if (result != 0) throw new IllegalStateException("result 0x" + Integer.toHexString(result));
 			now = wanted;
-			VantaClient.LOG.info("Vanta: {}", !on ? "Windows no longer goes first on the graphics card" : wanted == LOWEST ? "Windows goes first on the graphics card" : "another program uses the graphics card, the game shares it");
+			VantaClient.LOG.info("Vanta: {}", !on ? "Windows no longer goes first on the graphics card" : wanted == LOWEST ? "Windows goes first on the graphics card" : "another program uses the graphics card (" + GpuOthers.seen() + "), the game shares it");
 		} catch (RuntimeException | LinkageError e) {
 			failed = true;
 			VantaClient.LOG.info("Vanta: the graphics priority can't be changed ({}), short waits are used instead", e.toString());

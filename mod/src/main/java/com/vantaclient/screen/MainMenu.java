@@ -17,7 +17,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.multiplayer.SafetyScreen;
 import net.minecraft.client.gui.screens.options.AccessibilityOptionsScreen;
-import net.minecraft.client.gui.screens.options.LanguageSelectScreen;
+import net.minecraft.client.gui.screens.packs.PackSelectionScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -111,7 +111,7 @@ public final class MainMenu {
 	/** Loads the background again when it has to lose its colours, or get them back. */
 	public static void syncPanorama() {
 		if (panoramaIsGrey == greyPanorama()) return;
-		Minecraft.getInstance().getTextureManager().registerAndLoad(PANORAMA, new net.minecraft.client.renderer.texture.CubeMapTexture(PANORAMA));
+		com.vantaclient.compat.Tex.reloadPanorama();
 	}
 
 	/**
@@ -187,7 +187,7 @@ public final class MainMenu {
 	static float unit(int guiW, int guiH) { return small() ? Math.min(guiH / 880f, guiW / 1300f) : Math.min(guiH / 1080f, guiW / 1500f); }
 
 	/** In a tall window the canvas sits in the middle. */
-	private final int top;
+	private int top;
 
 	public List<AbstractWidget> widgets() { return widgets; }
 
@@ -195,7 +195,8 @@ public final class MainMenu {
 	private int gy(float v) { return Math.round((v + top) * u); }
 
 	private final class Item extends AbstractWidget {
-		private final int x, y, w, h;
+		private final int x, w;
+		private int y, h;
 		private final Painter painter;
 		private final Runnable run;
 		private float hover;
@@ -266,7 +267,9 @@ public final class MainMenu {
 	static void round(GuiGraphics g, int x, int y, int w, int h, int r, int c) { shape(g, "r", x, y, w, h, r, c); }
 	static void ring(GuiGraphics g, int x, int y, int w, int h, int r, int c) { shape(g, "o", x, y, w, h, r, c); }
 	static void spot(GuiGraphics g, int x, int y, int w, int h, int c) { g.blitSprite(RenderPipelines.GUI_TEXTURED, SPOT, x, y, w, h, c); }
-	static void icon(GuiGraphics g, String n, float cx, float cy, int size, int c) {
+	static void icon(GuiGraphics g, String n, float cx, float cy, int size, int c) { icon(g, n, cx, cy, size, false, c); }
+	/** @param sharp from the larger pictures, for icons bigger than those of the main menu */
+	private static void icon(GuiGraphics g, String n, float cx, float cy, int size, boolean sharp, int c) {
 		if (n.equals("vanta")) { // the real logo in white, a little bigger than the line icons
 			int s = Math.round(size * 1.2f);
 			logo(g, VantaBadge.WHITE, cx - s / 2f, cy - s / 2f, s);
@@ -274,7 +277,7 @@ public final class MainMenu {
 		}
 		g.pose().pushMatrix();
 		g.pose().translate(cx - size / 2f, cy - size / 2f);
-		g.blitSprite(RenderPipelines.GUI_TEXTURED, id("menu/" + n), 0, 0, size, size, c);
+		g.blitSprite(RenderPipelines.GUI_TEXTURED, id((sharp ? "icon/" : "menu/") + n), 0, 0, size, size, c);
 		g.pose().popMatrix();
 	}
 	/** Left to right colour change. */
@@ -343,7 +346,10 @@ public final class MainMenu {
 	private void photos() { mc.setScreen(new ScreenshotsScreen(screen)); }
 	/** The account menu opens out of the button that was pressed. */
 	private void account() { mc.setScreen(new AccountScreen(screen, pressed)); }
-	private void language() { mc.setScreen(new LanguageSelectScreen(screen, mc.options, mc.getLanguageManager())); }
+	/** The same list as Options > Resource Packs; "Done" comes back here with the packs switched. */
+	private void packs() {
+		mc.setScreen(new PackSelectionScreen(mc.getResourcePackRepository(), r -> { mc.options.updateResourcePacks(r); mc.setScreen(screen); }, mc.getResourcePackDirectory(), Component.translatable("resourcePack.title")));
+	}
 	private void access() { mc.setScreen(new AccessibilityOptionsScreen(screen, mc.options)); }
 
 	private String name() { return mc.getUser().getName(); }
@@ -401,15 +407,15 @@ public final class MainMenu {
 		}, this::account));
 	}
 
-	/** Language, accessibility and the version, bottom left. */
+	/** Resource packs, accessibility and the version, bottom left. */
 	private void corner(int x, int cy) {
-		String[][] l = {{"languages", "Language"}, {"person-standing", "Accessibility"}};
+		String[][] l = {{"palette", "Resource packs"}, {"person-standing", "Accessibility"}};
 		for (int i = 0; i < 2; i++) {
 			String ic = l[i][0];
 			tip(add(x - 8 + i * 42, cy - 19, 38, 38, l[i][1], (g, xx, yy, w, h, hv) -> {
 				if (hv > 0.02f) round(g, xx, yy, w, h, 12, Ui.alpha(0xFFFFFFFF, Math.round(30 * hv)));
 				icon(g, ic, xx + 19, yy + 19, 22, Ui.mix(0xFFA5A9BD, 0xFFFFFFFF, hv));
-			}, i == 0 ? this::language : this::access));
+			}, i == 0 ? this::packs : this::access));
 		}
 		decor.add(g -> text(g, version(), x + 86, cy, 15, 0xFF858A9E, false));
 	}
@@ -470,23 +476,15 @@ public final class MainMenu {
 		}
 		// everything else in one dock
 		Object[][] dock = {{"vanta", "Vanta menu", (Runnable) this::vanta}, {"shirt", "Wardrobe", (Runnable) this::wardrobe}, {"users", "Friends", (Runnable) this::friends},
-				{"image", "Screenshots", (Runnable) this::photos}, {"languages", "Language", (Runnable) this::language}, {"person-standing", "Accessibility", (Runnable) this::access}, {"power", "Quit game", (Runnable) this::quit}};
-		int step = 66, len = (dock.length - 1) * step + 80, space = x - 40;
+				{"image", "Screenshots", (Runnable) this::photos}, {"palette", "Resource packs", (Runnable) this::packs}, {"person-standing", "Accessibility", (Runnable) this::access}, {"power", "Quit game", (Runnable) this::quit}};
+		int len = (dock.length - 1) * 66 + 80, space = x - 40;
 		int dw = rail ? 80 : len, dh = rail ? len : 80;
 		int dx = rail ? W - Math.round(space * 0.54f) - 40 : cx - dw / 2, dy = rail ? 543 - up - dh / 2 : H - 136; // at the side: from the player's head to the feet
 		decor.add(g -> {
-			round(g, dx, dy, dw, dh, 20, 0xCC0B0D16);
-			ring(g, dx, dy, dw, dh, 20, 0x1FFFFFFF);
+			dockBack(g, dx, dy, dw, dh);
 			centre(g, version(), cx, H - 30, 14, 0xFF7C8196, false);
 		});
-		for (int i = 0; i < dock.length; i++) {
-			String ic = (String) dock[i][0];
-			boolean off = i == dock.length - 1;
-			tip(add(dx + 10 + (rail ? 0 : i * step), dy + 10 + (rail ? i * step : 0), 60, 60, (String) dock[i][1], (g, xx, yy, w, h, hv) -> {
-				if (hv > 0.02f) round(g, xx, yy, w, h, 16, off ? Ui.alpha(0xFFF87171, Math.round(0x40 * hv)) : Ui.alpha(0xFFFFFFFF, Math.round(28 * hv)));
-				icon(g, ic, xx + 30, yy + 30, 26, Ui.mix(0xFFC5C8D8, off ? 0xFFFFA0A0 : 0xFFFFFFFF, hv));
-			}, (Runnable) dock[i][2]));
-		}
+		dock(dock, dx, dy, rail);
 		// your player on the left, in the middle of the space beside the buttons
 		if (space > 330) {
 			int h = Math.min(510, Math.round(space / 0.85f)), pw = Math.round(h * 0.62f), px = Math.round(space * 0.54f) - pw / 2, py = 288 - up + (510 - h) / 2;
@@ -495,6 +493,118 @@ public final class MainMenu {
 		}
 		accountChip(W - 48, 44);
 	}
+
+	private static void dockBack(GuiGraphics g, int x, int y, int w, int h) {
+		round(g, x, y, w, h, 20, 0xCC0B0D16);
+		ring(g, x, y, w, h, 20, 0x1FFFFFFF);
+	}
+	/** An icon with a light square of this size behind it when pointed at. "face" is your own head. */
+	private Painter small(String ic, int square, int size) {
+		boolean off = ic.equals("power"), sharp = size * u * mc.getWindow().getGuiScale() > 40;
+		return (g, x, y, w, h, hv) -> {
+			if (hv > 0.02f) round(g, x + (w - square) / 2, y + (h - square) / 2, square, square, 16, off ? Ui.alpha(0xFFF87171, Math.round(0x40 * hv)) : Ui.alpha(0xFFFFFFFF, Math.round(28 * hv)));
+			if (ic.equals("face")) face(g, x + (w - size) / 2, y + (h - size) / 2, size);
+			else icon(g, ic, x + w / 2f, y + h / 2f, size, sharp, Ui.mix(0xFFC5C8D8, off ? 0xFFFFA0A0 : 0xFFFFFFFF, hv));
+		};
+	}
+	/** The small buttons on it: icon, name, what it does. */
+	private void dock(Object[][] dock, int dx, int dy, boolean down) {
+		for (int i = 0; i < dock.length; i++) {
+			String ic = (String) dock[i][0];
+			tip(add(dx + 10 + (down ? 0 : i * 66), dy + 10 + (down ? i * 66 : 0), 60, 60, (String) dock[i][1], small(ic, 60, ic.equals("face") ? 28 : 26), (Runnable) dock[i][2]));
+		}
+	}
+
+	// ---------------- the game menu ----------------
+	/**
+	 * The main menu's bar for the game menu (Esc). It belongs to Minecraft's own buttons there: it grows with
+	 * the GUI scale and reaches from their first to their last one, and a little further.
+	 * Empty when there is no room.
+	 */
+	public static List<AbstractWidget> pauseBar(Screen screen, int guiW, int guiH) { return new MainMenu(screen, guiW, guiH).widgets; }
+
+	private static final int Q = 4; // canvas pixels per GUI unit here
+
+	private MainMenu(Screen screen, int guiW, int guiH) {
+		this.screen = screen;
+		this.multiplayerOff = null;
+		this.guiW = guiW;
+		this.guiH = guiH;
+		u = 1f / Q;
+		W = guiW * Q;
+		H = guiH * Q;
+		up = 0;
+		style = "pause";
+		Object[][] dock = {{"vanta", "Vanta menu", (Runnable) this::vanta}, {"layout-dashboard", "Edit HUD", (Runnable) () -> mc.setScreen(new HudEditorScreen(screen))}, {"shirt", "Wardrobe", (Runnable) this::wardrobe},
+				{"users", "Friends", (Runnable) this::friends}, {"image", "Screenshots", (Runnable) this::photos}, {"face", "Account", (Runnable) this::account}};
+		int w = 24;
+		// never over Minecraft's buttons or the icons other mods put beside them, else a little nearer to them than to the edge
+		int edge = guiW / 2 + 102, x = Math.max(guiW / 2 + 128, edge + Math.round((guiW - edge) * 0.4f) - w / 2);
+		if (x + w + 4 > guiW) return;
+		top = 0;
+		Item panel = add(x * Q, 0, w * Q, Q, "", (g, xx, yy, ww, hh, hv) -> dockBack(g, xx, yy, ww, hh), () -> {});
+		panel.active = false;
+		for (Object[] d : dock) tip(add(x * Q, 0, w * Q, Q, (String) d[1], small((String) d[0], 17 * Q, 12 * Q), (Runnable) d[2]));
+		// drawn first, so the bar is where the buttons are now: Mod Menu moves them after this screen is made
+		widgets.set(0, new Follow(panel));
+		level(panel);
+	}
+
+	private int barY = -1, barH;
+	/** The bar is this much longer than the buttons, above and below. */
+	public static final int OVER = 6;
+
+	/** Spreads the bar from the top of Minecraft's first button to the bottom of its last one. */
+	private void level(Item panel) {
+		int a = Integer.MAX_VALUE, b = 0, n = widgets.size() - 1;
+		for (var c : screen.children()) if (c instanceof net.minecraft.client.gui.components.Button v && v.visible && v.getWidth() >= 90 && Math.abs(v.getX() + v.getWidth() / 2 - guiW / 2) < 60) {
+			a = Math.min(a, v.getY());
+			b = Math.max(b, v.getY() + v.getHeight());
+		}
+		if (b == 0) a = b = guiH / 2;
+		int least = n * 15 + 4; // too few buttons to stand beside: around their middle
+		if (b - a < least) {
+			a = Math.max(2, (a + b - least) / 2);
+			b = a + least;
+		}
+		a -= OVER;
+		b += OVER;
+		if (a == barY && b - a == barH) return;
+		barY = a;
+		barH = b - a;
+		place(panel, a * Q, barH * Q);
+		float each = (barH * Q - 4f * Q) / n;
+		for (int i = 0; i < n; i++) {
+			int from = Math.round(i * each), to = Math.round((i + 1) * each);
+			place((Item) widgets.get(i + 1), (a + 2) * Q + from, to - from);
+		}
+	}
+	private void place(Item i, int y, int h) {
+		i.y = y;
+		i.h = h;
+		i.setY(gy(y));
+		i.setHeight(Math.max(1, gy(y + h) - gy(y)));
+	}
+
+	/** The panel behind the bar. */
+	private final class Follow extends AbstractWidget {
+		private final Item panel;
+		Follow(Item panel) {
+			super(panel.getX(), 0, panel.getWidth(), 1, Component.empty());
+			this.panel = panel;
+			active = false;
+		}
+		@Override
+		protected void renderWidget(GuiGraphics g, int mx, int my, float delta) {
+			level(panel);
+			panel.renderWidget(g, mx, my, delta);
+		}
+		private MainMenu menu() { return MainMenu.this; }
+		@Override public boolean isMouseOver(double mx, double my) { return false; }
+		@Override protected void updateWidgetNarration(NarrationElementOutput out) {}
+	}
+	/** Top and height of the bar, for the self-test. */
+	public static int[] barAt(AbstractWidget w) { return w instanceof Follow f ? new int[]{f.menu().barY, f.menu().barH} : null; }
 
 	// ---------------- A: cinematic ----------------
 	private void cinematic() {
@@ -591,17 +701,17 @@ public final class MainMenu {
 		add(x + 287, y + 231, 273, 64, "Quit game", glass(null, "Quit game", 21, 12), this::quit);
 		ServerData last = lastServer();
 		if (last != null && up == 0) lastCard(last, x, y + 322, 560);
-		String[][] l = {{"vanta", "Vanta"}, {"shirt", "Wardrobe"}, {"users", "Friends"}, {"image", "Screenshots"}, {"face", "Account"}, {"languages", "Language"}, {"person-standing", "Accessibility"}};
-		Runnable[] r = {this::vanta, this::wardrobe, this::friends, this::photos, this::account, this::language, this::access};
+		String[][] l = {{"vanta", "Vanta"}, {"shirt", "Wardrobe"}, {"users", "Friends"}, {"image", "Screenshots"}, {"face", "Account"}, {"palette", "Resource packs"}, {"person-standing", "Accessibility"}};
+		Runnable[] r = {this::vanta, this::wardrobe, this::friends, this::photos, this::account, this::packs, this::access};
 		int step = 98, sx = cx - (l.length * step) / 2;
 		for (int i = 0; i < l.length; i++) {
-			String ic = l[i][0], n = l[i][1];
+			String ic = l[i][0], n = l[i][1], short_ = n.equals("Resource packs") ? "Packs" : n; // there is room for one word
 			add(sx + i * step + 17, H - 176, 64, 94, n, (g, xx, yy, w, h, hv) -> {
 				round(g, xx, yy, 64, 64, 16, Ui.mix(0xC40A0C15, 0xE81C2033, hv));
 				ring(g, xx, yy, 64, 64, 16, Ui.mix(0x26FFFFFF, Ui.alpha(Ui.accent(), 0xD0), hv));
 				if (ic.equals("face")) face(g, xx + 12, yy + 12, 40);
 				else icon(g, ic, xx + 32, yy + 32, 28, Ui.mix(0xFFE4E6F0, light(), hv));
-				centre(g, n, xx + 32, yy + 80, 14, Ui.mix(0xFFC4C8D8, 0xFFFFFFFF, hv), false);
+				centre(g, short_, xx + 32, yy + 80, 14, Ui.mix(0xFFC4C8D8, 0xFFFFFFFF, hv), false);
 			}, r[i]);
 		}
 		decor.add(g -> centre(g, version(), cx, H - 34, 14, 0xFF7C8196, false));
@@ -662,8 +772,8 @@ public final class MainMenu {
 			text(g, n, x + 70, y + 26, 18, 0xFFFFFFFF, true);
 			text(g, "Switch account", x + 70, y + 48, 14, 0xFFA0A4B8, false);
 		}, this::account);
-		String[][] s = {{"languages", "Language"}, {"person-standing", "Accessibility"}, {"power", "Quit game"}};
-		Runnable[] sr = {this::language, this::access, this::quit};
+		String[][] s = {{"palette", "Resource packs"}, {"person-standing", "Accessibility"}, {"power", "Quit game"}};
+		Runnable[] sr = {this::packs, this::access, this::quit};
 		for (int i = 0; i < 3; i++) {
 			String ic = s[i][0];
 			boolean off = i == 2;

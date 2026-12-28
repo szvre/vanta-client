@@ -91,7 +91,7 @@ export async function importPack(file: string, source?: Instance['source'], name
       items.push({ url, dest, sha1: f.hashes.sha1, sha512: f.hashes.sha512, size: f.fileSize, allowHosts: MRPACK_HOSTS })
     }
     task.stage('Downloading modpack files', 0, items.length)
-    await downloadAll(items, { signal: task.signal, concurrency: 10, onProgress: (p) => task.progress(p.done, p.total) })
+    await downloadAll(items, { signal: task.signal, onProgress: (p) => task.progress(p.done, p.total) })
     task.stage('Copying modpack settings')
     for (const prefix of ['overrides/', 'client-overrides/']) {
       await extract(file, gdir, (name) => (name.startsWith(prefix) && name.length > prefix.length ? name.slice(prefix.length) : undefined))

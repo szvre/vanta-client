@@ -1,0 +1,9 @@
+// Vanta in-game client for Minecraft 1.21.8. The code is shared: see mod/older.gradle.
+plugins {
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+}
+
+ext.layers = ['../mod-1.21.10/src/main/java', '../mod-1.21.8/src/main/java']
+ext.skip = [] // shared files this version doesn't have
+ext.last = [] // renames only for this version
+apply from: '../mod/older.gradle'

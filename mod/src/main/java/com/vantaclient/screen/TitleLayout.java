@@ -16,7 +16,7 @@ import java.util.function.Supplier;
 
 /**
  * Vanta's title screen and pause menu additions: your player (with cape) on the left of the
- * title screen, a column of Vanta buttons on the right of both, and the Vanta logo in a corner.
+ * title screen, Vanta buttons on the right of both, and the Vanta logo in a corner.
  * Each button opens its own screen.
  */
 public final class TitleLayout {
@@ -57,17 +57,17 @@ public final class TitleLayout {
 			add.accept(new AvatarWidget(cx - w / 2, y, w, h, ownSkin()));
 			add.accept(new VantaButton(cx - 11, y + h + 6, 22, 22, "Wardrobe", VantaButton.icon("shirt"), b -> mc.setScreen(new WardrobeScreen(screen))));
 		}
-		column(screen, add, width, height, true);
+		column(screen, add, width, height);
 		// bottom-right, in the same spot as in the pause menu (the copyright line moved left)
 		add.accept(new VantaBadge(width, height, false));
 	}
 
 	public static void addPause(Screen screen, Consumer<AbstractWidget> add, int width, int height) {
-		if (enabled()) column(screen, add, width, height, false);
+		if (enabled()) MainMenu.pauseBar(screen, width, height).forEach(add);
 	}
 
 	/** The right-hand column: icon-only squares, the name shows on hover. */
-	private static void column(Screen screen, Consumer<AbstractWidget> add, int width, int height, boolean title) {
+	private static void column(Screen screen, Consumer<AbstractWidget> add, int width, int height) {
 		Minecraft mc = Minecraft.getInstance();
 		if (width / 2 - 128 < 30) return;
 		Supplier<PlayerSkin> skin = ownSkin();
@@ -82,8 +82,8 @@ public final class TitleLayout {
 		int total = items.length * (size + gap) - gap;
 		// in from the edge like Essential, never over the vanilla buttons
 		int x = Math.max(width / 2 + 132, width - size - Math.max(24, (int) (width * 0.07f)));
-		// same spot on the title screen and in the game menu, a little below the middle
-		int y0 = (int) (height * (title ? 0.55f : 0.47f)) - total / 2;
+		// a little below the middle
+		int y0 = (int) (height * 0.55f) - total / 2;
 		y0 = Math.max(8, Math.min(y0, height - 40 - total));
 		for (int i = 0; i < items.length; i++) {
 			Object[] it = items[i];

@@ -55,3 +55,18 @@ describe('settings', () => {
     expect(() => settings.updateSettings({ msaClientId: 'not-a-guid' })).toThrow()
   })
 })
+
+describe('what other programs and files must not be able to do', () => {
+  it('never treats the instances folder itself as an instance', () => {
+    for (const id of ['.', '..', '. .', '', '../x', 'a/../..']) expect(() => store.instanceDir(id)).toThrow()
+  })
+  it('starts only a Java, and sends sign-ins only encrypted', () => {
+    const a = store.createInstanceRecord({ name: 'Java check', mcVersion: '1.21.11', loader: 'fabric' })
+    expect(() => store.updateInstance(a.id, { javaPath: 'C:/Windows/System32/cmd.exe' })).toThrow(/java/)
+    expect(() => store.updateInstance(a.id, { javaPath: '//evil/share/java.exe' })).toThrow(/java/)
+    expect(store.updateInstance(a.id, { javaPath: 'C:/Java/bin/javaw.exe' }).javaPath).toContain('javaw.exe')
+    for (const serviceUrl of ['http://evil.example', 'http://localhost.evil.example', 'ftp://x']) expect(() => settings.updateSettings({ serviceUrl })).toThrow()
+    expect(settings.updateSettings({ serviceUrl: 'http://127.0.0.1:8787' }).serviceUrl).toContain('127.0.0.1')
+    settings.updateSettings({ serviceUrl: '' })
+  })
+})

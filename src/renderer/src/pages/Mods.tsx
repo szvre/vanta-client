@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, createElement } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, createElement } from 'react'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
-import { AlertTriangle, ArrowLeft, Box, Check, Download, ExternalLink, FileDown, Gauge, Heart, Link2, Package, Palette, Plus, RefreshCw, Search, Sparkles, Trash2, ArrowUpCircle, Zap, Wrench, Compass, Flower2, Sword, Cog, PawPrint, Archive, Mountain, Grid2x2, Grid3x3, Camera, Minus, LayoutGrid, Type, Sun, Smile, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Box, Check, CheckCircle2, Download, ExternalLink, FileDown, FolderOpen, Gauge, Heart, Link2, Package, Palette, Plus, RefreshCw, Redo2, Search, Sparkles, Trash2, Undo2, X, ArrowUpCircle, Zap, Wrench, Compass, Flower2, Sword, Cog, PawPrint, Archive, Mountain, Grid2x2, Grid3x3, Camera, Minus, LayoutGrid, Type, Sun, Smile, type LucideIcon } from 'lucide-react'
 import type {
   InstallPlan,
   InstalledMod,
@@ -10,13 +10,14 @@ import type {
   ModrinthSearchHit,
   ModrinthSort,
   ModrinthTeamMember,
-  ModrinthVersion
+  ModrinthVersion,
+  ModUndo
 } from '@shared/types'
 import type { ContentType } from '@shared/api'
 import { api } from '../lib/api'
 import { FpsCheck } from '../components/FpsCheck'
-import { useStore } from '../lib/store'
-import { bytes, cls, compact, loaderLine, since } from '../lib/format'
+import { useStore, type ModsTab } from '../lib/store'
+import { ago, bytes, cls, compact, loaderLine, since } from '../lib/format'
 import { Confirm, Empty, Modal, Notice, Seg, Toggle } from '../components/ui'
 import { InstanceIcon } from '../components/InstanceIcon'
 
@@ -66,6 +67,14 @@ export function Mods() {
   const modded = instances
   const [type, setType] = useState<ContentType>('mod')
   const [projectId, setProjectId] = useState<string>()
+  // each tab keeps its place in the list
+  const pageRef = useRef<HTMLDivElement>(null)
+  const scrolled = useRef<Partial<Record<ModsTab, number>>>({})
+  const opened = useRef<Partial<Record<ModsTab, boolean>>>({})
+  opened.current[tab] = true
+  useLayoutEffect(() => {
+    if (pageRef.current && !projectId) pageRef.current.scrollTop = scrolled.current[tab] ?? 0
+  }, [tab, projectId])
   const drop = useDropFiles(selected, (t) => {
     setProjectId(undefined)
     setType(t)
@@ -94,15 +103,16 @@ export function Mods() {
       </div>
     )}
     {projectId && <ProjectView inst={selected} projectId={projectId} type={type} onBack={() => setProjectId(undefined)} />}
-    <div className="page" style={projectId ? { display: 'none' } : undefined}>
-      <div className="page-head fit">
+    <div className="page" ref={pageRef} onScroll={(e) => (scrolled.current[tab] = e.currentTarget.scrollTop)} style={projectId ? { display: 'none' } : undefined}>
+      <div className="mods-box">
+      <div className="page-head">
         <div className="grow">
           <h1>Mods</h1>
-          <div className="sub">Find, install and manage content for one instance at a time.</div>
+          <div className="sub">Find, install and manage content.</div>
         </div>
-        <div className="row" style={{ gap: 8 }}>
-          <InstanceIcon inst={selected} size={30} />
-          <select className="select" style={{ width: 240 }} value={selected.id} onChange={(e) => select(e.target.value)}>
+        <div className="row mods-pick">
+          <InstanceIcon inst={selected} size={34} />
+          <select className="select mods-inst" value={selected.id} onChange={(e) => select(e.target.value)}>
             {modded.map((i) => (
               <option key={i.id} value={i.id}>
                 {i.name} · {loaderLine(i)}
@@ -118,19 +128,16 @@ export function Mods() {
           </Notice>
         </div>
       )}
-      <div className="row fit" style={{ marginBottom: 0 }}>
-        <div className="tabs grow" style={{ marginBottom: 18 }}>
-          <button className={cls(tab === 'browse' && 'on')} onClick={() => setTab('browse')}>
-            <Search size={14} /> Browse
-          </button>
+      <div className="mods-tabs">
+        <div className="tabs">
           <button className={cls(tab === 'installed' && 'on')} onClick={() => setTab('installed')}>
             <Package size={14} /> Installed
           </button>
+          <button className={cls(tab === 'browse' && 'on')} onClick={() => setTab('browse')}>
+            <Search size={14} /> Browse
+          </button>
         </div>
-        {(
-
-          <div style={{ marginBottom: 18 }}>
-            <Seg
+        <Seg
               value={type}
               onChange={setType}
               options={[
@@ -139,11 +146,19 @@ export function Mods() {
                 { v: 'shader', label: <><Sparkles size={13} /> Shaders</> }
               ]}
             />
-          </div>
-        )}
       </div>
-      {tab === 'browse' && <Browse inst={selected} type={type} open={setProjectId} />}
-      {tab === 'installed' && <Installed inst={selected} type={type} open={setProjectId} onAdd={() => setTab('browse')} />}
+      {/* both stay once opened: switching between them loads nothing again */}
+      {opened.current.browse && (
+        <div hidden={tab !== 'browse'}>
+          <Browse inst={selected} type={type} open={setProjectId} />
+        </div>
+      )}
+      {opened.current.installed && (
+        <div hidden={tab !== 'installed'}>
+          <Installed inst={selected} type={type} open={setProjectId} onAdd={() => setTab('browse')} />
+        </div>
+      )}
+      </div>
     </div>
     </div>
   )
@@ -223,26 +238,26 @@ function rememberHits(key: string, h: Hits, keep: boolean): void {
   }
 }
 
+const idsOf = (l?: InstalledMod[]): Set<string> | undefined => l && new Set(l.map((m) => m.projectId).filter((x): x is string => !!x))
+
 function Browse({ inst, type, open }: { inst: Instance; type: ContentType; open: (id: string) => void }) {
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<ModrinthSort>('relevance')
   const [cats, setCats] = useState<string[]>([])
   const [compatOnly, setCompatOnly] = useState(true)
-  const [hits, setHits] = useState<ModrinthSearchHit[]>([])
-  const [total, setTotal] = useState(0)
-  const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
   const reqId = useRef(0)
   const sentinel = useRef<HTMLDivElement>(null)
   // what this instance already has, for the cards' Install buttons
-  const [have, setHave] = useState<Set<string>>(new Set())
+  const { modsTick } = useStore()
+  const [have, setHave] = useState<Set<string> | undefined>(() => idsOf(lastInstalled.get(`${inst.id} ${type}`)))
   const refreshHave = useCallback(() => {
     api
       .listContent(inst.id, type, false)
-      .then((l) => setHave(new Set(l.map((m) => m.projectId).filter((x): x is string => !!x))))
-      .catch(() => undefined)
+      .then((l) => setHave(idsOf(l)))
+      .catch(() => setHave((h) => h ?? new Set()))
   }, [inst.id, type])
-  useEffect(() => refreshHave(), [refreshHave])
+  useEffect(() => refreshHave(), [refreshHave, modsTick])
 
   const base = useMemo(
     () => ({
@@ -259,6 +274,9 @@ function Browse({ inst, type, open }: { inst: Instance; type: ContentType; open:
 
   // the first page as it was last time: shown at once, replaced when Modrinth has answered
   const key = JSON.stringify([base, q.trim(), sort, cats])
+  const [hits, setHits] = useState<ModrinthSearchHit[]>(() => knownHits(key)?.hits ?? [])
+  const [total, setTotal] = useState(() => knownHits(key)?.total ?? 0)
+  const [loading, setLoading] = useState(true)
   const load = useCallback(
     async (offset: number) => {
       const id = offset === 0 ? ++reqId.current : reqId.current
@@ -284,10 +302,11 @@ function Browse({ inst, type, open }: { inst: Instance; type: ContentType; open:
     [base, q, sort, cats, key, landing]
   )
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const known = knownHits(key)
     setHits(known?.hits ?? [])
     setTotal(known?.total ?? 0)
+    setLoading(true)
     const t = setTimeout(() => void load(0), q ? 260 : 0)
     return () => clearTimeout(t)
   }, [load, q])
@@ -416,7 +435,7 @@ function QuickInstall({ inst, type, hit, installed, onInstalled }: { inst: Insta
   )
 }
 
-function HitGrid({ hits, open, inst, type, have, onInstalled }: { hits?: ModrinthSearchHit[]; open: (id: string) => void; inst: Instance; type: ContentType; have: Set<string>; onInstalled: () => void }) {
+function HitGrid({ hits, open, inst, type, have, onInstalled }: { hits?: ModrinthSearchHit[]; open: (id: string) => void; inst: Instance; type: ContentType; have?: Set<string>; onInstalled: () => void }) {
   if (!hits) {
     return (
       <div className="card-grid">
@@ -447,7 +466,8 @@ function HitGrid({ hits, open, inst, type, have, onInstalled }: { hits?: Modrint
               <span className="ellipsis">{since(h.date_modified)}</span>
             </div>
           </div>
-          <QuickInstall inst={inst} type={type} hit={h} installed={have.has(h.project_id)} onInstalled={onInstalled} />
+          {/* no button for the moment until it is known what is installed: it would turn into "Installed" */}
+          {have ? <QuickInstall inst={inst} type={type} hit={h} installed={have.has(h.project_id)} onInstalled={onInstalled} /> : <span className="quick-install" style={{ visibility: 'hidden' }}><Check size={14} /> Installed</span>}
         </div>
       ))}
     </div>
@@ -920,12 +940,42 @@ function UpdateDialog({ inst, m, type, install }: { inst: Instance; m: Installed
 
 /** The last lists shown, so coming back to the page shows them at once while they are read again. */
 const lastInstalled = new Map<string, InstalledMod[]>()
+const lastUndo = new Map<string, ModUndo | null>()
+
+/** Pack makers put colour codes (§b, §l) in file names: Minecraft shows colours, here they are only noise. */
+const plain = (s: string): string => s.replace(/§./g, '')
 
 function Installed({ inst, type, open, onAdd }: { inst: Instance; type: ContentType; open: (id: string) => void; onAdd: () => void }) {
   const { modsTick, openModal, run, notify } = useStore()
-  const [list, setList] = useState<InstalledMod[]>()
+  const [list, setList] = useState<InstalledMod[] | undefined>(() => lastInstalled.get(`${inst.id} ${type}`))
   const [checking, setChecking] = useState(false)
   const [filter, setFilter] = useState('')
+  const [updating, setUpdating] = useState(false)
+  const [undoing, setUndoing] = useState(false)
+  const [back, setBack] = useState<ModUndo | null>(() => lastUndo.get(`${inst.id} ${type}`) ?? null)
+  const [seen, setSeen] = useState(0)
+  const hideKey = `vanta.undo.${inst.id}.${type}`
+  const [hidden, setHiddenAt] = useState(() => Number(localStorage.getItem(hideKey) ?? 0))
+  useLayoutEffect(() => setHiddenAt(Number(localStorage.getItem(hideKey) ?? 0)), [hideKey])
+  const setHidden = (t: number): void => {
+    localStorage.setItem(hideKey, String(t))
+    setHiddenAt(t)
+  }
+  useEffect(() => {
+    let dead = false
+    const k = `${inst.id} ${type}`
+    setBack(lastUndo.get(k) ?? null)
+    api
+      .modUndo(inst.id, type)
+      .then((u) => {
+        lastUndo.set(k, u)
+        if (!dead) setBack(u)
+      })
+      .catch(() => undefined)
+    return () => {
+      dead = true
+    }
+  }, [inst.id, type, modsTick, seen])
 
   const reqId = useRef(0)
   const load = useCallback(
@@ -946,7 +996,7 @@ function Installed({ inst, type, open, onAdd }: { inst: Instance; type: ContentT
     },
     [inst.id, type, notify]
   )
-  useEffect(() => {
+  useLayoutEffect(() => {
     const known = lastInstalled.get(`${inst.id} ${type}`)
     setList(known)
     void load(false)
@@ -961,6 +1011,13 @@ function Installed({ inst, type, open, onAdd }: { inst: Instance; type: ContentT
       dead = true
     }
   }, [load, modsTick, inst.id, type])
+  // packs and shaders can also be switched in the game: look again on the way back from it
+  useEffect(() => {
+    if (type === 'mod') return
+    const again = (): void => void load(false)
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [load, type])
 
   const update = async (m: InstalledMod, versionId = m.updateAvailable!.versionId): Promise<void> => {
     const plan = await api.planInstall(inst.id, m.projectId!, versionId, type)
@@ -969,7 +1026,7 @@ function Installed({ inst, type, open, onAdd }: { inst: Instance; type: ContentT
   const nameOf = (pid: string) => list?.find((m) => m.projectId === pid)?.name ?? 'a mod that is not installed'
   const requiredBy = (pid?: string) => (pid ? (list ?? []).filter((m) => m.dependsOn?.includes(pid)).map((m) => m.name) : [])
   const updates = (list ?? []).filter((m) => m.updateAvailable)
-  const shown = (list ?? []).filter((m) => m.name.toLowerCase().includes(filter.toLowerCase()))
+  const shown = (list ?? []).filter((m) => plain(m.name).toLowerCase().includes(filter.toLowerCase()))
 
   return (
     <div>
@@ -981,25 +1038,60 @@ function Installed({ inst, type, open, onAdd }: { inst: Instance; type: ContentT
         <button className="btn primary" onClick={onAdd}>
           <Plus size={15} /> Add {type === 'mod' ? 'mods' : type === 'shader' ? 'shaders' : 'resource packs'}
         </button>
-        <button className="btn" disabled={checking} onClick={() => load(true)}>
-          {checking ? <span className="spinner" /> : <RefreshCw size={14} />} Check for updates
+        <button className="btn check-btn" title="Check for updates" aria-label="Check for updates" disabled={checking} onClick={() => load(true)}>
+          {checking ? <span className="spinner" /> : <RefreshCw size={15} />} <span className="wide-only">Check for updates</span>
         </button>
         {updates.length > 0 && (
           <button
             className="btn primary"
+            disabled={updating}
             onClick={async () => {
-              let ok = 0
-              for (const m of updates) await run(async () => (await update(m), ok++))
-              if (ok) notify('success', `Updated ${ok} item${ok > 1 ? 's' : ''}`)
+              setUpdating(true)
+              const r = await run(() => api.updateAllContent(inst.id, type))
+              setUpdating(false)
+              if (!r) return
+              const n = r.updated.length
+              const more = [
+                r.kept.length ? `${r.kept.join(', ')} stay${r.kept.length === 1 ? 's' : ''} as they are: the new versions don't work with your other mods.`.replace(/s as they are: the new versions don't/, r.kept.length === 1 ? "s as it is: the new version doesn't" : "s as they are: the new versions don't") : '',
+                r.also.length ? `Changed too, so everything fits: ${r.also.join(', ')}.` : '',
+                r.failed.length ? `Could not be updated: ${r.failed.join(', ')}.` : ''
+              ].filter(Boolean)
+              notify(n ? 'success' : 'info', n ? `${n} ${n === 1 ? 'item' : 'items'} updated` : 'Nothing was updated', more.join(' ') || undefined)
+              setSeen(Date.now())
+              void load(false)
             }}
           >
-            <ArrowUpCircle size={14} /> Update all ({updates.length})
+            {updating ? <span className="spinner" /> : <ArrowUpCircle size={15} />} {updating ? 'Updating…' : `Update all (${updates.length})`}
           </button>
         )}
-        <button className="btn ghost" onClick={() => run(() => api.openFolder(type === 'mod' ? 'mods' : 'gamedir', inst.id))}>
-          Open folder
+        <button className="btn check-btn" title="Open folder" aria-label="Open folder" onClick={() => run(() => api.openFolder(type === 'mod' ? 'mods' : 'gamedir', inst.id))}>
+          <FolderOpen size={17} /> <span className="wide-only">Open folder</span>
         </button>
       </div>
+      {back && !updating && back.time > hidden && (
+        <div className="undo-bar">
+          {back.next === 'undo' ? <CheckCircle2 size={18} className="ok" /> : <Undo2 size={18} />}
+          <span className="grow">
+            {back.next === 'undo' ? (back.what === 'update' ? `${back.count} ${back.count === 1 ? 'update' : 'updates'} installed` : 'Your mods were fixed') : back.what === 'update' ? 'The updates were taken back' : 'The fix was taken back'} <span className="faint">{ago(back.time).toLowerCase()}</span>
+          </span>
+          <button
+            className="btn sm"
+            disabled={undoing}
+            onClick={async () => {
+              setUndoing(true)
+              const was = back.next
+              const ok = await run(async () => (await api.undoMods(inst.id, type), true))
+              setUndoing(false)
+              if (ok) notify('success', was === 'undo' ? 'Your mods are back the way they were' : 'Done again')
+            }}
+          >
+            {undoing ? <span className="spinner" /> : back.next === 'undo' ? <Undo2 size={14} /> : <Redo2 size={14} />} {back.next === 'undo' ? 'Undo' : 'Redo'}
+          </button>
+          <button className="icon-btn" title="Hide" aria-label="Hide" onClick={() => setHidden(back.time)}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
       {type === 'mod' && list && <FpsCheck inst={inst} list={list} />}
       {!list && <div className="skeleton" style={{ height: 240 }} />}
       {list && list.length === 0 && (
@@ -1016,10 +1108,10 @@ function Installed({ inst, type, open, onAdd }: { inst: Instance; type: ContentT
                 {m.iconUrl ? <img className="mod-icon sm" src={m.iconUrl} alt="" loading="lazy" /> : <div className="mod-icon sm"><Box size={16} /></div>}
                 <div className="grow" style={{ minWidth: 0, cursor: m.projectId ? 'pointer' : 'default' }} onClick={() => m.projectId && open(m.projectId)}>
                   <div style={{ fontWeight: 600 }} className="ellipsis">
-                    {m.name}
+                    {plain(m.name)}
                   </div>
                   <div className="faint ellipsis" style={{ fontSize: 12 }}>
-                    {m.version ?? m.fileName}
+                    {m.version ?? plain(m.fileName)}
                     {m.dependsOn?.length ? ` · needs ${m.dependsOn.map(nameOf).join(', ')}` : ''}
                     {needed.length ? ` · required by ${needed.join(', ')}` : ''}
                     {!m.projectId ? ' · not from Modrinth' : ''}
@@ -1039,7 +1131,9 @@ function Installed({ inst, type, open, onAdd }: { inst: Instance; type: ContentT
                   on={m.enabled}
                   onChange={(v) => {
                     if (!v && needed.length) notify('info', `${needed.join(', ')} need${needed.length === 1 ? 's' : ''} ${m.name}`, 'They may not load while it is disabled.')
-                    void run(() => api.setContentEnabled(inst.id, m.fileName, v, type))
+                    // the switch moves at once; the list behind it follows
+                    setList((l) => l?.map((x) => (x.fileName === m.fileName ? { ...x, enabled: v } : v && type === 'shader' ? { ...x, enabled: false } : x)))
+                    void run(() => api.setContentEnabled(inst.id, m.fileName, v, type)).then(() => load(false))
                   }}
                 />
                 <button
