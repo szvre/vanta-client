@@ -17,12 +17,12 @@ import { gameListens, pushToGames } from './bridge/events'
 import { startSocial } from './social'
 import { spawn } from 'child_process'
 import { appendFileSync, existsSync, readdirSync, renameSync, rmSync } from 'fs'
-import { constants, setPriority } from 'os'
-import { setBackgroundQuiet } from './performance/quiet'
+import { constants, setPriority, totalmem } from 'os'
+import { setBackgroundQuiet, setHeavyQuiet } from './performance/quiet'
 import type { PerformanceProfileId } from '@shared/types'
-import { profileJvmArgs, profileUsesHighPriority } from './performance/profiles'
+import { profileJvmArgs, profileUsesHighPriority, startMemory } from './performance/profiles'
 import { join } from 'path'
-import { overrideDataRoot, paths } from './core/paths'
+import { overrideDataRoot, paths, resourcePath } from './core/paths'
 import { initLog } from './core/log'
 import type { Loader } from '@shared/types'
 import { createInstanceRecord, gameDir, getInstance, listInstances } from './instances/store'
@@ -100,7 +100,8 @@ async function boot(loader: Loader, mc: string, ingame = false) {
     resolution: process.env['VANTA_SELFTEST_MODE'] === 'menus' ? { width: 1920, height: 1080, fullscreen: false } : { width: 960, height: 540, fullscreen: false },
     launcherName: 'vanta-client',
     launcherVersion: app.getVersion(),
-    loggingArg: loggingArgument(v, paths.assets())
+    loggingArg: loggingArgument(v, paths.assets()),
+    startJar: (v.javaVersion?.majorVersion ?? 21) >= 17 ? resourcePath('start', 'vanta-start.jar') : undefined
   })
   say(`starting ${inst.launchId} with ${java}`)
   const proc = spawn(java, args, { cwd: gdir, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, VANTA_BRIDGE_TOKEN: bridge.token } })
@@ -283,12 +284,14 @@ async function bench(name: string) {
     classpath,
     auth: { name: 'VantaBench', uuid: 'f3e16076c23a379ca03601bca2e2bddc', accessToken: '0', userType: 'msa' },
     memoryMb: Number(env['VANTA_BENCH_MEM'] ?? inst.memoryMb ?? 4096),
+    startMb: profile === 'none' ? undefined : startMemory(Number(env['VANTA_BENCH_MEM'] ?? inst.memoryMb ?? 4096), totalmem() / 1048576),
     extraJvm: extra,
     resolution: { width: 1600, height: 900, fullscreen: false },
     launcherName: 'vanta-client',
     launcherVersion: app.getVersion(),
     loggingArg: loggingArgument(v, paths.assets()),
-    quickPlayServer: env['VANTA_BENCH_QUICKPLAY'] || undefined
+    quickPlayServer: env['VANTA_BENCH_QUICKPLAY'] || undefined,
+    startJar: env['VANTA_BENCH_START'] === 'off' ? undefined : resourcePath('start', 'vanta-start.jar')
   })
   say(`bench ${name}: vanta ${env['VANTA_BENCH_VANTA'] ?? 'on'}, profile ${profile}, hud ${env['VANTA_BENCH_HUD'] ?? '(as saved)'}`)
   const proc = spawn(java, args, { cwd: gdir, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, VANTA_BRIDGE_TOKEN: bridgeEnv().token } })
@@ -302,6 +305,8 @@ async function bench(name: string) {
   // VANTA_BENCH_QUIET=1: other programs get a lower priority while it runs, as in a real launch
   const quiet = env['VANTA_BENCH_QUIET'] === '1'
   if (quiet) void setBackgroundQuiet(true, true)
+  const heavy = env['VANTA_BENCH_HEAVY'] === '1'
+  if (heavy) void setHeavyQuiet(true, true)
   const result = await new Promise<string>((resolve) => {
     let buf = ''
     const timer = setTimeout(() => resolve('TIMEOUT'), Number(env['VANTA_BENCH_LIMIT'] ?? 600) * 1000)
@@ -327,6 +332,7 @@ async function bench(name: string) {
     proc.on('exit', (code) => { clearTimeout(timer); resolve(`EXITED ${code}`) })
   })
   if (quiet) await setBackgroundQuiet(false, true)
+  if (heavy) await setHeavyQuiet(false, true)
   await new Promise((r) => setTimeout(r, 6000))
   try { proc.kill() } catch { /* gone */ }
   for (const f of readdirSync(modsDir)) if (/^vantabench-.*\.jar$/.test(f)) rmSync(join(modsDir, f))

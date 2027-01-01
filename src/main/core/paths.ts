@@ -78,6 +78,6 @@ export function resourcePath(...parts: string[]): string {
   if (app.isPackaged) return join(process.resourcesPath, ...parts)
   // dev: repository root
   const repo = join(app.getAppPath())
-  if (parts[0] === 'mod') return join(repo, 'mod', 'dist', ...parts.slice(1))
+  if (parts[0] === 'mod' || parts[0] === 'start') return join(repo, parts[0], 'dist', ...parts.slice(1))
   return join(repo, ...parts)
 }

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronRight, Copy, File, Folder, FolderOpen, Globe, Plus, Play, Server, Square, Trash2, Users } from 'lucide-react'
+import { Check, ChevronRight, Copy, File, FileDown, Folder, FolderOpen, Globe, Plus, Play, RotateCw, Server, Square, Trash2, Users } from 'lucide-react'
 import type { HostedFile, HostedServer, HostedState, P2PState, ServerSoftware } from '@shared/types'
 import { api, on } from '../lib/api'
 import { useStore } from '../lib/store'
 import { useKept } from '../lib/kept'
+import { useFileDrop } from '../lib/drop'
 import { cls } from '../lib/format'
 import { Confirm, Empty, Modal, Notice, Seg, Slider, Toggle } from '../components/ui'
 
@@ -105,7 +106,7 @@ function JoinBox() {
   useEffect(() => {
     if (found) setInst(match.find((i) => i.id === selectedId)?.id ?? match[0]?.id ?? '')
   }, [found])
-  const look = async () => {
+  const look = async (code: string) => {
     setBusy(true)
     try {
       setFound(await api.p2pLookup(code))
@@ -129,12 +130,14 @@ function JoinBox() {
           value={code}
           maxLength={8}
           onChange={(e) => {
-            setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+            const next = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')
+            setCode(next)
             setFound(undefined)
+            if (next.length === 6 && next !== code) void look(next) // a whole code: no need to press Find
           }}
-          onKeyDown={(e) => e.key === 'Enter' && code.length >= 6 && void look()}
+          onKeyDown={(e) => e.key === 'Enter' && code.length >= 6 && !busy && !found && void look(code)}
         />
-        <button className="btn" disabled={code.length < 6 || busy} onClick={() => void look()}>
+        <button className="btn" disabled={code.length < 6 || busy} onClick={() => void look(code)}>
           {busy && !found ? <span className="spinner" /> : null} Find
         </button>
       </div>
@@ -199,8 +202,32 @@ export function Servers() {
   }, [reload])
 
   const server = servers?.find((s) => s.id === sel)
+  const { notify } = useStore()
+  const kind = server?.software === 'fabric' ? 'mods' : 'plugins'
+  const drop = useFileDrop(!!server, async (paths) => {
+    if (!server) return
+    try {
+      const r = await api.hostAddFiles(server.id, paths)
+      if (r.added.length)
+        notify('success', r.added.length === 1 ? `${r.added[0].name} added` : `${r.added.map((a) => a.name).join(', ')} added`, r.restart ? 'Restart the server to load it.' : `In the ${kind} folder of ${server.name}`)
+      for (const f of r.failed.slice(0, 4)) notify('error', `${f.file} was not added`, f.why[0].toUpperCase() + f.why.slice(1) + '.')
+      if (r.failed.length > 4) notify('error', `${r.failed.length - 4} more files were not added`)
+    } catch (err) {
+      notify('error', 'Could not add the files', (err as Error).message)
+    }
+  })
 
   return (
+    <div className="drop-area" {...drop.on}>
+    {drop.over && server && (
+      <div className="drop-cover">
+        <div>
+          <FileDown size={34} />
+          <b>Drop to add to {server.name}</b>
+          <span>{server.software === 'vanilla' ? 'A Vanilla server has no plugins or mods' : server.software === 'fabric' ? 'Fabric mods (.jar) go into its mods folder' : 'Plugins (.jar) go into its plugins folder'}</span>
+        </div>
+      </div>
+    )}
     <div className="page">
       <div className="page-head">
         <div className="grow">
@@ -241,6 +268,7 @@ export function Servers() {
         </>
       )}
     </div>
+    </div>
   )
 }
 
@@ -271,6 +299,12 @@ function Dashboard({ server, st, reload }: { server: HostedServer; st: HostedSta
             {SOFTWARE.find((s) => s.v === server.software)?.label} {server.mcVersion} · {(server.memoryMb / 1024).toFixed(1)} GB RAM · port {server.port}
           </div>
         </div>
+        <div className="host-acts">
+        {(st.status === 'running' || st.status === 'stopping') && (
+          <button className="btn host-restart" title="Saves the world, stops the server and starts it again" disabled={st.status === 'stopping'} onClick={() => run(() => api.hostRestart(server.id))}>
+            <RotateCw size={15} /> Restart
+          </button>
+        )}
         {live || st.status === 'stopping' ? (
           <button className="play-btn stop small" disabled={st.status === 'stopping' || st.status === 'installing'} onClick={() => run(() => api.hostStop(server.id))}>
             {busy ? <span className="spinner" /> : <Square size={15} fill="currentColor" />} {st.status === 'stopping' ? 'STOPPING…' : 'STOP'}
@@ -298,6 +332,7 @@ function Dashboard({ server, st, reload }: { server: HostedServer; st: HostedSta
         >
           <Trash2 size={17} />
         </button>
+        </div>
       </div>
       {st.error && <Notice kind="bad">{st.error}</Notice>}
 

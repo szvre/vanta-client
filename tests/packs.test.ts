@@ -91,3 +91,18 @@ describe('shaders', () => {
     expect(await on('shader')).toEqual([])
   })
 })
+
+describe('fast clicks on a switch', () => {
+  it('end the way the last click left it', async () => {
+    const dir = mods.contentDir(inst, 'mod')
+    writeFileSync(join(dir, 'x.jar'), 'x')
+    // the list on screen may still have the old file name
+    await Promise.all([false, true, false, true, false].map((v) => mods.setEnabled(inst.id, 'x.jar', v)))
+    expect((await mods.listInstalled(inst.id)).map((m) => [m.fileName, m.enabled])).toEqual([['x.jar.disabled', false]])
+    await Promise.all([true, false].map((v) => mods.setEnabled(inst.id, 'b-1.zip', v, 'resourcepack')))
+    expect(await on('resourcepack')).not.toContain('b-1.zip')
+    await Promise.all([false, true].map((v) => mods.setEnabled(inst.id, 'b-1.zip', v, 'resourcepack')))
+    expect(await on('resourcepack')).toContain('b-1.zip')
+    await expect(mods.setEnabled(inst.id, 'gone.jar', true)).rejects.toThrow('File not found')
+  })
+})

@@ -45,3 +45,32 @@ describe('buildArgs', () => {
     expect(args.join(' ')).not.toMatch(/\$\{[a-z_]+\}/)
   })
 })
+
+describe("the player's own Java settings", () => {
+  const ctx = {
+    versionName: 'x', gameDir: 'G', assetsRoot: 'A', nativesDir: 'N', librariesDir: 'L', classpath: ['a.jar'],
+    auth: { name: 'Steve', uuid: 'u', accessToken: 'tok', userType: 'msa' as const },
+    memoryMb: 8192, startMb: 4096, launcherName: 'vanta-client', launcherVersion: '1'
+  }
+  const made = (...own: string[]): string[] => buildArgs({ id: 'x', type: 'release', mainClass: 'M', libraries: [] } as unknown as VersionJson, { ...ctx, extraJvm: ['-XX:+UseG1GC', ...own] })
+  it('replace the ones they would clash with', () => {
+    expect(made().slice(0, 3)).toEqual(['-Xmx8192M', '-Xms4096M', '-XX:+UseG1GC'])
+    expect(made('-Xmx2G').filter((a) => /^-Xm/.test(a))).toEqual(['-Xmx2G'])
+    expect(made('-Xmx2G', '-Xms1G').filter((a) => /^-Xm/.test(a))).toEqual(['-Xmx2G', '-Xms1G'])
+    expect(made('-XX:+UseZGC').filter((a) => /Use.*GC$/.test(a))).toEqual(['-XX:+UseZGC'])
+  })
+})
+
+describe('the start helper', () => {
+  const ctx = {
+    versionName: 'x', gameDir: 'G', assetsRoot: 'A', nativesDir: 'N', librariesDir: 'L', classpath: ['a.jar'],
+    auth: { name: 'Steve', uuid: 'u', accessToken: 'tok', userType: 'msa' as const },
+    memoryMb: 4096, extraJvm: [], launcherName: 'vanta-client', launcherVersion: '1', startJar: 'vanta-start.jar'
+  }
+  const made = (mainClass: string): string => buildArgs({ id: 'x', type: 'release', mainClass, libraries: [] } as unknown as VersionJson, ctx).join(' ')
+  it('is used for Fabric only', () => {
+    expect(made('net.fabricmc.loader.impl.launch.knot.KnotClient')).toMatch(/vanta-start\.jar.* com\.vantaclient\.start\.Main/)
+    expect(made('net.minecraft.client.main.Main')).not.toContain('vanta')
+    expect(made('cpw.mods.bootstraplauncher.BootstrapLauncher')).not.toContain('vanta-start')
+  })
+})

@@ -210,7 +210,7 @@ export function Home() {
           icon={<Plus size={22} />}
           color="accent"
           title="Add mods"
-          sub={selected.loader === 'vanilla' ? 'Needs a modded instance' : 'Browse Modrinth'}
+          sub={selected.loader === 'vanilla' ? 'Modded only' : 'Browse mods'}
           disabled={selected.loader === 'vanilla'}
           onClick={() => go('mods', { modsTab: 'browse' })}
         />

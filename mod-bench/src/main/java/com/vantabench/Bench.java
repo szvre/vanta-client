@@ -204,7 +204,7 @@ public final class Bench implements ClientModInitializer {
 	private static final java.util.List<java.util.Map<String, Integer>> moodBusy = new java.util.ArrayList<>();
 	static { for (int i = 0; i < MOODS.length; i++) { moodMs.add(new java.util.ArrayList<>()); moodBusy.add(new java.util.concurrent.ConcurrentHashMap<>()); } }
 
-	private static boolean turning() { return mood >= 0 && mood < MOODS.length && MOODS[mood].startsWith("w-") || mood < 0 || mood >= MOODS.length || MOODS[mood].startsWith("turn"); }
+	private static boolean turning() { return mood >= 0 && mood < MOODS.length && MOODS[mood].startsWith("w-") || mood < 0 || mood >= MOODS.length || MOODS[mood].startsWith("turn") || MOODS[mood].startsWith("walkturn"); }
 
 	private static void moods(Minecraft mc, long now) {
 		if (MOODS.length == 0 || measureStart == 0 || mood >= MOODS.length) return;
@@ -242,6 +242,15 @@ public final class Bench implements ClientModInitializer {
 			moodType = now;
 			mc.player.connection.sendCommand("tp @s ~2.5 110 ~2.5");
 		}
+		if (MOODS[mood].startsWith("swim") && mc.player != null) swim(mc, now);
+		boolean walk = MOODS[mood].startsWith("walk");
+		if (walk != mc.options.keyUp.isDown()) mc.options.keyUp.setDown(walk);
+		if (walk && mc.player != null) { mc.player.getAbilities().flying = false; mc.options.keyJump.setDown(mc.player.horizontalCollision); }
+		if (mc.player != null) { // how evenly things move: the time the picture shows against the clock
+			double shows = (mc.player.tickCount + (double) mc.getDeltaTracker().getGameTimeDeltaPartialTick(false)) * 50, clock = now / 1e6;
+			if (lastShows != 0) steps.get(mood).add(Math.abs((shows - lastShows) - (clock - lastClock)));
+			lastShows = shows; lastClock = clock;
+		}
 		if (MOODS[mood].startsWith("type") && now - moodType > 120_000_000L && mc.screen != null) {
 			moodType = now;
 			mc.screen.charTyped(new net.minecraft.client.input.CharacterEvent('a' + (int) (now / 1000 % 26), 0));
@@ -256,6 +265,38 @@ public final class Bench implements ClientModInitializer {
 		if ((now - moodStart) / 1e9 > 1.5 && mc.isWindowActive() && org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(mc.getWindow().handle(), org.lwjgl.glfw.GLFW.GLFW_ICONIFIED) == 0) moodMs.get(mood).add((now - lastFrame) / 1e6);
 	}
 
+	private static double[] pool;
+	private static long swimAt;
+	private static boolean under;
+
+	/** A tower of water: swims up, comes out at the top, stops for a moment, down again. */
+	private static void swim(Minecraft mc, long now) {
+		var c = mc.player.connection;
+		if (pool == null) {
+			pool = new double[]{Math.floor(mc.player.getX()) + 0.5, 90, Math.floor(mc.player.getZ()) + 0.5};
+			int x = (int) Math.floor(pool[0]), z = (int) Math.floor(pool[2]);
+			c.sendCommand("gamemode creative @s");
+			c.sendCommand("fill " + (x - 2) + " 97 " + (z - 2) + " " + (x + 2) + " 104 " + (z + 2) + " glass");
+			c.sendCommand("fill " + (x - 1) + " 98 " + (z - 1) + " " + (x + 1) + " 104 " + (z + 1) + " water");
+			swimAt = now + 800_000_000L;
+		}
+		if (now < swimAt) return;
+		mc.player.getAbilities().flying = false;
+		if (!under) {
+			under = true;
+			swimAt = now + 2_000_000_000L;
+			c.sendCommand("tp @s " + pool[0] + " 98 " + pool[2]);
+			return;
+		}
+		LOG.info("Vanta bench: out of the water, was under: {}", mc.player.isUnderWater());
+		c.sendCommand("tp @s " + pool[0] + " 106 " + pool[2]);
+		under = false;
+		swimAt = now + 1_500_000_000L;
+	}
+
+	private static double lastShows, lastClock;
+	private static final java.util.List<java.util.List<Double>> steps = new java.util.ArrayList<>();
+	static { for (int i = 0; i < MOODS.length; i++) steps.add(new java.util.ArrayList<>()); }
 	private static void moodWatch(Thread game) {
 		Thread t = new Thread(() -> {
 			while (mood < MOODS.length) {
@@ -293,6 +334,8 @@ public final class Bench implements ClientModInitializer {
 			r.addProperty("p999", Math.round(a[(int) (a.length * 0.999)] * 100) / 100.0);
 			r.addProperty("over8ms", Arrays.stream(a).filter(v -> v > 8.4).count());
 			r.addProperty("worstMs", Math.round(a[a.length - 1] * 10) / 10.0);
+			double[] st = steps.get(i).stream().mapToDouble(d -> d).sorted().toArray();
+			if (st.length > 100) r.addProperty("uneven", Math.round(st[st.length / 2] * 1000) / 1000.0 + "/" + Math.round(st[(int) (st.length * 0.95)] * 1000) / 1000.0);
 			JsonArray busy = new JsonArray();
 			int total = moodBusy.get(i).values().stream().mapToInt(x -> x).sum();
 			moodBusy.get(i).entrySet().stream().sorted((x, y) -> y.getValue() - x.getValue()).limit(12).forEach(e -> busy.add(100 * e.getValue() / Math.max(1, total) + "% " + e.getKey()));

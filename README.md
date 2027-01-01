@@ -57,7 +57,7 @@ It is not affiliated with or endorsed by Mojang Studios or Microsoft.
 - **Skins**: a 3D preview, saved skin presets, and applying a skin to your own account through Mojang's skin API. The launcher and the open game show the same skins.
 - **Accounts**: switch, add or remove Microsoft accounts in the launcher, or from the account button in the game's main menu.
 - **Friends**: add friends by Minecraft username or from the server you are on, in the launcher or in game, chat, and see who is online and what they're playing.
-- **Servers**: host a Paper server on your PC with a dashboard, console and files. Friends join on your Wi-Fi, from anywhere with a Vanta join code, or through playit.gg like a normal server.
+- **Servers**: host a Paper or Fabric server on your PC with a dashboard, console and files, and drag plugins or mods onto it. Friends join on your Wi-Fi, from anywhere with a Vanta join code, or through playit.gg like a normal server.
 - **Fix and upgrade instances**: when Minecraft doesn't start, Vanta checks all mods at once and fixes what it finds, with undo. An instance can move to another Minecraft version; Vanta makes a new one and shows which mods are ready.
 - **Aim trainer** (in Settings): a 3D trainer in the launcher with seven orb movements, using your own Minecraft sensitivity and field of view.
 - **Bedrock Edition**: launches the official Minecraft for Windows, with a Right Shift HUD overlay (FPS, CPS, keystrokes, ping and more) that shows only while you are playing, and an optional performance boost. Bedrock itself is never modified.
@@ -106,40 +106,8 @@ Security:
 
 ## Status
 
-Version 0.3.3, in active development. Microsoft sign-in is approved for the Minecraft services APIs. The in-game client is tested on Fabric with an NVIDIA card; AMD and Intel cards are not tested yet. The other loaders were tested by booting them to the title screen: vanilla 1.21.11, NeoForge 1.21.1 and Forge 1.20.1.
+Version 0.3.7, in active development. Microsoft sign-in is approved for the Minecraft services APIs. The in-game client is tested on Fabric with an NVIDIA card; AMD and Intel cards are not tested yet. The other loaders were tested by booting them to the title screen: vanilla 1.21.11, NeoForge 1.21.1 and Forge 1.20.1.
 
 ## Legal
 
 *Minecraft* is a trademark of Mojang Studios. Vanta Client is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft. It follows the [Minecraft EULA and Usage Guidelines](https://aka.ms/mcusageguidelines).
-## Source code and licence
-
-Vanta Client is open source under the **[GNU General Public License v3.0](LICENSE)**. You can use, study, change and share it; if you share a changed version, you have to publish its source under the same licence.
-
-| Folder | What it is |
-|---|---|
-| `src/` | The launcher (Electron, TypeScript, React) |
-| `mod/` | The in-game client for Minecraft 1.21.11 (Fabric), shared by all other versions |
-| `mod-1.21.8/`, `mod-1.21.10/` | Builds for Minecraft 1.21.6 to 1.21.10 |
-| `mod-26.1/` to `mod-26.4/` | Builds for Minecraft 26.1 to 26.4.1 |
-| `mod-bench*/` | The benchmark mods used to measure performance |
-| `service/` | The friends / online service (Cloudflare Workers, or Node) |
-| `helper/` | The Wi-Fi mode helper (PowerShell) |
-| `tests/` | Launcher tests (Vitest) |
-
-### Building from source
-
-Needs Node.js 22+, JDK 21 and (for the Gradle build of `mod/`) Java 25.
-
-```
-npm install
-copy .env.example .env
-npm run dev          # run the launcher
-npm test             # run the tests
-npm run dist         # build the Windows installer into release/
-```
-
-Build the in-game client with `./gradlew build dist` in `mod/` (and `./gradlew dist` in each of the other `mod-` version folders); the jars go into `mod/dist/` and are bundled by `npm run dist`.
-
-If you publish your own build, register your own Azure app for Microsoft sign-in (see `docs/SETUP.md`) instead of reusing Vanta's.
-
-Vanta Client is not affiliated with Mojang or Microsoft. Minecraft is a trademark of Mojang Synergies AB.

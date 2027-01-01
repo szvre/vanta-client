@@ -1,5 +1,7 @@
 import { app } from 'electron'
-import { constants, setPriority } from 'os'
+import { spawn } from 'child_process'
+import { constants, getPriority, setPriority } from 'os'
+import { createInterface } from 'readline'
 import { logger } from '../core/log'
 
 const log = logger('quiet')
@@ -100,4 +102,81 @@ export async function setBackgroundQuiet(on: boolean, enabled: boolean): Promise
     }
   }
   log.info(`game running: ${lowered.size} background programs set to below-normal priority`)
+}
+
+// ---------------------------------------------------------------- programs that keep the processor busy
+
+/**
+ * Measured 2026-12-31 with a program that keeps 10 of 12 processor threads busy next to the game: the game drew
+ * 270 to 320 pictures a second, but only 31 reached the screen, because Windows had no time left to show them.
+ * With that program at below-normal priority all of them did (100 on a 100 Hz screen). It keeps running and
+ * gets everything the game leaves over.
+ */
+const BUSY_CORES = 0.5
+/** never slowed down, however busy: talking, recording, sound, overlays, Java (the game and its servers), Vanta */
+const NEVER = /^(discord.*|medal.*|obs\d*|streamlabs.*|nvidia.*|nvsphelper64|shadowplay.*|amdrs.*|radeon.*|teamspeak.*|ts3client.*|mumble.*|guilded.*|slack|teams|ms-teams|zoom|skype.*|spotify|voicemeeter.*|vb-audio.*|steelseries.*|lghub.*|razer.*|icue|explorer|dwm|ctfmon|textinputhost|searchhost|startmenuexperiencehost|shellexperiencehost|sihost|taskmgr|java|javaw|vanta client|minecraft.*|playit.*|system|idle|registry|memory compression)$/i
+
+/** One line of the watcher: "pid,name,cores". Null when that program is to be left alone. */
+export function busyProgram(line: string, own: ReadonlySet<number>): { pid: number; name: string; cores: number } | null {
+  const m = /^(\d+),(.+),(\d+(?:\.\d+)?)$/.exec(line.trim())
+  if (!m) return null
+  const pid = Number(m[1])
+  const cores = Number(m[3])
+  if (pid <= 4 || own.has(pid) || cores < BUSY_CORES || NEVER.test(m[2]) || WINDOWS.test(m[2])) return null
+  return { pid, name: m[2], cores }
+}
+
+/** Every 3 s: which programs used the processor. Ends by itself when Vanta is gone. */
+const WATCH = (parent: number): string =>
+  '$ErrorActionPreference="SilentlyContinue";$b=@{};$t=[Diagnostics.Stopwatch]::StartNew();' +
+  `while(Get-Process -Id ${parent}){$s=$t.Elapsed.TotalSeconds;$t.Restart();$n=@{};` +
+  'foreach($p in [Diagnostics.Process]::GetProcesses()){$c=$null;try{$c=$p.TotalProcessorTime.TotalSeconds}catch{};if($c -ne $null){$n[$p.Id]=$c;' +
+  `if($b.ContainsKey($p.Id) -and $s -gt 1){$u=($c-$b[$p.Id])/$s;if($u -ge ${BUSY_CORES}){[Console]::Out.WriteLine(("{0},{1},{2}" -f $p.Id,$p.ProcessName,$u.ToString("0.0",[Globalization.CultureInfo]::InvariantCulture)))}}};$p.Dispose()};` +
+  '$b=$n;Start-Sleep -Seconds 3}'
+
+const calmed = new Map<number, string>()
+let watcher: import('child_process').ChildProcess | null = null
+
+/** While a game runs, programs that keep the processor busy make way for it. Everything goes back afterwards. */
+export async function setHeavyQuiet(on: boolean, enabled: boolean): Promise<void> {
+  if (process.platform !== 'win32') return
+  if (!on || !enabled) {
+    watcher?.kill()
+    watcher = null
+    for (const pid of calmed.keys()) {
+      try {
+        if (getPriority(pid) === constants.priority.PRIORITY_BELOW_NORMAL) setPriority(pid, constants.priority.PRIORITY_NORMAL)
+      } catch {
+        /* closed meanwhile */
+      }
+    }
+    if (calmed.size > 0) log.info(`busy programs back to normal priority (${calmed.size})`)
+    calmed.clear()
+    return
+  }
+  if (watcher) return
+  const w = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WATCH(process.pid)], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
+  watcher = w
+  w.on('error', () => watcher === w && (watcher = null))
+  w.on('exit', () => watcher === w && (watcher = null))
+  if (w.pid) {
+    try {
+      setPriority(w.pid, constants.priority.PRIORITY_BELOW_NORMAL)
+    } catch {
+      /* not fatal */
+    }
+  }
+  createInterface({ input: w.stdout! }).on('line', (line) => {
+    if (watcher !== w) return
+    const p = busyProgram(line, new Set([...app.getAppMetrics().map((m) => m.pid), w.pid ?? 0]))
+    if (!p) return
+    try {
+      if (getPriority(p.pid) !== constants.priority.PRIORITY_NORMAL) return
+      setPriority(p.pid, constants.priority.PRIORITY_BELOW_NORMAL)
+      calmed.set(p.pid, p.name)
+      log.info(`${p.name} keeps ${p.cores} processor threads busy: the game goes first now`)
+    } catch {
+      /* another user's program or a protected one: left alone */
+    }
+  })
 }

@@ -1,7 +1,5 @@
-import { useState } from 'react'
 import { Gauge } from 'lucide-react'
 import type { InstalledMod, Instance } from '@shared/types'
-import { api } from '../lib/api'
 import { useStore } from '../lib/store'
 import { Toggle } from './ui'
 
@@ -18,17 +16,14 @@ const HEAVY: { match: RegExp; name: string; what: string; gain: number }[] = [
   { match: /^naturalmotionblur/i, name: 'Natural Motion Blur', what: 'blur when you turn', gain: 16 }
 ]
 
-export function FpsCheck({ inst, list }: { inst: Instance; list: InstalledMod[] }) {
-  const { run, sessions, settings, saveSettings } = useStore()
-  const [busy, setBusy] = useState(false)
+export function FpsCheck({ inst, list, setOn }: { inst: Instance; list: InstalledMod[]; setOn: (m: InstalledMod, v: boolean) => void }) {
+  const { sessions, settings, saveSettings } = useStore()
   const found = HEAVY.map((h) => ({ ...h, files: list.filter((m) => h.match.test(m.fileName)) })).filter((h) => h.files.length)
   if (!found.length || settings?.fpsTips === false) return null
   const on = found.filter((h) => h.files.some((f) => f.enabled))
   const playing = !!sessions[inst.id] && ['running', 'preparing', 'launching'].includes(sessions[inst.id].status)
-  const set = async (files: InstalledMod[], v: boolean) => {
-    setBusy(true)
-    for (const f of files) if (f.enabled !== v) await run(() => api.setContentEnabled(inst.id, f.fileName, v, 'mod')).catch(() => undefined)
-    setBusy(false)
+  const set = (files: InstalledMod[], v: boolean): void => {
+    for (const f of files) if (f.enabled !== v) setOn(f, v)
   }
   return (
     <div className="card fps-check">
@@ -41,7 +36,7 @@ export function FpsCheck({ inst, list }: { inst: Instance; list: InstalledMod[] 
         <button className="btn ghost sm" title="You can bring this back in Settings, Performance" onClick={() => void saveSettings({ fpsTips: false })}>
           Hide
         </button>
-        <button className="btn sm" disabled={busy || playing} onClick={() => void set(found.flatMap((h) => h.files), on.length === 0)}>
+        <button className="btn sm" disabled={playing} onClick={() => set(found.flatMap((h) => h.files), on.length === 0)}>
           {on.length ? 'All off' : 'All on'}
         </button>
       </div>
@@ -54,8 +49,8 @@ export function FpsCheck({ inst, list }: { inst: Instance; list: InstalledMod[] 
               <span className="chip" title="Measured in singleplayer by leaving out this mod in a pack with 119 mods. Yours can differ.">
                 about +{h.gain}% FPS without
               </span>
-              <span style={busy || playing ? { pointerEvents: 'none', opacity: 0.5 } : undefined}>
-                <Toggle on={h.files.some((f) => f.enabled)} onChange={(v) => void set(h.files, v)} />
+              <span style={playing ? { pointerEvents: 'none', opacity: 0.5 } : undefined}>
+                <Toggle on={h.files.some((f) => f.enabled)} onChange={(v) => set(h.files, v)} />
               </span>
             </div>
           ))}

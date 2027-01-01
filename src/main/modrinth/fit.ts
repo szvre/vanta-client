@@ -1,4 +1,6 @@
-import { existsSync, readdirSync, renameSync } from 'fs'
+import { createHash } from 'crypto'
+import { app } from 'electron'
+import { existsSync, readdirSync, renameSync, statSync } from 'fs'
 import { join } from 'path'
 import type { InstalledMod, Instance, ModrinthVersion } from '@shared/types'
 import { emit } from '../core/events'
@@ -107,6 +109,31 @@ export function fitMods(id: string, say: (line: string) => void = () => {}): Pro
   const p = (busy.get(id) ?? Promise.resolve()).then(() => run(id, say)).catch((e) => say(inUse(e) ? LATER : `Mods not checked: ${errorText(e)}`))
   busy.set(id, p)
   return p.finally(() => busy.get(id) === p && busy.delete(id))
+}
+
+/** What the check depends on: the game's version, this Vanta, and the files in the mods folder. */
+function print(inst: Instance): string {
+  const dir = contentDir(inst, 'mod')
+  const files = readdirSync(dir).filter((f) => /\.jar(\.disabled)?$/.test(f)).sort()
+  return hash([app.getVersion(), inst.mcVersion, inst.loader, inst.loaderVersion, inst.setAside, inst.defaultMods, files.map((f) => { const s = statSync(join(dir, f)); return [f, s.size, s.mtimeMs] })])
+}
+const hash = (x: unknown): string => createHash('sha1').update(JSON.stringify(x)).digest('hex')
+
+/** Before a start: the same check, left out while nothing has changed since it last had nothing to say. */
+export async function fitIfChanged(id: string, say: (line: string) => void): Promise<void> {
+  if (getInstance(id).loader !== 'fabric') return
+  try {
+    if (getInstance(id).fitted === print(getInstance(id))) return
+  } catch {
+    /* no mods folder yet */
+  }
+  let said = false
+  await fitMods(id, (l) => { said = true; say(l) })
+  try {
+    if (!said) saveInstance({ ...getInstance(id), fitted: print(getInstance(id)) })
+  } catch {
+    /* checked again next time */
+  }
 }
 
 async function run(id: string, say: (line: string) => void): Promise<void> {

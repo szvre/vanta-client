@@ -242,6 +242,9 @@ async function readSession(id: string): Promise<Session> {
 let lastSync = 0
 let syncing: Promise<void> | undefined
 
+/** Were the names and skins read a short while ago (or are being read now)? */
+export const profilesFresh = (ageMs: number): boolean => !syncing && Date.now() - lastSync < ageMs
+
 /**
  * Brings every account's name, skin and capes up to date with Microsoft (a changed username
  * shows without signing in again). Runs when Vanta opens and when its window gets focus.

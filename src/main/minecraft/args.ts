@@ -19,8 +19,12 @@ export interface LaunchContext {
   launcherVersion: string
   loggingArg?: string
   clientId?: string
+  /** memory taken at the start; Java grows from there */
+  startMb?: number
   /** "host" or "host:port": join this server once the game has loaded */
   quickPlayServer?: string
+  /** Vanta's start helper (vanta-start.jar), for Fabric */
+  startJar?: string
 }
 
 /** Splits a user-typed argument string, honouring double quotes. */
@@ -45,6 +49,7 @@ function expand(args: Arg[], features: Features): string[] {
 /** Builds the full java command line (everything after the java executable). */
 export function buildArgs(v: VersionJson, ctx: LaunchContext): string[] {
   const sep = process.platform === 'win32' ? ';' : ':'
+  const helped = !!ctx.startJar && v.mainClass === 'net.fabricmc.loader.impl.launch.knot.KnotClient'
   const features: Features = { has_custom_resolution: !!ctx.resolution && !ctx.resolution.fullscreen, is_quick_play_multiplayer: !!ctx.quickPlayServer }
   const vars: Record<string, string> = {
     auth_player_name: ctx.auth.name,
@@ -66,7 +71,7 @@ export function buildArgs(v: VersionJson, ctx: LaunchContext): string[] {
     natives_directory: ctx.nativesDir,
     launcher_name: ctx.launcherName,
     launcher_version: ctx.launcherVersion,
-    classpath: ctx.classpath.join(sep),
+    classpath: (helped ? [...ctx.classpath, ctx.startJar!] : ctx.classpath).join(sep),
     classpath_separator: sep,
     library_directory: ctx.librariesDir,
     primary_jar_name: `${ctx.versionName}.jar`,
@@ -74,7 +79,7 @@ export function buildArgs(v: VersionJson, ctx: LaunchContext): string[] {
   }
   const sub = (s: string) => s.replace(/\$\{([a-zA-Z_]+)\}/g, (m, k: string) => (k in vars ? vars[k] : m))
 
-  const jvm: string[] = [`-Xmx${ctx.memoryMb}M`, `-Xms${Math.min(ctx.memoryMb, 1024)}M`, ...ctx.extraJvm]
+  const jvm: string[] = [`-Xmx${ctx.memoryMb}M`, `-Xms${ctx.startMb ?? Math.min(ctx.memoryMb, 1024)}M`, ...ctx.extraJvm]
   if (ctx.loggingArg) jvm.push(ctx.loggingArg)
   if (v.arguments?.jvm) jvm.push(...expand(v.arguments.jvm, features).map(sub))
   else jvm.push(sub('-Djava.library.path=${natives_directory}'), '-cp', vars.classpath)
@@ -95,10 +100,12 @@ export function buildArgs(v: VersionJson, ctx: LaunchContext): string[] {
   if (ctx.resolution?.fullscreen) game.push('--fullscreen')
   if (ctx.extraGame) game.push(...ctx.extraGame)
 
-  // never let the same -Xmx appear twice from user args: keep the user's if given
-  const userXmx = ctx.extraJvm.some((a) => a.startsWith('-Xmx'))
-  const finalJvm = userXmx ? jvm.filter((a, i) => !(i === 0 && a.startsWith('-Xmx'))) : jvm
-  return [...finalJvm, v.mainClass, ...game]
+  // the player's own memory limit replaces Vanta's, and the start size goes with it: Java refuses one above the limit
+  const userXmx = ctx.extraJvm.some((a) => a.startsWith('-Xmx') || a.startsWith('-XX:MaxHeapSize='))
+  // Java refuses two garbage collectors at once: the player's own choice wins
+  const ownGc = ctx.extraJvm.some((a) => /^-XX:\+Use(Z|Shenandoah|Parallel|ParallelOld|Serial|ConcMarkSweep|Epsilon)GC$/.test(a))
+  const finalJvm = jvm.filter((a, i) => !(userXmx && i < 2) && !(ownGc && a === '-XX:+UseG1GC'))
+  return [...finalJvm, helped ? 'com.vantaclient.start.Main' : v.mainClass, ...game]
 }
 
 export function loggingArgument(v: VersionJson, assetsRoot: string): string | undefined {

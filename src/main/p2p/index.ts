@@ -297,10 +297,10 @@ function redial(j: Joined): void {
 }
 
 /**
- * Connects to the host behind a code and makes sure their Minecraft server answers through the
- * connection. Returns a local address ("127.0.0.1:port") for the game.
+ * Connects to the host behind a code. Returns a local address ("127.0.0.1:port") for the game at once;
+ * `ready` settles when their Minecraft server answers through the connection, or can't be reached.
  */
-export async function join(code: string): Promise<string> {
+export async function join(code: string): Promise<{ address: string; ready: Promise<void> }> {
   await leave()
   const c = cleanCode(code)
   // your own server: there is nothing to connect, Minecraft can go straight to it
@@ -308,9 +308,8 @@ export async function join(code: string): Promise<string> {
     const address = `127.0.0.1:${hosting.port}`
     ownJoin = true
     publish({ joined: { code: c, address, state: 'connected' } })
-    return address
+    return { address, ready: Promise.resolve() }
   }
-  await lookup(c)
   await ensureWorker()
   const j: Joined = { sid: randomUUID(), code: c, server: createServer(), localPort: 0, sockets: new Map(), pending: new Map(), waiting: new Set(), state: 'connecting', n: 0 }
   joined = j
@@ -342,6 +341,10 @@ export async function join(code: string): Promise<string> {
   j.localPort = typeof addr === 'object' && addr ? addr.port : 0
   const address = `127.0.0.1:${j.localPort}`
   publish({ joined: { code: c, address, state: 'connecting' } })
+  return { address, ready: reach(j, address) }
+}
+
+async function reach(j: Joined, address: string): Promise<void> {
   if (!(await dial(j, 3))) {
     if (joined !== j) throw new Error('Cancelled')
     await leave()
@@ -357,8 +360,7 @@ export async function join(code: string): Promise<string> {
     await leave()
     throw new Error("Reached your friend's PC, but their Minecraft server didn't answer. Ask them to check that it is running, then try again.")
   }
-  log.info(`join ${c}: server answers (${st.version ?? 'unknown version'}) at ${address}`)
-  return address
+  log.info(`join ${j.code}: server answers (${st.version ?? 'unknown version'}) at ${address}`)
 }
 
 /** The launcher's window closed: the hidden one must not keep Vanta running when nobody needs it. */

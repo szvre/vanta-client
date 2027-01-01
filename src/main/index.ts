@@ -11,10 +11,11 @@ import { gameSessions } from './minecraft/launch'
 import { writeMenuDesign } from './settings'
 import * as hosting from './hosting'
 import { closeIdleWorker } from './p2p'
-import { setBackgroundQuiet } from './performance/quiet'
+import { setBackgroundQuiet, setHeavyQuiet } from './performance/quiet'
 import { devServer, guardWindows, setMainWindow } from './core/windows'
 import { syncBedrockHud } from './bedrock/overlay'
 import { syncProfiles } from './auth/accounts'
+import { makeClassArchives } from './java/runtime'
 import { watchPresets } from './skins'
 
 const log = logger('app')
@@ -187,12 +188,14 @@ function start(): void {
   void startBridge()
   watchPresets()
   void syncProfiles()
+  setTimeout(() => void makeClassArchives(), 8000)
   createWindow()
   createTray()
 }
 
 app.on('before-quit', (e) => {
   quitting = true
+  void setHeavyQuiet(false, true)
   void setBackgroundQuiet(false, true) // Vanta can't put the other programs' priority back later
   // hosted servers save their worlds before Vanta quits
   if (hosting.anyRunning()) {

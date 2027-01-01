@@ -66,20 +66,17 @@ async function run(id: string, say: (line: string) => void, stopped: () => void,
     if (!cur.defaultMods && cur.perfModsOffered && have.length >= 3) for (const r of recs) done.add(r.projectId)
     for (const r of have) done.add(r.projectId)
     const added: string[] = []
-    let later = false // something to look at again tomorrow
     let failed = false // something that went wrong now: try again at the next start
     for (const [n, r] of recs.entries()) {
       if (done.has(r.projectId)) continue
       stopped()
       if (!r.available) {
-        later = true
         continue
       }
       step(r.title, n, recs.length)
       try {
         const plan = await planInstall(id, r.projectId, undefined, 'mod')
         if (plan.problems.length || plan.conflicts.length) {
-          later = true
           say(`${r.title} left out: ${plan.problems[0] ?? plan.conflicts[0]}`)
           continue
         }
@@ -91,7 +88,7 @@ async function run(id: string, say: (line: string) => void, stopped: () => void,
         say(`${r.title} not installed: ${errorText(e)}`)
       }
     }
-    patch(id, { defaultMods: [...done], perfModsOffered: true, defaultModsNext: failed ? undefined : later ? now + DAY : undefined })
+    patch(id, { defaultMods: [...done], perfModsOffered: true, defaultModsNext: failed ? undefined : now + DAY })
     if (added.length) {
       say(`Added speed mods: ${added.join(', ')}`)
       log.info(`${id}: added ${added.join(', ')}`)

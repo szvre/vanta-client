@@ -1,9 +1,10 @@
-import { mkdtempSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => import('./electron-mock'))
 import { lookInside, unfit } from '../src/main/modrinth/dropped'
+import { addToServer, lookIntoJar, unfitForServer } from '../src/main/hosting/dropped'
 import { isStepForward } from '../src/main/modrinth/fit'
 import type { Instance, ModrinthVersion } from '../src/shared/types'
 
@@ -80,5 +81,42 @@ describe('files dragged into the window', () => {
     expect(isStepForward(v('2026-02-01'), v('2026-01-01'), fabric, 'mod')).toBe(false)
     expect(isStepForward(v('2026-01-01'), v('2026-02-01', 'beta'), fabric, 'mod')).toBe(false)
     expect(isStepForward(v('2026-02-01', 'release', '1.21.9'), v('2026-01-01'), fabric, 'mod')).toBe(true)
+  })
+})
+
+describe('plugins and mods dragged onto a server', () => {
+  it('knows plugins from mods, and which server takes which', async () => {
+    const plugin = await lookIntoJar(file('p1.jar', { 'plugin.yml': "version: 1\nname: 'EssentialsX' # the name\nmain: a.B\n" }))
+    expect(plugin.plugin).toBe('EssentialsX')
+    expect(unfitForServer(plugin, 'paper')).toBeUndefined()
+    expect(unfitForServer(plugin, 'fabric')).toMatch(/only loads mods/)
+    expect(unfitForServer(plugin, 'vanilla')).toMatch(/Paper server/)
+    const mod = await lookIntoJar(file('m1.jar', { 'fabric.mod.json': '{"id":"lithium","name":"Lithium","depends":{"fabric-api":"*"}}' }))
+    expect(mod).toMatchObject({ mod: 'lithium', title: 'Lithium', needs: ['fabric-api'] })
+    expect(unfitForServer(mod, 'paper')).toMatch(/only loads plugins/)
+    expect(unfitForServer(mod, 'fabric')).toBeUndefined()
+    expect(unfitForServer(await lookIntoJar(file('m2.jar', { 'fabric.mod.json': '{"id":"zoom","environment":"client"}' })), 'fabric')).toMatch(/only works in the game/)
+    expect(unfitForServer(await lookIntoJar(file('b.jar', { 'bungee.yml': 'name: x' })), 'paper')).toMatch(/BungeeCord/)
+  })
+  it('puts a plugin into plugins, and a newer one for a running server into update', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vanta-srv-'))
+    const s = { name: 'My server', software: 'paper' as const, mcVersion: '1.21.11' }
+    const one = await addToServer(dir, s, false, [file('Homes-1.0.jar', { 'plugin.yml': 'name: Homes' }), file('notes.txt', {})])
+    expect(one.added).toEqual([{ name: 'Homes', file: 'Homes-1.0.jar', replaced: false }])
+    expect(one.failed[0].why).toMatch(/only .jar/)
+    expect(one.restart).toBe(false)
+    const two = await addToServer(dir, s, true, [file('Homes-2.0.jar', { 'plugin.yml': 'name: Homes' })])
+    expect(two).toMatchObject({ restart: true, added: [{ replaced: true }] })
+    expect(readdirSync(join(dir, 'plugins')).sort()).toEqual(['Homes-1.0.jar', 'update'])
+    expect(existsSync(join(dir, 'plugins', 'update', 'Homes-1.0.jar'))).toBe(true)
+  })
+  it('does not touch a mod a running Fabric server uses', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vanta-srv-'))
+    mkdirSync(join(dir, 'mods'))
+    writeFileSync(join(dir, 'mods', 'old.jar'), zip({ 'fabric.mod.json': '{"id":"lithium"}' }))
+    const s = { name: 'F', software: 'fabric' as const, mcVersion: '1.21.11' }
+    const r = await addToServer(dir, s, true, [file('new.jar', { 'fabric.mod.json': '{"id":"lithium"}' })])
+    expect(r.failed[0].why).toMatch(/stop the server first/)
+    expect(readdirSync(join(dir, 'mods'))).toEqual(['old.jar'])
   })
 })

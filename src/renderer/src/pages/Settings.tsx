@@ -294,6 +294,9 @@ function Performance({ s }: { s: S }) {
       <Row t="Speed mods in every instance" d="Every Fabric, NeoForge and Forge instance gets Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast, ModernFix and Krypton (or the ones made for its loader and version). Delete or switch one off and it stays that way.">
         <Toggle on={s.autoPerfMods !== false} onChange={(v) => saveSettings({ autoPerfMods: v })} />
       </Row>
+      <Row t="The game goes before heavy programs" d="Programs that keep your processor busy, like a render or a big export, make way for Minecraft while you play. Without this the picture can stutter although the FPS are high. Nothing is closed; it all goes back when you stop playing.">
+        <Toggle on={s.quietHeavy !== false} onChange={(v) => saveSettings({ quietHeavy: v })} />
+      </Row>
       <Row t="Quiet background apps while playing" d="Other programs drop to below-normal priority so the game gets the CPU first. Nothing is closed; it all goes back when you stop playing. Windows' own programs, Discord, Medal, OBS, music, voice and overlay apps are left alone. Leave this off if the picture stutters while the FPS stay high.">
         <Toggle on={s.quietBackground ?? false} onChange={(v) => saveSettings({ quietBackground: v })} />
       </Row>

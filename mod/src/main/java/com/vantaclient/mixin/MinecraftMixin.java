@@ -23,6 +23,7 @@ public abstract class MinecraftMixin {
 	private void vanta$closing(CallbackInfo ci) {
 		com.vantaclient.perf.DriverBoost.ended();
 		com.vantaclient.perf.VulkanChoice.ended();
+		com.vantaclient.perf.JoinReady.ended();
 	}
 
 	@Inject(method = "tick", at = @At("TAIL"))
@@ -37,6 +38,7 @@ public abstract class MinecraftMixin {
 		com.vantaclient.online.Social.tick((Minecraft) (Object) this);
 		com.vantaclient.hud.Stats.tick();
 		com.vantaclient.perf.AfterBreak.tick((Minecraft) (Object) this);
+		com.vantaclient.perf.JoinReady.tick((Minecraft) (Object) this);
 		com.vantaclient.perf.Benchmark.tick((Minecraft) (Object) this);
 		com.vantaclient.perf.Visuals.tick((Minecraft) (Object) this);
 	}

@@ -3,6 +3,6 @@
 	"minVersion": "0.8",
 	"package": "com.vantaclient.mixin.boost",
 	"compatibilityLevel": "JAVA_21",
-	"client": ["FlipFrameMixin", "GraphicsApiMixin", "HealthIndicatorsMixin", "IdentifierMixin", "MotionBlurBufferMixin", "RingBufferMixin", "SodiumDrawMixin", "SodiumNvidiaMixin", "SodiumSpritesMixin", "SodiumStackMixin", "VoxyDepthMixin", "VoxyFenceMixin", "VoxyPipelineMixin", "VoxyRenderMixin", "VoxyShadeMixin", "VoxyStreamsMixin", "XaeroMapMixin", "XaeroWriterMixin"],
+	"client": ["FlipFrameMixin", "GraphicsApiMixin", "HealthIndicatorsMixin", "IdentifierMixin", "MotionBlurBufferMixin", "RingBufferMixin", "SkyboxFrameMixin", "SkyboxLeftoverMixin", "SodiumDrawMixin", "SodiumNvidiaMixin", "SodiumSpritesMixin", "SodiumStackMixin", "TimerMixin", "VoxyDepthMixin", "VoxyFenceMixin", "VoxyPipelineMixin", "VoxyRenderMixin", "VoxyShadeMixin", "VoxyStreamsMixin", "XaeroMapMixin", "XaeroWriterMixin"],
 	"injectors": { "defaultRequire": 0 }
 }

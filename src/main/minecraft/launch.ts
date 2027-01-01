@@ -2,11 +2,11 @@ import { execFile, spawn, type ChildProcess } from 'child_process'
 import { app } from 'electron'
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join } from 'path'
-import { constants, cpus, setPriority } from 'os'
+import { constants, cpus, freemem, setPriority, totalmem } from 'os'
 import type { GameSession, Instance } from '@shared/types'
 import { emit, runningTasks, Task, toast } from '../core/events'
 import { logger, redact, errorText } from '../core/log'
-import { paths } from '../core/paths'
+import { paths, resourcePath } from '../core/paths'
 import { gameDir, getInstance, saveInstance } from '../instances/store'
 import { installGame } from '../loaders'
 import { resolveVersion } from './manifest'
@@ -15,13 +15,13 @@ import { buildArgs, loggingArgument, splitArgs } from './args'
 import { javaComponent, requiredJavaMajor } from './versionjson'
 import { Log4jParser } from './log4j'
 import { ensureRuntime, probeJava } from '../java/runtime'
-import { getAccounts, getSession, msaClientId, refreshProfile } from '../auth/accounts'
+import { getAccounts, getSession, msaClientId, profilesFresh, refreshProfile } from '../auth/accounts'
 import { getSettings, menuFile } from '../settings'
-import { compilerArgs, profileJvmArgs, profileUsesHighPriority } from '../performance/profiles'
-import { setBackgroundQuiet, setLauncherQuiet } from '../performance/quiet'
+import { compilerArgs, startMemory, profileJvmArgs, profileUsesHighPriority } from '../performance/profiles'
+import { setBackgroundQuiet, setHeavyQuiet, setLauncherQuiet } from '../performance/quiet'
 import { ensureVantaMod, removeVantaMod } from '../vanta/mod'
 import { ensureDefaultMods } from '../performance/defaults'
-import { fitMods } from '../modrinth/fit'
+import { fitIfChanged, fitMods } from '../modrinth/fit'
 import { modFiles } from '../modrinth/doctor'
 import { setCrash, type Crash } from './crash'
 import { firstStartOptions } from '../instances/firststart'
@@ -39,6 +39,8 @@ interface Running {
   proc?: ChildProcess
   tail: string[]
   stopRequested: boolean
+  /** the friend's server it was started for can't be reached */
+  unreachable?: Error
   /** Minecraft logged that it is closing: it is saving the world now */
   closing?: boolean
   /** a server this game was asked to join, until it is in (or could not get in) */
@@ -56,7 +58,9 @@ function update(r: Running, patch: Partial<GameSession>): void {
   emit('game', r.session)
   onGameSession(r.session)
   setLauncherQuiet([...running.values()].some((x) => x.session.status === 'launching' || x.session.status === 'running'))
-  void setBackgroundQuiet([...running.values()].some((x) => x.session.status === 'running'), getSettings().quietBackground ?? false)
+  const playing = [...running.values()].some((x) => x.session.status === 'running')
+  void setBackgroundQuiet(playing, getSettings().quietBackground ?? false)
+  void setHeavyQuiet(playing, getSettings().quietHeavy !== false)
   if (patch.status === 'exited' || patch.status === 'crashed') gameClosed(r.session.instanceId)
 }
 
@@ -112,10 +116,12 @@ function loaderVersionFromId(loader: Instance['loader'], id: string, mc: string)
   return undefined
 }
 
-export async function launchInstance(id: string, opts: { server?: string; serverName?: string } = {}): Promise<void> {
+/** `ready`: something that may still be under way while the game is prepared, such as the connection to a friend's server */
+export async function launchInstance(id: string, opts: { server?: string; serverName?: string; ready?: Promise<unknown> } = {}): Promise<void> {
   // the game is already open: join from there instead of starting a second one
   const open = running.get(id)
   if (opts.server && open && open.session.status === 'running') {
+    await opts.ready
     if (!gameListens(id)) throw new Error(`Minecraft is already open. In the game, go to Multiplayer > Direct Connection and join ${opts.server}`)
     open.joining = { address: opts.server, name: opts.serverName ?? opts.server, connecting: false, pushed: true }
     pushToGames({ type: 'join', instance: id, address: opts.server, name: opts.serverName ?? 'Server' })
@@ -135,6 +141,12 @@ export async function launchInstance(id: string, opts: { server?: string; server
       update(r, { status: 'exited', problem: undefined })
       consoleLine(id, 'vanta', 'Launch stopped')
       return
+    }
+    if (r.unreachable && e === r.unreachable) {
+      // nothing is wrong with the instance: the message about the server is enough
+      update(r, { status: 'exited', problem: undefined })
+      consoleLine(id, 'vanta', errorText(e))
+      throw e
     }
     update(r, { status: 'crashed', problem: errorText(e) })
     consoleLine(id, 'vanta', `Launch failed: ${errorText(e)}`)
@@ -178,7 +190,18 @@ function checkStop(r: Running): void {
   if (r.stopRequested) throw new Error('Launch stopped')
 }
 
-async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }): Promise<void> {
+/** Finds classes faster while Fabric starts (start/), on the Java versions it is made for. */
+const startJar = (javaMajor: number): string | undefined => {
+  const jar = resourcePath('start', 'vanta-start.jar')
+  return javaMajor >= 17 && existsSync(jar) ? jar : undefined
+}
+
+async function prepareAndSpawn(id: string, r: Running, opts: { server?: string; ready?: Promise<unknown> }): Promise<void> {
+  const began = Date.now()
+  const times: string[] = []
+  const took = (what: string): void => void times.push(`${what} ${Date.now() - began}`)
+  // a friend's server that can't be reached: no point in going on
+  opts.ready?.catch((e) => (r.unreachable = e instanceof Error ? e : new Error(errorText(e))))
   let inst = getInstance(id)
   const settings = getSettings()
   setCrash(id, undefined)
@@ -188,15 +211,19 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
   const accountId = accounts.activeId
   if (!accountId) throw new Error('Add a Microsoft account first (right sidebar → Add account).')
   consoleLine(id, 'vanta', 'Checking your Minecraft session')
-  // the newest username and skin (a few seconds at most; the saved ones when Mojang is slow)
-  await getSession(accountId)
-  await Promise.race([refreshProfile(accountId).then(() => emit('accounts', null)).catch(() => undefined), new Promise((res) => setTimeout(res, 4000))])
-  const auth = await getSession(accountId)
+  // everything below runs beside each other: signing in, looking at the files, at Java and at the mods
+  const signedIn = getSession(accountId).then(() => took('sign-in'))
+  signedIn.catch(() => undefined) // told below
+  // the newest username and skin, when they weren't read just now (two seconds at most; the saved ones when Mojang is slow)
+  const newest = profilesFresh(10 * 60 * 1000) ? undefined : Promise.race([refreshProfile(accountId).then(() => emit('accounts', null)).catch(() => undefined), new Promise((res) => setTimeout(res, 2000))])
+  if (!inst.installed || !inst.launchId) await signedIn // a sign-in problem shows before a long download
   checkStop(r)
 
   // 2. game files
-  if (!inst.installed || !inst.launchId) inst = await installInstance(id)
-  else {
+  const checked = inst.installed && inst.launchId
+  if (!checked) inst = await installInstance(id)
+  const files = async (): Promise<void> => {
+    if (!checked) return
     // quick verification pass (sizes only); downloads anything missing
     const task = new Task(`Checking ${inst.name}`, { instanceId: id })
     try {
@@ -204,17 +231,19 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
       const { installVersionFiles } = await import('./install')
       await installVersionFiles(v, task)
       task.finish()
+      took('files')
     } catch (e) {
       task.fail(e)
       throw e
     }
   }
-  checkStop(r)
-  const v = await resolveVersion(inst.launchId!)
   const gdir = gameDir(inst)
 
   // 3. Java
-  let java: string
+  let java = ''
+  const filesDone = files()
+  filesDone.catch(() => undefined)
+  const v = await resolveVersion(inst.launchId!)
   const needed = requiredJavaMajor(v)
   const custom = inst.javaPath || settings.defaultJavaPath
   let javaMajor = needed
@@ -228,6 +257,7 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
     const task = new Task(`Preparing Java ${needed}`, { instanceId: id })
     try {
       java = await ensureRuntime(javaComponent(v), { signal: task.signal, onProgress: (d, t) => task.progress(d, t) })
+      took('Java')
       task.finish()
     } catch (e) {
       task.fail(e)
@@ -235,6 +265,7 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
     }
   }
 
+  if (r.unreachable) throw r.unreachable
   checkStop(r)
 
   // 4. Vanta in-game client (switched off: take our jar out so the game runs without it)
@@ -255,7 +286,10 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
   // 4b. Mod Menu and the speed mods (new instances already have them; this catches older ones)
   await ensureDefaultMods(inst.id, (line) => consoleLine(id, 'vanta', line), () => checkStop(r))
   // 4c. versions of mods that would keep the game from starting
-  await fitMods(inst.id, (line) => consoleLine(id, 'vanta', line))
+  await fitIfChanged(inst.id, (line) => consoleLine(id, 'vanta', line))
+  took('mods')
+  await filesDone
+  checkStop(r)
 
   // 5. classpath: libraries + the client jar under the launched version's name
   const classpath: string[] = []
@@ -281,6 +315,12 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
   if (bridge.url) extraJvm.push(`-Dvanta.bridge=${bridge.url}`)
   if (settings.hudConfigScope === 'global') extraJvm.push(`-Dvanta.config=${join(paths.root(), 'hud-global.json')}`)
 
+  await signedIn
+  await newest
+  took('name and skin')
+  const auth = await getSession(accountId)
+  const memoryMb = inst.memoryMb ?? settings.defaultMemoryMb
+  const startMb = profile === 'high-fps' || profile === 'competitive' ? startMemory(memoryMb, totalmem() / 1048576, freemem() / 1048576) : undefined
   const args = buildArgs(v, {
     versionName: inst.launchId!,
     gameDir: gdir,
@@ -290,15 +330,21 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
     librariesDir: paths.libraries(),
     classpath,
     auth: { name: auth.name, uuid: auth.uuid, accessToken: auth.accessToken, xuid: auth.xuid, userType: 'msa' },
-    memoryMb: inst.memoryMb ?? settings.defaultMemoryMb,
+    memoryMb,
+    startMb,
     extraJvm,
     resolution: res,
     launcherName: 'vanta-client',
     launcherVersion: app.getVersion(),
     loggingArg: loggingArgument(v, paths.assets()),
     clientId: msaClientId(),
-    quickPlayServer: opts.server
+    quickPlayServer: opts.server,
+    startJar: startJar(javaMajor)
   })
+  if (opts.ready) {
+    consoleLine(id, 'vanta', 'Connecting to the server')
+    await opts.ready
+  }
   checkStop(r)
   if (opts.server) consoleLine(id, 'vanta', `Joining ${opts.server} when the game has loaded`)
 
@@ -306,6 +352,7 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string }
   preferFastGpu(java)
   update(r, { status: 'launching' })
   consoleLine(id, 'vanta', `Starting Minecraft ${inst.mcVersion}${inst.loader !== 'vanilla' ? ` (${inst.loader} ${inst.loaderVersion ?? ''})` : ''} with ${java}`)
+  log.info(`${id} was ready to start after ${Date.now() - began} ms (${times.join(', ')})`)
   log.info(`launch ${id}: ${redact([java, ...args].join(' ')).slice(0, 4000)}`)
   const proc = spawn(java, args, { cwd: gdir, windowsHide: false, detached: false, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, VANTA_BRIDGE_TOKEN: bridge.token } })
   r.proc = proc
@@ -482,31 +529,43 @@ export function diagnose(tail: string[], gdir: string, startedAt: number, pid?: 
 }
 
 /**
- * Brings the game window in front of Vanta once it opens (Windows only lets the app that has
- * focus hand it over, so Vanta does that right after the window appears). Waits up to 90 s.
+ * Brings the game window in front of Vanta once it opens. Windows often refuses the first try while the game is
+ * loading, and mods can open a new window, so this looks again for some seconds, but only while Vanta is still in
+ * front: whoever has gone on to another program in the meantime is left alone. Waits up to 3 minutes for the window.
  */
 export function bringGameToFront(pid: number): void {
   if (process.platform !== 'win32' || !pid) return
   const ps = `
 $ErrorActionPreference = 'SilentlyContinue'
+(Get-Process -Id $PID).PriorityClass = 'AboveNormal'
 Add-Type -Namespace V -Name W -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
 [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
 [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
 [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
 '@
-for ($i = 0; $i -lt 180; $i++) {
+$until = (Get-Date).AddMinutes(3)
+$seen = $false
+while ((Get-Date) -lt $until) {
   $p = Get-Process -Id ${pid}
   if (-not $p) { exit }
   $h = $p.MainWindowHandle
   if ($h -ne [IntPtr]::Zero) {
-    Start-Sleep -Milliseconds 400
-    [V.W]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [V.W]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
-    if ([V.W]::IsIconic($h)) { [V.W]::ShowWindow($h, 9) | Out-Null }
-    [V.W]::SetForegroundWindow($h) | Out-Null
-    exit
+    if (-not $seen) { $seen = $true; $until = (Get-Date).AddSeconds(8) }
+    [uint32]$front = 0
+    [V.W]::GetWindowThreadProcessId([V.W]::GetForegroundWindow(), [ref]$front) | Out-Null
+    if ($front -eq ${process.pid} -or $front -eq 0) {
+      if ([V.W]::IsIconic($h)) { [V.W]::ShowWindow($h, 9) | Out-Null }
+      [V.W]::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, 0x13) | Out-Null
+      [V.W]::SetWindowPos($h, [IntPtr](-2), 0, 0, 0, 0, 0x13) | Out-Null
+      [V.W]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [V.W]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+      [V.W]::SetForegroundWindow($h) | Out-Null
+    } elseif ($front -ne ${pid}) { exit }
   }
-  Start-Sleep -Milliseconds 500
+  Start-Sleep -Milliseconds 300
 }`
   try {
     const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps], { windowsHide: true, stdio: 'ignore' })

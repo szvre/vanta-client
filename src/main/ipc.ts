@@ -295,6 +295,8 @@ const handlers: VantaApi = {
   hostUpdate: async (id, patch) => hosting.update(String(id), { name: patch?.name, memoryMb: patch?.memoryMb, port: patch?.port }),
   hostStart: (id) => hosting.start(String(id)),
   hostStop: async (id) => hosting.stop(String(id)),
+  hostRestart: async (id) => hosting.restart(String(id)),
+  hostAddFiles: (id, files) => hosting.addFiles(String(id), (Array.isArray(files) ? files : []).map(String)),
   hostCommand: async (id, cmd) => hosting.command(String(id), String(cmd)),
   hostConsole: async (id) => hosting.consoleLog(String(id)),
   hostShare: (id, on) => hosting.share(String(id), !!on),
@@ -311,14 +313,15 @@ const handlers: VantaApi = {
   p2pLookup: (code) => p2p.lookup(String(code)),
   async p2pJoin(code, instanceId) {
     const host = await p2p.lookup(String(code))
-    const address = await p2p.join(String(code))
+    const { address, ready } = await p2p.join(String(code))
+    ready.catch(() => undefined) // it is waited for below, and must not count as unhandled before that
     // no instance with the server's version: make one (Fabric, with the usual performance mods)
     let id = instanceId ? String(instanceId) : ''
     if (!id) id = store.createInstanceRecord({ name: `Minecraft ${host.version}`, mcVersion: host.version, loader: 'fabric' }).id
     emit('instances', null)
     p2p.useFor(id)
     try {
-      await launchInstance(id, { server: address, serverName: host.name })
+      await launchInstance(id, { server: address, serverName: host.name, ready }) // the game gets ready while the two PCs connect
     } catch (e) {
       await p2p.leave() // no game, so nothing needs the connection
       throw e

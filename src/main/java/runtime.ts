@@ -1,5 +1,5 @@
 import { execFile } from 'child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, chmodSync } from 'fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, chmodSync } from 'fs'
 import { dirname, join } from 'path'
 import { promisify } from 'util'
 import type { JavaInstall } from '@shared/types'
@@ -51,6 +51,8 @@ export async function ensureRuntime(
   const dir = join(paths.runtimes(), component)
   const marker = join(dir, '.vanta-runtime')
   const installed = existsSync(marker) && existsSync(runtimeJava(component))
+  const asked = join(dir, '.vanta-checked') // when Mojang was last asked for a newer one
+  if (installed && existsSync(asked) && Date.now() - statSync(asked).mtimeMs < DAY) return runtimeJava(component)
   let index: Record<string, Record<string, RuntimeEntry[]>>
   try {
     index = await getJson(RUNTIME_INDEX, installed ? { retries: 1, timeoutMs: 8000 } : {})
@@ -63,6 +65,7 @@ export async function ensureRuntime(
   if (!entries || entries.length === 0) throw new Error(`Mojang has no Java runtime "${component}" for this platform`)
   const entry = entries[0]
   if (installed && readFileSync(marker, 'utf8').trim() === entry.manifest.sha1) {
+    writeFileSync(asked, '')
     return runtimeJava(component)
   }
   log.info(`installing Java runtime ${component} ${entry.version.name}`)
@@ -80,7 +83,49 @@ export async function ensureRuntime(
   await downloadAll(items, { signal: opts.signal, onProgress: (p) => opts.onProgress?.(p.done, p.total) })
   if (process.platform !== 'win32') for (const e of executables) chmodSync(e, 0o755)
   writeFileSync(marker, entry.manifest.sha1)
+  writeFileSync(asked, '')
+  removeArchive(classArchive(component)) // belongs to the Java that was there before
+  await makeClassArchive(component)
   return runtimeJava(component)
+}
+
+const DAY = 24 * 60 * 60 * 1000
+const classArchive = (component: string): string => join(paths.runtimes(), component, 'bin', 'server', 'classes.jsa')
+
+/** Java writes its archive read-only, which Windows refuses to delete. */
+function removeArchive(file: string): void {
+  try {
+    if (!existsSync(file)) return
+    chmodSync(file, 0o666)
+    rmSync(file, { force: true })
+  } catch (e) {
+    log.warn(`could not remove ${file} (${String(e).slice(0, 120)})`) // in use; Java ignores one that does not fit
+  }
+}
+
+/**
+ * Java normally comes with an archive of its own classes, ready to use. Mojang's runtimes leave it out, so every start
+ * reads and checks thousands of classes again. Java can make the archive itself, in about a second.
+ */
+export async function makeClassArchive(component: string): Promise<void> {
+  const file = classArchive(component)
+  const java = join(paths.runtimes(), component, 'bin', 'java.exe')
+  if (process.platform !== 'win32' || existsSync(file) || !existsSync(java) || !existsSync(join(paths.runtimes(), component, 'lib', 'classlist'))) return
+  const half = `${file}.new`
+  try {
+    await run(java, ['-Xshare:dump', `-XX:SharedArchiveFile=${half}`], { timeout: 60000, windowsHide: true })
+    renameSync(half, file)
+    log.info(`${component}: class archive made`)
+  } catch (e) {
+    removeArchive(half)
+    log.warn(`${component}: no class archive (${String(e).slice(0, 200)})`)
+  }
+}
+
+/** For the runtimes that are already there. */
+export async function makeClassArchives(): Promise<void> {
+  if (!existsSync(paths.runtimes())) return
+  for (const d of readdirSync(paths.runtimes())) if (existsSync(join(paths.runtimes(), d, '.vanta-runtime'))) await makeClassArchive(d)
 }
 
 /** Reads "java -version" and returns version info, or undefined if it is not a working Java. */

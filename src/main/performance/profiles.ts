@@ -8,16 +8,34 @@ import type { PerformanceProfileId } from '@shared/types'
  * 150 mobs, 45 s runs, 2 each): Generational ZGC averaged the same FPS but its worst frames were
  * far worse (0.1% low ~12 FPS vs ~55 with G1, frame-time spread 4.1 ms vs 1.2 ms), so the faster
  * profiles use tuned G1. Java's defaults and tuned G1 measured the same.
+ *
+ * Measured again 2026-12-31 (same PC, 150-mod PvP pack, server with 150 mobs, hangs from the clean-up
+ * within 30 s): Java kept using 1.8 GB of the 7 GB it may have, so it cleaned up every 1.5 s and went
+ * through all of its memory every 3 s. With more room from the start (see startMemory), a small young part
+ * (the pause grows with it) and that big round only when the memory is really filling up:
+ * 28 hangs, 235 ms, longest 26 ms -> 15 hangs, 108 ms, longest 9 ms, and about 10 % more FPS.
+ * ZGC stalled for 80 to 200 ms with the Health Indicators mod; Shenandoah had no pauses but 10 % less FPS.
  */
 export function profileJvmArgs(profile: PerformanceProfileId, javaMajor: number): string[] {
   const common = ['-XX:+UnlockExperimentalVMOptions', '-XX:+DisableExplicitGC', '-XX:+ParallelRefProcEnabled']
   const g1 = [
     '-XX:+UseG1GC',
-    '-XX:G1NewSizePercent=20',
-    '-XX:G1ReservePercent=20',
+    '-XX:G1HeapRegionSize=16M',
+    '-XX:G1NewSizePercent=16',
+    '-XX:G1MaxNewSizePercent=18',
+    '-XX:G1ReservePercent=10',
     '-XX:MaxGCPauseMillis=50',
-    '-XX:G1HeapRegionSize=32M'
+    '-XX:-G1UseAdaptiveIHOP',
+    '-XX:InitiatingHeapOccupancyPercent=70',
+    // looking for classes nobody needs any more takes 10 to 30 ms each time and finds next to nothing
+    '-XX:-ClassUnloadingWithConcurrentMark',
+    '-XX:ReservedCodeCacheSize=512M',
+    // otherwise every 77 MB of new machine code starts the big round through the memory, whatever the line above says
+    '-XX:SweeperThreshold=100',
+    '-XX:MetaspaceSize=512M'
   ]
+  // Java 8 (Minecraft up to 1.16) does not know all of these and would not start
+  const old = ['-XX:+UseG1GC', '-XX:G1NewSizePercent=20', '-XX:G1ReservePercent=20', '-XX:MaxGCPauseMillis=50', '-XX:G1HeapRegionSize=16M']
   switch (profile) {
     case 'custom':
       return []
@@ -25,9 +43,14 @@ export function profileJvmArgs(profile: PerformanceProfileId, javaMajor: number)
       return []
     case 'high-fps':
     case 'competitive':
-      void javaMajor
-      return [...common, ...g1]
+      return [...common, ...(javaMajor >= 17 ? g1 : old)]
   }
+}
+
+/** Memory Java takes at the start, in MB: 60 % of what it may use, but never more than a quarter of the PC's. */
+export function startMemory(memoryMb: number, pcMb: number, freeMb = pcMb): number {
+  const want = Math.round(Math.min(memoryMb, Math.max(1024, Math.min(memoryMb * 0.6, pcMb / 4))))
+  return freeMb > want * 1.4 ? want : Math.min(memoryMb, 1024)
 }
 
 /**

@@ -11,6 +11,9 @@ extraResources:
     to: icon.png
   - from: helper
     to: helper
+  - from: start/dist
+    to: start
+    filter: ["*.jar"]
   - from: mod/dist
     to: mod
     filter: ["*.jar"]

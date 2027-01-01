@@ -4,7 +4,7 @@ import { constants, setPriority } from 'os'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { shell } from 'electron'
-import type { CreateServerRequest, HostedFile, HostedServer, HostedState, ServerSoftware } from '@shared/types'
+import type { CreateServerRequest, HostedFile, HostedServer, HostedState, ServerFilesAdded, ServerSoftware } from '@shared/types'
 import { paths } from '../core/paths'
 import { getJson } from '../core/http'
 import { downloadFile, hashFile } from '../core/download'
@@ -18,6 +18,7 @@ import { closePort, isPrivateOrCgnat, localAddress, openPort, routerAddress, Upn
 import { serviceUrl } from '../social'
 import * as p2p from '../p2p'
 import * as playit from './playit'
+import { addToServer } from './dropped'
 
 /**
  * Hosts a Minecraft server on this PC: installs the official server (Mojang's vanilla jar, Paper
@@ -31,6 +32,8 @@ interface Running {
   proc: ChildProcess
   console: string[]
   stopRequested: boolean
+  /** start again as soon as it has stopped */
+  restart?: boolean
   forceTimer?: ReturnType<typeof setTimeout>
 }
 
@@ -361,7 +364,8 @@ export async function start(id: string): Promise<void> {
       share: { state: 'off' },
       error: clean ? state(id).error : state(id).error ?? 'The server stopped unexpectedly. See the console.'
     })
-    if (!clean) toast('error', `${s.name} stopped unexpectedly`, 'Open its console to see why.')
+    if (r.restart) void start(id).catch((e) => log.warn(`restart of ${s.name}: ${errorText(e)}`))
+    else if (!clean) toast('error', `${s.name} stopped unexpectedly`, 'Open its console to see why.')
   })
 }
 
@@ -377,6 +381,7 @@ export function command(id: string, cmd: string): void {
 /** Saves the world and stops (the "stop" command); forced after 45 s. */
 export function stop(id: string): void {
   const r = running.get(id)
+  if (r) r.restart = false
   if (!r || r.stopRequested) return
   r.stopRequested = true
   setState(id, { status: 'stopping' })
@@ -387,6 +392,22 @@ export function stop(id: string): void {
       r.proc.kill()
     }
   }, 45000)
+}
+
+/** Saves the world, stops, and starts again. */
+export function restart(id: string): void {
+  const r = running.get(id)
+  if (!r) throw new Error('The server is not running.')
+  if (r.stopRequested) return
+  consoleLine(id, '[Vanta] Restarting the server')
+  stop(id)
+  r.restart = true
+  setState(id, { status: 'stopping', stage: 'Restarting' })
+}
+
+/** Plugins or mods dragged onto the server. */
+export function addFiles(id: string, files: string[]): Promise<ServerFilesAdded> {
+  return addToServer(serverDir(id), get(id), running.has(id), files)
 }
 
 /** Stops every server (when Vanta quits). */

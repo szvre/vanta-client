@@ -406,13 +406,24 @@ export async function executePlan(instanceId: string, plan: InstallPlan, type: C
   }
 }
 
+/** Fast clicks are done one after another: a pack takes a moment to switch on, and the last click has to win. */
+let switching: Promise<unknown> = Promise.resolve()
+
 /** Mods are switched by their file name, packs and shaders the way the game itself does it. */
-export async function setEnabled(instanceId: string, fileName: string, enabled: boolean, type: ContentType = 'mod'): Promise<void> {
+export function setEnabled(instanceId: string, fileName: string, enabled: boolean, type: ContentType = 'mod'): Promise<void> {
+  const done = switching.then(() => switchOne(instanceId, fileName, enabled, type))
+  switching = done.catch(() => undefined)
+  return done
+}
+
+async function switchOne(instanceId: string, fileName: string, enabled: boolean, type: ContentType): Promise<void> {
   const inst = getInstance(instanceId)
   const dir = contentDir(inst, type)
-  const from = safeJoin(dir, fileName)
-  if (!existsSync(from)) throw new Error('File not found')
   const base = baseName(fileName)
+  let from = safeJoin(dir, fileName)
+  // an earlier click may have given it its other name already
+  if (type === 'mod' && !existsSync(from)) from = safeJoin(dir, fileName === base ? `${base}.disabled` : base)
+  if (!existsSync(from)) throw new Error('File not found')
   const to = safeJoin(dir, enabled ? base : type === 'mod' ? `${base}.disabled` : fileName)
   if (from !== to) change(fileName, () => renameSync(from, to))
   if (type !== 'mod') await setPackActive(inst, type, base, enabled)

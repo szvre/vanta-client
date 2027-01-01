@@ -3,6 +3,7 @@ import type { AccountsState, AppInfo, ConsoleLine, GameSession, Instance, Settin
 import { THEMES, christmasSeason } from '@shared/types'
 import { keepOrder, pickInstance } from '@shared/order'
 import { api, on } from './api'
+import { warmLists } from './installed'
 import { setLanguage } from './i18n'
 
 export type Page = 'home' | 'mods' | 'skins' | 'screenshots' | 'friends' | 'servers' | 'bedrock' | 'settings'
@@ -89,6 +90,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
   const [icons, setIcons] = useState<Record<string, string | null>>({})
   const [modal, setModal] = useState<ReactNode | null>(null)
+  const pageRef = useRef(page)
+  pageRef.current = page
+  useEffect(() => void (selectedId && warmLists(selectedId)), [selectedId])
   const [wifiTick, setWifiTick] = useState(0)
   const [modsTick, setModsTick] = useState(0)
   const [shotsTick, setShotsTick] = useState(0)
@@ -165,7 +169,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setModsTab('installed')
       }),
       on('wifi', () => setWifiTick((v) => v + 1)),
-      on('mods', () => setModsTick((v) => v + 1)),
+      on<{ instanceId: string }>('mods', ({ instanceId }) => {
+        setModsTick((v) => v + 1)
+        if (pageRef.current !== 'mods') void warmLists(instanceId) // the Mods page looks for itself
+      }),
       on('screenshots', () => setShotsTick((v) => v + 1)),
       on<SocialState>('social', setSocial)
     ]

@@ -1,6 +1,7 @@
 import type {
   Account,
   AddedFiles,
+  ServerFilesAdded,
   AccountsState,
   AimSource,
   AppInfo,
@@ -132,6 +133,9 @@ export interface VantaApi {
   hostUpdate(id: string, patch: Partial<Pick<HostedServer, 'name' | 'memoryMb' | 'port'>>): Promise<HostedServer>
   hostStart(id: string): Promise<void>
   hostStop(id: string): Promise<void>
+  hostRestart(id: string): Promise<void>
+  /** plugins or mods dragged onto the server */
+  hostAddFiles(id: string, files: string[]): Promise<ServerFilesAdded>
   hostCommand(id: string, cmd: string): Promise<void>
   hostConsole(id: string): Promise<string[]>
   hostShare(id: string, on: boolean): Promise<void>

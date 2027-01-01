@@ -42,6 +42,8 @@ export interface Instance {
   defaultMods?: string[]
   /** mods Vanta switched off because another one can't run with them: file name -> id of that other mod */
   setAside?: Record<string, string>
+  /** the mods folder as it was when the check before a start last found nothing to change */
+  fitted?: string
   /** when to look again for speed mods that had no version for this Minecraft yet */
   defaultModsNext?: number
   /** version id that is launched (e.g. fabric-loader-0.20.1-1.21.11), set by the installer */
@@ -366,6 +368,14 @@ export interface AddedFiles {
   failed: { file: string; why: string }[]
 }
 
+/** What became of the plugins and mods dragged onto a server. */
+export interface ServerFilesAdded {
+  added: { name: string; file: string; replaced: boolean }[]
+  failed: { file: string; why: string }[]
+  /** the server runs: they load at its next start */
+  restart: boolean
+}
+
 export interface InstallPlanItem {
   projectId: string
   title: string
@@ -555,6 +565,8 @@ export interface Settings {
   bedrockBoost?: boolean
   /** While playing, lower the priority of other programs (chat/clipping apps and Windows itself excluded). Default off: it made the picture stand still for moments. */
   quietBackground?: boolean
+  /** programs that keep the processor busy make way for the game (on unless switched off) */
+  quietHeavy?: boolean
   openOnStartup: boolean
   notifications: boolean
   /** selected when Vanta opens; empty = the one selected last */
