@@ -1,4 +1,4 @@
-// node website/build.mjs: src/ + public/ -> dist/. Version, size and file name of the download come from release/.
+// node website/build.mjs: src/ + public/ -> dist/. SITE_VERSION: a release other than package.json's. Version, size and file name of the download come from release/.
 import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { createHash } from 'crypto'
 import { dirname, join } from 'path'
@@ -8,7 +8,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const read = (f) => readFileSync(join(here, f), 'utf8')
 const url = process.env.SITE_URL ?? 'https://vanta-client.pages.dev'
 const repo = 'https://github.com/szvre/vanta-client'
-const version = JSON.parse(read('../package.json')).version
+const version = process.env.SITE_VERSION ?? JSON.parse(read('../package.json')).version
 const zip = `VantaClient-Setup-${version}.zip`
 const values = {
   url, repo, version,
@@ -36,11 +36,14 @@ const fill = (s) => s.replace(/\{\{icon:([\w-]+)\}\}/g, (_, n) => icon(n)).repla
   if (!(k in values)) throw new Error(`unknown ${m}`)
   return values[k]
 })
+/** A picture's address changes with its content, so nobody keeps seeing an old one from their browser's cache. */
+const stamp = (name) => `${name}.webp?${createHash('sha1').update(readFileSync(join(here, 'public/img', `${name}.webp`))).digest('hex').slice(0, 8)}`
+const pictures = (s) => s.replace(/\/img\/([\w-]+)\.webp/g, (_, n) => `/img/${stamp(n)}`).replace(/data-img="([\w-]+)"/g, (_, n) => `data-img="${stamp(n)}"`)
 const dist = join(here, 'dist')
 rmSync(dist, { recursive: true, force: true })
 mkdirSync(dist)
 cpSync(join(here, 'public'), dist, { recursive: true })
-for (const f of ['index.html', '404.html', 'privacy.html', 'robots.txt', 'sitemap.xml', '_headers']) writeFileSync(join(dist, f), fill(read(`src/${f}`)))
+for (const f of ['index.html', '404.html', 'privacy.html', 'robots.txt', 'sitemap.xml', '_headers']) writeFileSync(join(dist, f), pictures(fill(read(`src/${f}`))))
 for (const f of ['style.css', 'app.js']) cpSync(join(here, 'src', f), join(dist, f))
 cpSync(join(here, 'src/worker.js'), join(dist, '_worker.js'))
 writeFileSync(join(dist, '_routes.json'), JSON.stringify({ version: 1, include: ['/latest'], exclude: [] }))

@@ -37,6 +37,8 @@ export class VantaOnline extends DurableObject {
       db,
       write: (changed) =>
         ctx.storage.transactionSync(() => {
+          // first what was deleted: a player may be back already
+          for (const kind of ['users', 'chats']) for (const k of changed.removed[kind]) sql.exec(`DELETE FROM ${TABLES[kind]} WHERE k = ?`, k)
           for (const [kind, table] of Object.entries(TABLES))
             for (const [k, v] of Object.entries(changed[kind])) // rows that stayed the same cost no write
               sql.exec(`INSERT INTO ${table} (k, data) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET data = excluded.data WHERE data <> excluded.data`, k, JSON.stringify(v))

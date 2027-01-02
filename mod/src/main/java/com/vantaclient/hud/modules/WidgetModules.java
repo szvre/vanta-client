@@ -265,14 +265,6 @@ public final class WidgetModules {
 		private static void part(GuiGraphics g, int u, int v, int x, int y, int w, int h) {
 			g.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR, 182, 22, u, v, x, y, w, h);
 		}
-		/** Rows of nine boxes as one block: rows share an edge like the hotbar's columns do, with no gap between them. */
-		static void grid(GuiGraphics g, int x, int y, int rows) {
-			for (int r = 0; r < rows; r++) {
-				int top = r == 0 ? 0 : 1;
-				part(g, 0, top, x, y + r * 20 + top, 182, 21 - top);
-			}
-			part(g, 0, 21, x, y + rows * 20 + 1, 182, 1);
-		}
 		/** n boxes in a row or a column: 20 px each plus a 2 px frame around all of them. */
 		static void draw(GuiGraphics g, int x, int y, int n, boolean vertical) {
 			if (vertical) for (int i = 0; i < n; i++) {

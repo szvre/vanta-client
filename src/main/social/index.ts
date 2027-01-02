@@ -3,15 +3,20 @@ import type { GameSession, SocialChatMessage, SocialFriend, SocialState } from '
 import { emit, toast } from '../core/events'
 import { logger, errorText } from '../core/log'
 import { getAccounts, getSession, refreshProfile } from '../auth/accounts'
-import { getSettings } from '../settings'
+import { getSettings, onSettingsChange, updateSettings } from '../settings'
 import { getInstance } from '../instances/store'
 import { bedrockRunning } from '../bedrock'
 import { certificate, certificateProof, profileByName, signedProfile } from './proof'
 
 const log = logger('social')
 
-/** The Vanta online service URL: Settings, else the build's MAIN_VITE_SERVICE_URL, else none. */
+/** The Vanta online service, unless it is switched off in Settings. Everything that goes online asks here. */
 export function serviceUrl(): string | undefined {
+  return getSettings().online ? address() : undefined
+}
+
+/** Its address: Settings, else the build's MAIN_VITE_SERVICE_URL, else none. */
+function address(): string | undefined {
   const fromSettings = getSettings().serviceUrl?.trim()
   const built = (import.meta as { env?: Record<string, string> }).env?.MAIN_VITE_SERVICE_URL
   // a development run can point at a local test service
@@ -40,9 +45,12 @@ export function socialState(): SocialState {
   return state
 }
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
-  const url = serviceUrl()
-  if (!url) throw new Error('The Vanta online service is not set up.')
+const OFF = 'The Vanta online service is switched off (Settings → Accounts → Advanced).'
+
+/** even: also while the service is switched off (only to delete what it has stored) */
+async function call<T>(path: string, body?: unknown, even = false): Promise<T> {
+  const url = even ? address() : serviceUrl()
+  if (!url) throw new Error(address() ? OFF : 'The Vanta online service is not set up.')
   const res = await fetch(url + path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -59,8 +67,8 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 }
 
 /** Proves who we are with what Mojang signed for this account, and gets a service session token. */
-async function signIn(accountId: string, gen: number): Promise<void> {
-  const url = serviceUrl()!
+async function signIn(accountId: string, gen: number, even = false): Promise<void> {
+  const url = address()!
   if (!app.isPackaged && process.env['VANTA_SOCIAL_DEV'] === '1') {
     // local tests only: the service must also run with VANTA_DEV_AUTH=1 on this machine
     const a = getAccounts().accounts.find((x) => x.id === accountId)
@@ -74,24 +82,30 @@ async function signIn(accountId: string, gen: number): Promise<void> {
   await refreshProfile(accountId).catch(() => undefined)
   const session = await getSession(accountId)
   const [cert, profile] = await Promise.all([certificate(session.accessToken), signedProfile(session.uuid)])
-  const { serverId } = await call<{ serverId: string }>('/v1/auth/challenge')
-  const r = await call<{ token: string }>('/v1/auth/verify', { name: session.name, serverId, profile, certificate: certificateProof(cert, serverId) })
+  const { serverId } = await call<{ serverId: string }>('/v1/auth/challenge', undefined, even)
+  const r = await call<{ token: string }>('/v1/auth/verify', { name: session.name, serverId, profile, certificate: certificateProof(cert, serverId) }, even)
   if (gen !== generation) return // another account was picked meanwhile
   token = r.token
   tokenFor = accountId
 }
 
+function activeAccount(): string | undefined {
+  // development only: a fake identity for testing against a local service started with VANTA_DEV_AUTH=1
+  const devId = !app.isPackaged && process.env['VANTA_SOCIAL_DEV'] === '1' ? process.env['VANTA_SOCIAL_DEV_UUID'] : undefined
+  return getAccounts().activeId ?? devId
+}
+
 /** (Re)connects for the active account. Safe to call any time; it settles on the current state. */
 export async function reconnect(force = false, renewed = false): Promise<void> {
   const url = serviceUrl()
-  // development only: a fake identity for testing against a local service started with VANTA_DEV_AUTH=1
-  const devId = !app.isPackaged && process.env['VANTA_SOCIAL_DEV'] === '1' ? process.env['VANTA_SOCIAL_DEV_UUID'] : undefined
-  const accountId = getAccounts().activeId ?? devId
+  const accountId = activeAccount()
   clearTimeout(retry)
   if (!url || !accountId) {
+    generation++ // a sign-in still under way must not count any more
     abort?.abort()
     token = undefined
-    publish({ connection: !url ? 'unconfigured' : 'no-account', friends: [], incoming: [], outgoing: [], me: undefined, error: undefined })
+    const disabled = !url && !!address()
+    publish({ connection: disabled ? 'disabled' : !url ? 'unconfigured' : 'no-account', friends: [], incoming: [], outgoing: [], me: undefined, error: disabled ? OFF : undefined })
     return
   }
   if (!force && tokenFor === accountId && abort && !abort.signal.aborted && state.connection === 'online') return
@@ -163,6 +177,7 @@ export function onP2PSignal(cb: (s: P2PSignal) => void): void {
   p2pListeners.push(cb)
 }
 export async function p2pCall<T>(path: string, body?: unknown): Promise<T> {
+  if (!getSettings().online) throw new Error(OFF)
   if (state.connection !== 'online') {
     void reconnect()
     throw new Error('Sign in to Vanta with your Microsoft account first (the Friends page shows the connection).')
@@ -240,6 +255,9 @@ export function onGameSession(s: GameSession, server?: string): void {
 
 export function startSocial(): void {
   void reconnect()
+  onSettingsChange((s, prev) => {
+    if (s.online !== prev.online) void reconnect(true)
+  })
   bedrockTimer = setInterval(async () => {
     if (state.connection !== 'online') return
     const on = (await bedrockRunning()).running
@@ -285,6 +303,22 @@ export function closeChat(): void {
 export async function markRead(withUuid: string): Promise<void> {
   await call('/v1/messages/read', { with: withUuid }).catch(() => undefined)
   publish({ friends: state.friends.map((f) => (f.uuid === withUuid ? { ...f, unread: 0 } : f)) })
+}
+/** Deletes what the service has stored about the active account. It is switched off first, or Vanta would sign up again at once. */
+export async function deleteOnlineData(): Promise<void> {
+  const accountId = activeAccount()
+  if (!accountId) throw new Error('Add the Minecraft account first whose data you want to delete.')
+  if (!address()) throw new Error('The Vanta online service is not set up.')
+  updateSettings({ online: false })
+  await reconnect(true)
+  await signIn(accountId, generation, true)
+  try {
+    await call('/v1/account/delete', { confirm: true }, true)
+  } finally {
+    token = undefined
+    tokenFor = undefined
+  }
+  log.info('online data deleted')
 }
 export async function socialSettings(patch: { badge?: boolean; shareServer?: boolean }): Promise<void> {
   const s = await call<{ badge: boolean; shareServer: boolean }>('/v1/settings', patch)

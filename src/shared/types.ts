@@ -587,6 +587,8 @@ export interface Settings {
   wifiHelperAutoAsked?: string
   /** Vanta online service URL override (friends, chat, tab badge) */
   serviceUrl?: string
+  /** false: Vanta never contacts its online service (friends, chat, join codes, the logo in the tab list) */
+  online: boolean
   /** sidebar shows icons only (names on hover) */
   sidebarCompact: boolean
   corners: 'square' | 'normal' | 'round'
@@ -613,6 +615,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
   language: 'en',
   menuDesign: 'rail',
+  online: true,
   fpsTips: true,
   reduceMotion: false,
   closeOnLaunch: 'keep',
@@ -719,7 +722,7 @@ export interface SocialRequest {
 }
 
 export interface SocialState {
-  connection: 'off' | 'unconfigured' | 'no-account' | 'connecting' | 'online' | 'error'
+  connection: 'off' | 'disabled' | 'unconfigured' | 'no-account' | 'connecting' | 'online' | 'error'
   error?: string
   me?: { uuid: string; name: string; settings: { badge: boolean; shareServer: boolean } }
   friends: SocialFriend[]

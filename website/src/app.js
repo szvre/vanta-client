@@ -168,7 +168,7 @@ for (const e of $$('[data-px]')) pixels(e, e.dataset.px)
       t.setAttribute('aria-selected', t === b)
       t.tabIndex = t === b ? 0 : -1
     }
-    img.src = `/img/${b.dataset.img}.webp`
+    img.src = `/img/${b.dataset.img}`
     img.alt = b.dataset.alt
     $('#panel figcaption').textContent = b.dataset.t
     $('#panel').setAttribute('aria-labelledby', b.id)

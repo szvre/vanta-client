@@ -523,7 +523,7 @@ const handlers: VantaApi = {
   bedrockRunning: () => bedrock.bedrockRunning(),
   stopBedrock: () => bedrock.stopBedrock(),
   socialState: async () => social.socialState(),
-  socialReconnect: () => social.reconnect(true),
+  socialReconnect: async () => void social.reconnect(true), // it only returns when the connection ends
   addFriend: (name) => social.addFriend(String(name)),
   respondFriend: (uuid, accept) => social.respondFriend(String(uuid), !!accept),
   removeFriend: (uuid) => social.removeFriend(String(uuid)),
@@ -531,6 +531,7 @@ const handlers: VantaApi = {
   chatHistory: (w) => social.chatHistory(String(w)),
   closeChat: async () => social.closeChat(),
   markRead: (w) => social.markRead(String(w)),
+  deleteOnlineData: () => social.deleteOnlineData(),
   socialSettings: (p) => social.socialSettings(p as { badge?: boolean; shareServer?: boolean }),
 
   perfRecommendations: (id) => recommendations(id),

@@ -311,6 +311,7 @@ async function prepareAndSpawn(id: string, r: Running, opts: { server?: string; 
   extraJvm.push(`-Dvanta.launcher=${app.getVersion()}`, `-Dvanta.instance=${inst.id}`, `-Dvanta.skins=${paths.skins()}`, `-Dvanta.menu=${menuFile()}`)
   const service = serviceUrl()
   if (service) extraJvm.push(`-Dvanta.service=${service}`)
+  if (!settings.online) extraJvm.push('-Dvanta.online=off')
   const bridge = bridgeEnv()
   if (bridge.url) extraJvm.push(`-Dvanta.bridge=${bridge.url}`)
   if (settings.hudConfigScope === 'global') extraJvm.push(`-Dvanta.config=${join(paths.root(), 'hud-global.json')}`)

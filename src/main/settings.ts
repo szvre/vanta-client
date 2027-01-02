@@ -23,6 +23,7 @@ export function getSettings(): Settings {
       if (!THEMES.some((t) => t.id === current!.theme)) current.theme = 'dark'
       if (current.theme.startsWith('christmas') && !christmasSeason()) current.theme = 'dark'
       if (current.language !== 'de') current.language = 'en'
+      current.online = current.online !== false
     } catch (e) {
       log.error('settings.json is unreadable; using defaults', e)
       try {
@@ -50,6 +51,7 @@ export function updateSettings(patch: Partial<Settings>): Settings {
   if (!['square', 'normal', 'round'].includes(next.corners)) next.corners = 'normal'
   if (!THEMES.some((t) => t.id === next.theme)) next.theme = 'dark'
   if (next.language !== 'de') next.language = 'en'
+  next.online = next.online !== false
   if (!MENU_DESIGNS.some((d) => d.id === next.menuDesign)) next.menuDesign = 'rail'
   if (next.heroStyle && !['classic', 'glow', 'gradient', 'plain', 'image'].includes(next.heroStyle)) next.heroStyle = 'glow'
   for (const k of ['buttonColor', 'buttonBg', 'frameColor'] as const) if (next[k] && !/^#[0-9a-fA-F]{6}$/.test(next[k]!)) next[k] = undefined

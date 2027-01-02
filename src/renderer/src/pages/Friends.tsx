@@ -35,7 +35,7 @@ export function Friends() {
     }
   }
 
-  if (social.connection === 'unconfigured' || social.connection === 'off' || social.connection === 'no-account') {
+  if (social.connection === 'disabled' || social.connection === 'unconfigured' || social.connection === 'off' || social.connection === 'no-account') {
     return (
       <div className="page">
         <div className="page-head">
@@ -47,6 +47,10 @@ export function Friends() {
         {social.connection === 'no-account' ? (
           <Empty icon={<Users size={22} />} title="Sign in to use friends" action={<button className="btn primary" onClick={() => openModal(<SignIn />)}>Add account</button>}>
             Friends are linked to your Minecraft account, so other players can find you by your username.
+          </Empty>
+        ) : social.connection === 'disabled' ? (
+          <Empty icon={<Users size={22} />} title="The online service is switched off">
+            You can switch it on again in Settings → Accounts → Advanced.
           </Empty>
         ) : (
           <Empty icon={<Users size={22} />} title="The Vanta online service isn't connected">

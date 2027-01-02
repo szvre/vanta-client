@@ -146,7 +146,7 @@ public final class MenuTest {
 		if ("speed".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { for (int i = 0; i < 12; i++) step(20, () -> log("menu second: limit " + mc.getFramerateLimitTracker().getFramerateLimit() + ", FPS " + mc.getFps())); step(20, () -> { log(problems + " problems"); log("DONE"); }); step(0, mc::stop); return; }
 		skins();
 		if ("accounts".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { step(45, () -> { c.menuStyle = "rail"; title(); }); step(4, () -> shot("main-rail")); accountList(mc, c); step(4, () -> { log(problems + " problems"); log("DONE"); }); return; }
-		if ("typing".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { step(20, () -> { title(); world(mc); }); return; }
+		if (java.util.Set.of("typing", "hud").contains(String.valueOf(System.getenv("VANTA_SELFTEST_ONLY")))) { step(20, () -> { title(); world(mc); }); return; }
 		if ("pictures".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { // for the launcher's Main menu settings
 			step(40, () -> { mc.options.guiScale().set(0); mc.getWindow().setWindowed(1920, 1080); });
 			for (var s : MainMenu.STYLES) { step(30, () -> { c.menuStyle = s.id(); title(); }); step(30, () -> shot("main-" + s.id())); }
@@ -411,8 +411,9 @@ public final class MenuTest {
 		step(4, () -> { shot("hud-armour-left"); for (HudModule m : Hud.MODULES) if (m.enabled) log("at " + m.id + " " + m.screenX(mc.getWindow().getGuiScaledWidth(), true) + "," + m.screenY(mc.getWindow().getGuiScaledHeight(), true) + " " + m.width(true) + "x" + m.height(true)); });
 		step(20, () -> armour(2));
 		step(4, () -> shot("hud-armour-right"));
-		step(20, () -> { for (var s : Hud.byId("inventory").settings()) if (s instanceof com.vantaclient.hud.Setting.Bool b && b.key.equals("slots")) b.set(true); });
-		step(4, () -> shot("hud-inventory-boxes"));
+		step(20, () -> { for (var s : Hud.byId("inventory").settings()) if (s instanceof com.vantaclient.hud.Setting.Bool b && b.key.equals("panel")) b.set(false); });
+		step(4, () -> shot("hud-inventory-plain"));
+		if ("hud".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { step(4, () -> { log(problems + " problems"); log("DONE"); }); step(0, mc::stop); return; }
 		step(20, () -> { armour(0); for (HudModule m : Hud.MODULES) m.enabled = false; on(second); });
 		step(4, () -> shot("hud-second"));
 		step(20, () -> { for (HudModule m : Hud.MODULES) m.enabled = false; Crosshair.enabled = true; Crosshair.look.outline = 1; Crosshair.look.colorMode = Crosshair.WHITE; });

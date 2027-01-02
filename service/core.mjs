@@ -23,7 +23,7 @@ const MAX_PER_MINUTE = 240
 /**
  * @param {object} o
  * @param {{ users: Record<string, any>, sessions: Record<string, {uuid: string, exp: number}>, chats: Record<string, any[]> }} o.db everything, kept in memory
- * @param {(changed: { users: object, chats: object, sessions: object, gone: string[] }) => void | Promise<void>} o.write saves the rows that changed
+ * @param {(changed: { users: object, chats: object, sessions: object, gone: string[], removed: { users: string[], chats: string[] } }) => void | Promise<void>} o.write saves the rows that changed
  * @param {(ip: string, port: number) => Promise<boolean>} o.canReach opens one TCP connection
  * @param {boolean} [o.askMojang] whether Mojang answers this host (it refuses Cloudflare)
  * @param {boolean} [o.devAuth] allow /v1/auth/dev for callers on the same machine
@@ -32,6 +32,8 @@ export function createCore({ db, write, canReach, devAuth = false, askMojang = t
   const proofs = createProofs({ profileKeys, certificateKeys })
   const OUTDATED = 'This version of Vanta is too old for friends. Please update Vanta.'
   const dirty = { users: new Set(), chats: new Set(), sessions: new Set(), gone: new Set() }
+  /** deleted for good (a player asked for it): these rows have to go even if a save fails once */
+  const removed = { users: new Set(), chats: new Set() }
   let saveTimer
   let saving = Promise.resolve()
   const pick = (set, from) => {
@@ -46,9 +48,20 @@ export function createCore({ db, write, canReach, devAuth = false, askMojang = t
   function flush() {
     clearTimeout(saveTimer)
     saveTimer = undefined
-    const changed = { users: pick(dirty.users, db.users), chats: pick(dirty.chats, db.chats), sessions: pick(dirty.sessions, db.sessions), gone: [...dirty.gone] }
+    const changed = { users: pick(dirty.users, db.users), chats: pick(dirty.chats, db.chats), sessions: pick(dirty.sessions, db.sessions), gone: [...dirty.gone], removed: { users: [...removed.users], chats: [...removed.chats] } }
     dirty.gone.clear()
-    saving = saving.then(() => write(changed)).catch((e) => console.error('save failed:', e.message))
+    removed.users.clear()
+    removed.chats.clear()
+    saving = saving.then(() => write(changed)).then(
+      () => true,
+      (e) => {
+        console.error('save failed:', e.message)
+        for (const k of changed.gone) dirty.gone.add(k)
+        for (const kind of ['users', 'chats']) for (const k of changed.removed[kind]) removed[kind].add(k)
+        for (const k of Object.keys(changed.users)) dirty.users.add(k)
+        return false
+      }
+    )
     return saving
   }
 
@@ -157,7 +170,7 @@ export function createCore({ db, write, canReach, devAuth = false, askMojang = t
     for (const [uuid, t] of beats) {
       if (Date.now() - t < BEAT_MS) continue
       beats.delete(uuid)
-      if (!online(uuid)) {
+      if (!online(uuid) && db.users[uuid]) {
         status.delete(uuid)
         user(uuid).lastSeen = t
         save()
@@ -348,9 +361,10 @@ export function createCore({ db, write, canReach, devAuth = false, askMojang = t
       req.on('close', () => {
         clearInterval(ping)
         set.delete(res)
-        if (!set.size) {
+        if (!set.size && streams.get(uuid) === set) {
           streams.delete(uuid)
           status.delete(uuid)
+          if (!db.users[uuid]) return // just deleted: nothing may come back
           user(uuid).lastSeen = Date.now()
           save()
           broadcastPresence(uuid)
@@ -378,6 +392,55 @@ export function createCore({ db, write, canReach, devAuth = false, askMojang = t
       save()
       broadcastPresence(uuid)
       return s
+    },
+
+    // Everything stored about the caller goes: name, friends, requests, chats (for both sides) and sign-ins.
+    'POST /v1/account/delete': async (req, b, uuid) => {
+      if (b.confirm !== true) throw Object.assign(new Error('Bad request'), { code: 400 })
+      delete db.users[uuid]
+      dirty.users.delete(uuid)
+      removed.users.add(uuid)
+      const touched = []
+      for (const u of Object.values(db.users)) {
+        let hit = false
+        for (const list of ['friends', 'incoming', 'outgoing'])
+          if (u[list].includes(uuid)) {
+            u[list] = u[list].filter((x) => x !== uuid)
+            hit = true
+          }
+        if (u.unread?.[uuid] !== undefined) {
+          delete u.unread[uuid]
+          hit = true
+        }
+        if (hit) {
+          dirty.users.add(u.uuid)
+          touched.push(u.uuid)
+        }
+      }
+      for (const k of Object.keys(db.chats))
+        if (k.split('|').includes(uuid)) {
+          delete db.chats[k]
+          dirty.chats.delete(k)
+          removed.chats.add(k)
+        }
+      for (const [t, s] of Object.entries(db.sessions))
+        if (s.uuid === uuid) {
+          delete db.sessions[t]
+          dirty.sessions.delete(t)
+          dirty.gone.add(t)
+        }
+      for (const [c, h] of p2pHosts) if (h.uuid === uuid) p2pHosts.delete(c)
+      for (const [s, v] of p2pSessions) if (v.a === uuid || v.b === uuid) p2pSessions.delete(s)
+      beats.delete(uuid)
+      status.delete(uuid)
+      for (const res of [...(streams.get(uuid) ?? [])]) res.end()
+      streams.delete(uuid)
+      for (const t of touched) send(t, 'state', snapshot(t))
+      if (!(await flush())) {
+        save() // tries again
+        throw Object.assign(new Error('Not everything could be deleted yet. Please try again in a minute.'), { code: 503 })
+      }
+      return { ok: true }
     },
 
     'POST /v1/friends/request': async (req, b, uuid) => {

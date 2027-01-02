@@ -247,6 +247,8 @@ export interface VantaApi {
   chatHistory(withUuid: string): Promise<SocialChatMessage[]>
   closeChat(): Promise<void>
   markRead(withUuid: string): Promise<void>
+  /** deletes everything the online service has stored about the active account, and switches the service off */
+  deleteOnlineData(): Promise<void>
   socialSettings(patch: { badge?: boolean; shareServer?: boolean }): Promise<void>
 
   // performance

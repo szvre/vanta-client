@@ -36,7 +36,9 @@ public final class Social {
 
 	private Social() {}
 
+	/** The service's address; empty when it is switched off in the launcher (-Dvanta.online=off). */
 	public static String service() {
+		if ("off".equals(System.getProperty("vanta.online"))) return "";
 		String s = System.getProperty("vanta.service", "").trim();
 		return (s.isEmpty() ? DEFAULT_SERVICE : s).replaceAll("/+$", "");
 	}
@@ -204,6 +206,7 @@ public final class Social {
 	}
 
 	private static CompletableFuture<JsonElement> raw(String method, String path, String auth, Object body) {
+		if (service().isEmpty()) return CompletableFuture.failedFuture(new IllegalStateException("The online service is switched off in the Vanta launcher."));
 		HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(service() + path)).timeout(Duration.ofSeconds(40));
 		if (auth != null) b.header("Authorization", "Bearer " + auth);
 		if ("GET".equals(method)) b.GET();

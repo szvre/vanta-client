@@ -534,12 +534,13 @@ function AccountsTab({ s }: { s: S }) {
   const [cid, setCid] = useState(s.msaClientId ?? '')
   const [svc, setSvc] = useState(s.serviceUrl ?? '')
   const [advanced, setAdvanced] = useState(!info?.msaConfigured)
+  const active = accounts.accounts.find((a) => a.id === accounts.activeId)
   const conn =
-    social.connection === 'online' ? 'Connected' : social.connection === 'connecting' ? 'Connecting…' : social.connection === 'unconfigured' ? 'Not set up' : social.connection === 'no-account' ? 'Needs an account' : 'Offline'
+    social.connection === 'online' ? 'Connected' : social.connection === 'connecting' ? 'Connecting…' : social.connection === 'disabled' ? 'Switched off' : social.connection === 'unconfigured' ? 'Not set up' : social.connection === 'no-account' ? 'Needs an account' : 'Offline'
   return (
     <>
       <div className="section-label" style={{ marginTop: 4 }}>Friends and online</div>
-      <Row t="Vanta online service" d={<>Powers friends, chat and the Vanta logo in the tab list.{social.connection !== 'online' && social.error && <span className="warn-text"> {social.error}</span>}</>}>
+      <Row t="Vanta online service" d={<>Powers friends, chat and the Vanta logo in the tab list.{social.connection !== 'online' && social.connection !== 'disabled' && social.error && <span className="warn-text"> {social.error}</span>}</>}>
         <span className={cls('chip', social.connection === 'online' ? 'ok' : 'warn')}>{conn}</span>
       </Row>
       <Row t="Share the server I'm on with friends" d="Friends see which server you joined next to your status. Turn off to only show the game.">
@@ -599,6 +600,28 @@ function AccountsTab({ s }: { s: S }) {
       </button>
       {advanced && (
         <>
+          <Row t="Use the online service" d="Needed for friends, chat, join codes and the Vanta logo in the tab list. A running game follows after a restart.">
+            <Toggle on={s.online} onChange={(v) => run(() => saveSettings({ online: v }))} />
+          </Row>
+          <Row t="Delete my online data" d="Your name, friends, requests and chats on the online service, for the active account.">
+            <button
+              className="btn"
+              disabled={!active}
+              onClick={() =>
+                openModal(
+                  <Confirm
+                    title={`Delete ${active?.name}'s online data?`}
+                    body="Your friends, requests and chats are deleted for good, for your friends too. The online service is switched off afterwards. Your Minecraft account, worlds and instances stay."
+                    confirmLabel="Delete"
+                    danger
+                    onConfirm={() => run(() => api.deleteOnlineData(), 'Online data deleted')}
+                  />
+                )
+              }
+            >
+              Delete
+            </button>
+          </Row>
           <Row t="Online service address" d="Only for people who run their own Vanta online service.">
             <div className="row" style={{ gap: 8 }}>
               <input className="input" style={{ width: 240 }} placeholder="Built-in address" value={svc} onChange={(e) => setSvc(e.target.value.trim())} spellCheck={false} />

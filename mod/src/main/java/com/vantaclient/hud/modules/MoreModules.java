@@ -6,6 +6,8 @@ import com.vantaclient.hud.Stats;
 import com.vantaclient.hud.TextModule;
 import com.vantaclient.util.Ui;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -95,30 +97,35 @@ public final class MoreModules {
 	/** Your 27 inventory slots without opening it. */
 	public static final class Inventory extends HudModule {
 		private static final int STEP = 18; // as close together as in the real inventory
-		private boolean slots = false, hideEmpty = false; // just the items; boxes or a plain background can be switched on
+		private boolean panel = true, hideEmpty = false; // off: just the items
 		public Inventory() {
 			super("inventory", "Inventory", "Your inventory on screen without opening it.", Category.PLAYER, false, 0.99f, 0.99f);
 			background = false;
-			ownSettings.add(new Setting.Bool("slots", "Hotbar boxes", () -> slots, v -> slots = v));
+			ownSettings.add(new Setting.Bool("panel", "Inventory background", () -> panel, v -> panel = v));
 			ownSettings.add(new Setting.Bool("hideEmpty", "Hide when empty", () -> hideEmpty, v -> hideEmpty = v));
 		}
-		@Override protected boolean framed() { return !slots; }
+		@Override protected boolean framed() { return !panel; }
 		private ItemStack at(int i) { return mc().player == null ? ItemStack.EMPTY : mc().player.getInventory().getItem(9 + i); }
 		@Override public boolean visible() {
 			if (!hideEmpty) return true;
 			for (int i = 0; i < 27; i++) if (!at(i).isEmpty()) return true;
 			return false;
 		}
-		@Override public int contentWidth(boolean p) { return slots ? 182 : 9 * STEP - 2; }
-		@Override public int contentHeight(boolean p) { return slots ? 62 : 3 * STEP - 2; }
+		@Override public int contentWidth(boolean p) { return panel ? 176 : 9 * STEP - 2; }
+		@Override public int contentHeight(boolean p) { return panel ? 68 : 3 * STEP - 2; }
 		@Override
 		protected void renderContent(GuiGraphics g, int w, int h, boolean preview) {
-			if (slots) WidgetModules.Slots.grid(g, 0, 0, 3);
-			int o = slots ? 3 : 0, step = slots ? 20 : STEP;
+			if (panel) { // the game's own inventory picture (also a resource pack's): top edge, the three rows, bottom edge
+				var t = AbstractContainerScreen.INVENTORY_LOCATION;
+				g.blit(RenderPipelines.GUI_TEXTURED, t, 0, 0, 0f, 0f, 176, 7, 256, 256);
+				g.blit(RenderPipelines.GUI_TEXTURED, t, 0, 7, 0f, 83f, 176, 54, 256, 256);
+				g.blit(RenderPipelines.GUI_TEXTURED, t, 0, 61, 0f, 159f, 176, 7, 256, 256);
+			}
+			int o = panel ? 8 : 0;
 			for (int i = 0; i < 27; i++) {
 				ItemStack s = at(i);
 				if (s.isEmpty()) continue;
-				int x = o + i % 9 * step, y = o + i / 9 * step;
+				int x = o + i % 9 * STEP, y = o + i / 9 * STEP;
 				g.renderItem(s, x, y);
 				g.renderItemDecorations(mc().font, s, x, y);
 			}

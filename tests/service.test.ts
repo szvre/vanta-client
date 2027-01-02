@@ -291,4 +291,41 @@ describe('Vanta online service', () => {
     expect((await post('/v1/vanta-players', { uuids: [CARL] })).body.vanta).toEqual([CARL])
     ;[ea, ...many].forEach((m) => m.close())
   })
+
+  // last, because both players start from nothing afterwards
+  it('deletes everything about a player who asks for it, and nothing comes back', async () => {
+    const a = await login(ALICE, 'Alice')
+    const b = await login(BOB, 'Bob')
+    await post('/v1/friends/request', { name: 'Bob', profile: profileOf(BOB, 'Bob') }, a)
+    await post('/v1/friends/accept', { uuid: ALICE }, b)
+    await post('/v1/messages/send', { to: ALICE, text: 'remember me' }, b)
+    const ea = listen(a)
+    const eb = listen(b)
+    await until(() => ea.events.some((e) => e.ev === 'state') && eb.events.some((e) => e.ev === 'state'))
+    eb.events.length = 0
+
+    expect((await post('/v1/account/delete', { confirm: true })).status).toBe(401)
+    expect((await post('/v1/account/delete', {}, a)).status).toBe(400)
+    expect((await post('/v1/account/delete', { confirm: true }, a)).body).toEqual({ ok: true })
+    // the friend sees it at once, and the old sign-in is worth nothing
+    await until(() => eb.events.some((e) => e.ev === 'state' && !(e.data.friends as { uuid: string }[]).some((f) => f.uuid === ALICE)))
+    expect((await post('/v1/status', { state: 'online' }, a)).status).toBe(401)
+    expect((await post('/v1/vanta-players', { uuids: [ALICE] })).body.vanta).toEqual([])
+    await new Promise((r) => setTimeout(r, 300)) // the closed stream must not write the player back
+    if (!RUNNING) {
+      const { readFileSync, readdirSync } = await import('fs')
+      const dir = process.env.DATA_DIR!
+      const left = JSON.parse(readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => readFileSync(join(dir, f), 'utf8'))[0])
+      expect(JSON.stringify(left)).not.toContain(ALICE)
+      expect(JSON.stringify(left)).not.toContain('remember me')
+    }
+    // coming back is a fresh start: no friends, and the chat is gone
+    tokens.delete(ALICE)
+    const again = await login(ALICE, 'Alice')
+    await post('/v1/friends/request', { name: 'Bob', profile: profileOf(BOB, 'Bob') }, again)
+    expect((await post('/v1/friends/accept', { uuid: ALICE }, b)).body.status).toBe('friends')
+    expect((await post('/v1/messages/history', { with: BOB }, again)).body.messages).toEqual([])
+    ea.close()
+    eb.close()
+  })
 })
