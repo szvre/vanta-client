@@ -133,6 +133,7 @@ public final class SettingsPanel {
 			Ui.round(g, fx, fy, fw, 17, 3, 0xFF0B0B0E);
 			Ui.outline(g, fx, fy, fw, 17, 3, focus ? Ui.accent() : Ui.BORDER);
 			if (focus) edit.render(g, fx + 5, fy + 5, fw - 10, true);
+			else if (t.value != null) new TextEdit(t.shown, t.typed, t.maxLength, c -> true, t.value).render(g, fx + 5, fy + 5, fw - 10, false);
 			else Ui.text(g, Ui.clip(t.get(), fw - 10), fx + 5, fy + 5, Ui.TEXT, false);
 		}
 	}
@@ -248,7 +249,7 @@ public final class SettingsPanel {
 		} else if (s instanceof Setting.Text t) {
 			if (editing != t) {
 				editing = t;
-				edit = new TextEdit(t::get, t::set, t.maxLength, c -> true);
+				edit = new TextEdit(t.shown, t.typed, t.maxLength, c -> true, t.value);
 				edit.at(x + 10, cx - x - 15);
 			}
 			edit.click(mx);

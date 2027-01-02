@@ -152,7 +152,8 @@ public final class MenuTest {
 		step(4, () -> {
 			int[] at = fields.rowForTest("format");
 			clickAt(mc, at[0] + 40, at[1]);
-			for (int i : new int[]{0, 5, 15, 7}) {
+			if (!Hud.byId("coords").shownFormat().equals("XYZ \uE000")) bad("the text field shows " + Hud.byId("coords").shownFormat());
+			for (int i : new int[]{0, 2, 5, 4, 3}) {
 				clickAt(mc, fields.letterForTest(i), at[1]);
 				if (fields.cursorForTest() != i) bad("a click in front of letter " + i + " puts the cursor at " + fields.cursorForTest());
 			}
@@ -162,21 +163,47 @@ public final class MenuTest {
 			key(mc, InputConstants.KEY_DELETE);
 			typed(mc, "Backspace and Delete in the middle", "{label}{value}", coordsText());
 			key(mc, InputConstants.KEY_HOME); key(mc, InputConstants.KEY_RIGHT); key(mc, InputConstants.KEY_DELETE);
-			typed(mc, "Home, Right, Delete", "{abel}{value}", coordsText());
-			key(mc, InputConstants.KEY_END); key(mc, InputConstants.KEY_LEFT); fields.charTyped("!");
-			typed(mc, "End, Left, typing", "{abel}{value!}", coordsText());
+			typed(mc, "Home, Right, Delete", "XZ{value}", coordsText());
+			key(mc, InputConstants.KEY_END); fields.charTyped("!"); key(mc, InputConstants.KEY_LEFT);
+			typed(mc, "End, typing", "XZ{value}!", coordsText());
+			key(mc, InputConstants.KEY_BACKSPACE);
+			typed(mc, "Backspace takes the value as one", "XZ!", coordsText());
+			for (String c : "{value}{line}".split("")) fields.charTyped(c);
+			typed(mc, "typing the placeholders", "XZ{value}{line}!", coordsText());
+			key(mc, InputConstants.KEY_BACKSPACE);
+			typed(mc, "Backspace takes the line break", "XZ{value}!", coordsText());
+			KeyEvent enter = new KeyEvent(InputConstants.KEY_RETURN, 0, 1);
+			if (enter.hasShiftDown()) { // before 1.21.9 only a real key counts
+				((VantaMenuScreen) mc.screen).keyPressed(enter);
+				typed(mc, "Shift+Enter", "XZ{value}{line}!", coordsText());
+				key(mc, InputConstants.KEY_BACKSPACE);
+			}
 			var left = new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0);
-			double a = fields.letterForTest(1), b = fields.letterForTest(5);
+			double a = fields.letterForTest(1), b = fields.letterForTest(2);
 			((VantaMenuScreen) mc.screen).mouseClicked(new MouseButtonEvent(a, at[1], left), false);
 			((VantaMenuScreen) mc.screen).mouseDragged(new MouseButtonEvent(b, at[1], left), b - a, 0);
 			((VantaMenuScreen) mc.screen).mouseReleased(new MouseButtonEvent(b, at[1], left));
-			fields.charTyped("label");
-			typed(mc, "typing over a selection", "{label}{value!}", coordsText());
+			fields.charTyped("YZ");
+			typed(mc, "typing over a selection", "{label}{value}!", coordsText());
+			b = fields.letterForTest(4);
 			((VantaMenuScreen) mc.screen).mouseClicked(new MouseButtonEvent(a, at[1], left), false);
 			((VantaMenuScreen) mc.screen).mouseDragged(new MouseButtonEvent(b, at[1], left), b - a, 0);
 			((VantaMenuScreen) mc.screen).mouseReleased(new MouseButtonEvent(b, at[1], left));
 		});
-		step(4, () -> { shot("field-selection"); key(mc, InputConstants.KEY_END); });
+		step(4, () -> { shot("field-selection"); key(mc, InputConstants.KEY_END); fields.charTyped("{line}Hi"); });
+		step(4, () -> {
+			for (HudModule m : Hud.MODULES) { // what the field shows turns back into the same text
+				String was = m.format;
+				for (String f : new String[]{"{label} {value}", "{value}{line}{label}", "My {value}"}) {
+					m.format = f;
+					String s = m.shownFormat();
+					if (s.contains("{")) bad(m.id + " shows " + s);
+					m.shownFormat(s);
+					if (!m.shownFormat().equals(s)) bad(m.id + ": " + s + " becomes " + m.shownFormat());
+				}
+				m.format = was;
+			}
+		});
 		step(4, () -> { shot("field-cursor"); Hud.byId("coords").format = "{label} {value}"; mc.setScreen(null); });
 	}
 

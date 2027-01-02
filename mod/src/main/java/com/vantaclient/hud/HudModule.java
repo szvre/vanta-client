@@ -73,7 +73,8 @@ public abstract class HudModule {
 					@Override public com.google.gson.JsonElement write() { return null; }
 					@Override public void read(com.google.gson.JsonElement e) {}
 				});
-				settings.add(new Setting.Text("format", "Text: {label}, {value}, {line} = new line", 96, () -> format, v -> format = v));
+				settings.add(new Setting.Text("format", "Text (Shift+Enter: new line)", 96, () -> format, v -> format = v).live(this::shownFormat, this::shownFormat, this::liveValue));
+				settings.add(new Setting.Action("addValue", "Put the live value back in", () -> format = (format + " {value}").strip()).when(() -> !format.contains("{value}") && !format.isBlank()));
 			}
 			settings.add(new Setting.Choice("vantaFont", "Font", new String[]{"Vanta", "Minecraft / resource pack"}, () -> vantaFont ? 0 : 1, v -> vantaFont = v == 0) {
 				@Override public com.google.gson.JsonElement write() { return new com.google.gson.JsonPrimitive(vantaFont); }
@@ -111,6 +112,23 @@ public abstract class HudModule {
 	private void labelPlace(int i) { // "own text" comes from typing one, so going through the list skips it
 		format = FORMATS.get(i < FORMATS.size() ? i : labelPlace() == 0 ? FORMATS.size() - 1 : 0);
 	}
+
+	/** The text as its field shows it: the real label, and one character for the value and for a line break. */
+	public final String shownFormat() {
+		String lab = labelText(), s = format;
+		if (s.contains("{label}")) s = lab.isEmpty() ? s.replace("{label}", "").strip() : s.replace("{label}", lab);
+		return s.replace("{value}", String.valueOf(Setting.Text.VALUE)).replace("{line}", String.valueOf(Setting.Text.LINE));
+	}
+	/** Takes what was typed. The label stays a placeholder while it is in there unchanged, so it can still follow the module. */
+	public final void shownFormat(String s) {
+		String lab = labelText();
+		int i = lab.isEmpty() ? -1 : s.indexOf(lab);
+		if (i >= 0) s = s.substring(0, i) + "{label}" + s.substring(i + lab.length());
+		format = s.replace(String.valueOf(Setting.Text.VALUE), "{value}").replace(String.valueOf(Setting.Text.LINE), "{line}");
+	}
+	protected String labelText() { return ""; }
+	/** The value right now as plain text on one line, or an example when there is none. */
+	protected String liveValue() { return ""; }
 
 	protected boolean hasLabel() { return false; }
 

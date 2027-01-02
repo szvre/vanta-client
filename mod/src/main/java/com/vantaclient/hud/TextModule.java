@@ -24,6 +24,11 @@ public abstract class TextModule extends HudModule {
 	protected int valueColor() { return textColor; }
 
 	@Override protected boolean hasLabel() { return true; }
+	@Override protected String labelText() { String l = label(); return l == null ? "" : l; }
+	@Override protected String liveValue() {
+		String v = current();
+		return (v == null ? sample() : v).replaceAll("\u0001.", "").replace('\n', ' ').strip();
+	}
 
 	@Override public boolean visible() { return current() != null; }
 

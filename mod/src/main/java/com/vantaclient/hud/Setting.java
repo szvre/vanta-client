@@ -98,10 +98,25 @@ public abstract class Setting<T> {
 	}
 
 	public static final class Text extends Setting<String> {
+		/** While typing, the live value and a line break are one character each (see TextEdit). */
+		public static final char VALUE = '\uE000', LINE = '\uE001';
 		public final int maxLength;
+		/** What the field shows and takes while typing; the saved text unless {@link #live} is used. */
+		public Supplier<String> shown;
+		public Consumer<String> typed;
+		/** The live value drawn in place of VALUE, or null. */
+		public Supplier<String> value;
+		public Text live(Supplier<String> shown, Consumer<String> typed, Supplier<String> value) {
+			this.shown = shown;
+			this.typed = typed;
+			this.value = value;
+			return this;
+		}
 		public Text(String key, String label, int maxLength, Supplier<String> g, Consumer<String> s) {
 			super(key, label, g, s);
 			this.maxLength = maxLength;
+			shown = g;
+			typed = s;
 		}
 		@Override public JsonElement write() { return new JsonPrimitive(get()); }
 		@Override public void read(JsonElement e) {
@@ -110,7 +125,6 @@ public abstract class Setting<T> {
 		}
 	}
 
-	/** A button in the settings list (not saved). */
 	/** A section title between groups of settings. */
 	public static final class Header extends Setting<Void> {
 		public Header(String label) { super("#" + label, label, () -> null, v -> {}); }
