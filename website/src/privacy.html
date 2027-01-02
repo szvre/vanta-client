@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Privacy and legal – Vanta Client</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="What Vanta Client and this website do with your data, and the legal notes.">
+<meta name="theme-color" content="#0a0a0c">
+<link rel="canonical" href="{{url}}/privacy">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="stylesheet" href="/style.css?{{v}}">
+</head>
+<body>
+<svg class="defs" aria-hidden="true"><symbol id="v" viewBox="64 104 384 336"><path fill="var(--accent)" d="M64 104h77l115 218 115-218h77L256 440z"/><path fill="#ececf1" d="M173 104h43l40 78 41-78h42l-83 161z"/></symbol></svg>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/" aria-label="Vanta Client, home page"><svg><use href="#v"/></svg><b>VANTA</b><span>CLIENT</span></a>
+  <a class="btn small" href="/#download">{{icon:download}}Download</a>
+</div></header>
+<main class="wrap legal">
+  <h1>Privacy and legal</h1>
+  <p>Last changed on 2 January 2027. Vanta Client is a free hobby project, made and run by one person, known as <a href="https://github.com/szvre">szvre on GitHub</a>.</p>
+
+  <h2>This website</h2>
+  <ul>
+    <li><b>No cookies, no tracking, no ads.</b> Themes you try are forgotten when you leave.</li>
+    <li><b>Cloudflare</b> delivers the page. Like every web host it handles your IP address and browser details to send you the page and to stop attacks.</li>
+    <li><b>GitHub</b> gets the same details when you click Download or open a GitHub link, because the files are there.</li>
+  </ul>
+
+  <h2>The launcher on your PC</h2>
+  <ul>
+    <li>Your accounts, settings, worlds, screenshots and logs stay on your PC. Vanta has no tracking and sends no crash reports.</li>
+    <li>You sign in on Microsoft's own page. Vanta never sees your password. The sign-in it gets is stored encrypted on your PC and only goes to Microsoft and Mojang.</li>
+    <li>To download what you ask for, Vanta contacts other services, which then see your IP address. These include Mojang and Microsoft, Modrinth, Fabric, Forge, NeoForge and PaperMC, and playit.gg if you use it for your server.</li>
+  </ul>
+
+  <h2>Vanta's online service</h2>
+  <p>It makes friends, chat and join codes work. Vanta connects to it by itself when you're signed in. It runs on Cloudflare and keeps:</p>
+  <ul>
+    <li><b>Your Minecraft name, player ID and skin address,</b> to know who you are.</li>
+    <li><b>Your friends and friend requests,</b> and when you were last online.</li>
+    <li><b>Chat messages,</b> the last 200 for each pair of friends. They're sent over an encrypted connection, but they aren't end-to-end encrypted, so the person who runs the service could technically read them. Don't send passwords or anything secret.</li>
+    <li><b>A sign-in key for the service,</b> which runs out after 30 days.</li>
+  </ul>
+  <p>While you're online it also knows what you're playing and on which server, and your friends can see that. You can hide the server in Vanta's Friends settings. Any Vanta player can see that a player on their server is using Vanta. Your IP address is used for a short time to stop misuse, and Cloudflare may keep technical logs for a few days.</p>
+  <p>If you host or join with a code, the two PCs connect directly. The other player's PC then sees your IP address, so only share codes with people you trust. Google and Cloudflare servers help the two PCs find each other.</p>
+  <p>Your data isn't sold, and it isn't used for ads.</p>
+
+  <h2>Your rights</h2>
+  <p>You can ask what's stored about you, have it corrected or deleted, or object to its use. There's no delete button in Vanta yet, so please <a href="{{repo}}/issues">write on Vanta's GitHub page</a>. That page is public: give only your Minecraft name there. We have to check that the account is yours before we send or delete anything. You can also complain to the data protection office of your country.</p>
+  <p>The data is used to give you the features you use, and to keep the service safe. Cloudflare may handle it outside your country.</p>
+  <p>If you're too young to agree to this on your own where you live, ask a parent or guardian before you use Vanta.</p>
+
+  <h2>Minecraft</h2>
+  <p>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT. Minecraft is a trademark of Mojang Studios. Vanta doesn't include the game: you need your own copy, and Vanta downloads it from Mojang's servers. You and Vanta both have to follow the <a href="https://www.minecraft.net/en-us/eula">Minecraft EULA</a> and <a href="https://www.minecraft.net/en-us/usage-guidelines">usage guidelines</a>. Problems with Vanta are for Vanta, not for Mojang or Microsoft.</p>
+
+  <h2>Licence and liability</h2>
+  <p>Vanta Client is free software under the <a href="{{repo}}/blob/main/LICENSE">GNU General Public License, version 3</a>. It's offered as it is, without any warranty, as far as the law allows. Your legal rights as a consumer stay as they are. Keep a backup of worlds that matter to you.</p>
+  <p>Mods, resource packs and other downloads belong to their authors and have their own licences. Other names and logos belong to their owners and are only used to say what Vanta works with.</p>
+
+  <h2>Used on this page</h2>
+  <p>The Inter typeface by The Inter Project Authors (<a href="/licenses.txt">SIL Open Font License 1.1</a>) and Lucide icons (<a href="/licenses.txt">ISC licence</a>). The pixel letters in the HUD demo were drawn for this page.</p>
+
+  <h2>Report something</h2>
+  <p>If something here breaks your rights, or you found a security problem, <a href="{{repo}}/issues">write on Vanta's GitHub page</a>. For a security problem, only say that you found one and leave the details out until you get an answer.</p>
+</main>
+<footer><div class="wrap"><nav aria-label="More"><a href="/">Home</a><a href="/#download">Download</a><a href="{{repo}}">GitHub</a></nav></div></footer>
+</body>
+</html>

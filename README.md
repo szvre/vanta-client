@@ -5,8 +5,16 @@
 <h1 align="center">Vanta Client</h1>
 
 <p align="center">
-  A clean, free Minecraft: Java Edition launcher for Windows, with a built-in HUD editor.<br>
+  A clean, free launcher for Minecraft: Java Edition on Windows, with a built-in HUD editor.<br>
   Non-commercial · official Microsoft sign-in only · no offline mode
+</p>
+
+<p align="center">
+  <b><a href="https://vanta-client.pages.dev">Website</a></b> · <a href="https://github.com/szvre/vanta-client/releases/latest">Download</a> · <a href="https://vanta-client.pages.dev/privacy">Privacy and legal</a>
+</p>
+
+<p align="center">
+  NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
 </p>
 
 <p align="center">
@@ -23,7 +31,7 @@
 4. Open Vanta, click **Add account** and sign in with your Microsoft account on Microsoft's own page. You need to own Minecraft: Java Edition. Vanta never sees your password.
 5. Create an instance or import a Modrinth modpack, then press **Play**.
 
-Only download Vanta from this page, never from a re-upload somewhere else.
+Only download Vanta from this page or from [vanta-client.pages.dev](https://vanta-client.pages.dev), never from a re-upload somewhere else.
 
 ### Windows warnings: why they appear and what to do
 
@@ -90,7 +98,7 @@ Vanta signs in **only** with Microsoft's official OAuth 2.0 flow:
 
 Security:
 
-- Tokens are encrypted with Windows DPAPI (`safeStorage`) and kept on the user's PC only. Account tokens are never sent anywhere except Microsoft and Mojang. The optional friends service only receives your Minecraft username and UUID (proven with a certificate signed by Mojang), your friend list, chat messages and online status. It never receives an account token.
+- Tokens are encrypted with Windows DPAPI (`safeStorage`) and kept on the user's PC only. Account tokens are never sent anywhere except Microsoft and Mojang. Vanta's online service, which the launcher connects to while you are signed in, only receives your Minecraft username and UUID (proven with a certificate signed by Mojang), your friend list, chat messages and online status, including what you play and on which server (the server can be hidden). It never receives an account token.
 - There is no offline or "cracked" mode, and no way to skip the authentication, ownership or licence checks.
 - Vanta has no telemetry, and crash logs stay on the user's PC.
 - Modpack imports are checked for path traversal and only download from allowed hosts.

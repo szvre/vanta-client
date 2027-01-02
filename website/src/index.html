@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vanta Client – free launcher for Minecraft on Windows</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="A clean, free launcher for Minecraft: Java Edition on Windows with more FPS, one-click mods, your own HUD and easy servers with friends.">
+<meta name="theme-color" content="#0a0a0c">
+<link rel="canonical" href="{{url}}/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Vanta Client">
+<meta property="og:description" content="A clean, free launcher for Minecraft on Windows with more FPS, one-click mods and your own HUD.">
+<meta property="og:url" content="{{url}}/">
+<meta property="og:image" content="{{url}}/og.png">
+<meta property="og:image:width" content="1080">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?{{v}}">
+<script src="/app.js?{{v}}" defer></script>
+</head>
+<body>
+<svg class="defs" aria-hidden="true"><symbol id="v" viewBox="64 104 384 336"><path fill="var(--accent)" d="M64 104h77l115 218 115-218h77L256 440z"/><path fill="#ececf1" d="M173 104h43l40 78 41-78h42l-83 161z"/></symbol></svg>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#main" aria-label="Vanta Client, top of the page"><svg><use href="#v"/></svg><b>VANTA</b><span>CLIENT</span></a>
+    <nav aria-label="Page">
+      <a href="#launcher">Launcher</a>
+      <a href="#ingame">In game</a>
+      <a href="#friends">Friends</a>
+      <a href="#partners">Partners</a>
+      <a href="#faq">Questions</a>
+    </nav>
+    <a class="btn small" href="#download">{{icon:download}}Download</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="orbs" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="wrap">
+      <h1>A faster, simpler way to play</h1>
+      <p class="lead">Vanta is a free launcher and in-game client for Minecraft: Java Edition. Mods, more FPS, your own HUD and servers with friends, all in one clean app.</p>
+      <div class="row">
+        <a class="btn big" data-dl href="{{file}}">{{icon:download}}Download for Windows</a>
+        <a class="btn ghost big" href="#launcher">See what it does</a>
+      </div>
+      <p class="fine"><span data-ver>Version {{version}}</span> · Windows 10 and 11 · Free · Not an official Minecraft product</p>
+      <p class="fine notwin" hidden>Vanta runs on Windows PCs. Open this page on your PC to install it.</p>
+      <div class="window"><img src="/img/home.webp" srcset="/img/home-s.webp 1000w, /img/home.webp 1980w" sizes="(max-width:1200px) 94vw, 1120px" width="1980" height="1230" alt="Vanta's Home page with a big Play button, quick buttons for mods and friends, and a list of instances" fetchpriority="high"></div>
+    </div>
+  </section>
+
+  <section class="facts" aria-label="At a glance">
+    <div class="wrap">
+      <div><b>Every version</b><span>Play any Minecraft: Java Edition release, with Fabric, Forge, NeoForge or none</span></div>
+      <div><b>No ads</b><span>No shop, no premium version and no tracking in the app</span></div>
+      <div><b>Microsoft sign-in</b><span>You sign in on Microsoft's own page. Vanta never sees your password</span></div>
+      <div><b>Open source</b><span>Anyone can read <a href="{{repo}}">the code on GitHub</a></span></div>
+    </div>
+  </section>
+
+  <section id="launcher" class="band">
+    <div class="wrap">
+      <div class="head">
+        <h2>Press Play. Vanta does the rest.</h2>
+        <p>It downloads Minecraft, the right Java and the speed mods for your version by itself. You don't have to set anything up.</p>
+      </div>
+      <div class="split">
+        <div class="text">
+          <h3>Add mods with one click</h3>
+          <p>Search the whole Modrinth catalogue inside the launcher. You only see what works with your version, and everything a mod needs comes with it.</p>
+          <ul class="ticks">
+            <li>{{icon:check}}Mods, resource packs, shaders and modpacks</li>
+            <li>{{icon:check}}Update everything at once, and undo it if you don't like it</li>
+            <li>{{icon:check}}Or drag in files you already have</li>
+          </ul>
+        </div>
+        <div class="shot"><img loading="lazy" src="/img/mods.webp" width="1600" height="994" alt="The Mods page with popular mods and Install buttons"></div>
+      </div>
+      <div class="cards">
+        <article>{{icon:wrench}}<h3>Fixes broken mods</h3><p>When Minecraft won't start, Vanta checks all your mods, tells you what's wrong and fixes what it can.</p></article>
+        <article>{{icon:circle-arrow-up}}<h3>Moves to new versions</h3><p>Bring an instance to a newer Minecraft version. You see first which mods are ready, and the old one stays.</p></article>
+        <article>{{icon:shirt}}<h3>Skins and capes</h3><p>Save your skins, look at them in 3D and put one on without opening a website.</p></article>
+        <article>{{icon:gamepad-2}}<h3>Bedrock too</h3><p>Start the official Minecraft for Windows from Vanta, with a HUD on top for FPS and keystrokes.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section id="fps" class="band tint">
+    <div class="wrap split even">
+      <div class="text">
+        <h2>More FPS, same graphics</h2>
+        <p>Vanta Boost is on from the start. It cuts the time Minecraft spends waiting for your graphics card, and nothing looks different.</p>
+        <ul class="ticks">
+          <li>{{icon:check}}Speed mods like Sodium are added for you</li>
+          <li>{{icon:check}}Minecraft goes first when other programs are busy</li>
+          <li>{{icon:check}}A list shows which of your mods cost the most FPS</li>
+        </ul>
+      </div>
+      <figure class="bars">
+        <figcaption>Average FPS in our test</figcaption>
+        <div class="g"><h3>Minecraft 1.21.11</h3>
+          <p><span>Without Boost</span><i class="w1"></i><b>900</b></p>
+          <p class="on"><span>With Boost</span><i class="w2"></i><b>1767</b></p></div>
+        <div class="g"><h3>Minecraft 26.3</h3>
+          <p><span>Without Boost</span><i class="w3"></i><b>951</b></p>
+          <p class="on"><span>With Boost</span><i class="w4"></i><b>1526</b></p></div>
+        <p class="note">Measured on an i5-12400F with an RTX 4060, in a small window on a server with 80 mobs. Your numbers will differ, and big mod packs gain less.</p>
+      </figure>
+    </div>
+  </section>
+
+  <section id="ingame" class="band">
+    <div class="wrap">
+      <div class="head">
+        <h2>A HUD you build yourself</h2>
+        <p>Press Right Shift in game and put each box where you want it. Try it here: drag the boxes, and press W, A, S, D or click.</p>
+      </div>
+      <div class="hud" id="hud">
+        <img loading="lazy" src="/img/world.webp" width="1080" height="640" alt="A Minecraft meadow with a cherry tree and a river" draggable="false">
+        <div class="cross" aria-hidden="true"></div>
+        <div class="mod" data-m="fps" aria-hidden="true"><em data-px="FPS "></em><span id="fpsv" data-px="60"></span></div>
+        <div class="mod" data-m="xyz" aria-hidden="true"><em data-px="XYZ "></em><span data-px="128 71 -340"></span></div>
+        <div class="mod" data-m="clock" aria-hidden="true"><em data-px="Time "></em><span id="clock" data-px="12:00"></span></div>
+        <div class="mod keys" data-m="keys" aria-hidden="true">
+          <kbd data-k="w" data-px="W"></kbd><kbd data-k="a" data-px="A"></kbd><kbd data-k="s" data-px="S"></kbd><kbd data-k="d" data-px="D"></kbd>
+          <kbd data-k="l"><span data-px="LMB"></span><small id="cpsl" data-px="0 CPS"></small></kbd><kbd data-k="r"><span data-px="RMB"></span><small id="cpsr" data-px="0 CPS"></small></kbd>
+          <kbd data-k=" "><hr></kbd>
+        </div>
+      </div>
+      <div class="chips" id="mods" role="group" aria-label="Boxes to show">
+        <button aria-pressed="true" data-m="fps">FPS</button><button aria-pressed="true" data-m="xyz">Coordinates</button><button aria-pressed="true" data-m="clock">Clock</button><button aria-pressed="true" data-m="keys">Keystrokes</button><button class="reset" data-reset>{{icon:rotate-ccw}}Reset</button>
+      </div>
+
+      <div class="gallery">
+        <div class="tabs" id="tabs" role="tablist" aria-label="In-game screens">
+          <button role="tab" id="t-menu" aria-controls="panel" aria-selected="true" data-img="menu" data-alt="Vanta's main menu with the player on the left and a bar of round buttons on the right" data-t="This is the default main menu. There are seven more designs, and Minecraft's original one.">Main menu</button>
+          <button role="tab" id="t-cross" aria-controls="panel" aria-selected="false" tabindex="-1" data-img="crosshair" data-alt="The crosshair drawing board" data-t="Pick a crosshair or draw your own, and share it with a code.">Crosshair</button>
+          <button role="tab" id="t-hud" aria-controls="panel" aria-selected="false" tabindex="-1" data-img="hud-menu" data-alt="The list of HUD modules in Vanta's in-game menu" data-t="Switch on only the boxes you need, from armour to ping.">HUD modules</button>
+          <button role="tab" id="t-perf" aria-controls="panel" aria-selected="false" tabindex="-1" data-img="performance" data-alt="The Performance page with quick setups" data-t="One click sets Minecraft up for the lowest delay or steady FPS.">Performance</button>
+        </div>
+        <figure id="panel" role="tabpanel" aria-labelledby="t-menu"><div class="shot"><img loading="lazy" src="/img/menu.webp" width="1600" height="900" alt="Vanta's main menu with the player on the left and a bar of round buttons on the right"></div><figcaption>This is the default main menu. There are seven more designs, and Minecraft's original one.</figcaption></figure>
+      </div>
+      <p class="note mid">The in-game client works with Fabric on Minecraft 1.21.6 to 1.21.11 and 26.1 to 26.4.1. Other versions start from the launcher without it.</p>
+    </div>
+  </section>
+
+  <section id="friends" class="band tint">
+    <div class="wrap split flip">
+      <div class="shot"><img loading="lazy" src="/img/servers.webp" width="1320" height="820" alt="The Servers page with a server, its Start button and three ways to invite friends"></div>
+      <div class="text">
+        <h2>Host a server, send a code</h2>
+        <p>Make a server on your own PC in a minute. Your friends type a short code in Vanta and they're in, from any network.</p>
+        <ul class="ticks">
+          <li>{{icon:check}}No router settings needed</li>
+          <li>{{icon:check}}Drag plugins or mods onto it to add them</li>
+          <li>{{icon:check}}Add friends, chat, and see who's playing</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="look" class="band">
+    <div class="wrap">
+      <div class="head">
+        <h2>Make it yours</h2>
+        <p>Vanta comes in many themes and any accent colour. Pick one and this page changes with it.</p>
+      </div>
+      <div class="look">
+        <div class="picker">
+          <h3 id="th">Theme</h3>
+          <div class="themes" id="themes" role="group" aria-labelledby="th"></div>
+          <h3 id="ac">Accent colour</h3>
+          <div class="accents" id="accents" role="group" aria-labelledby="ac"></div>
+        </div>
+        <div class="mini" aria-hidden="true">
+          <div class="mini-top"><svg><use href="#v"/></svg><b>VANTA</b></div>
+          <div class="mini-nav"><i class="on">{{icon:house}}</i><i>{{icon:box}}</i><i>{{icon:shirt}}</i><i>{{icon:users}}</i><i>{{icon:server}}</i></div>
+          <div class="mini-main">
+            <div class="mini-hero"><div class="orbs"><i></i><i></i></div><small>Fabric 1.21.11</small><strong>Hello!</strong><span class="btn">{{icon:play}}Play</span></div>
+            <div class="mini-row"><p>{{icon:plus}}Add mods</p><p>{{icon:users}}Friends</p><p>{{icon:server}}Servers</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="download" class="band dl">
+    <div class="orbs" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="wrap">
+      <div class="dlcard">
+        <svg class="mark"><use href="#v"/></svg>
+        <h2>Download Vanta</h2>
+        <p>Free for Windows 10 and 11 (64-bit). You need to own Minecraft: Java Edition.</p>
+        <a class="btn big" data-dl href="{{file}}">{{icon:download}}Download for Windows</a>
+        <p class="fine"><span data-ver>Version {{version}}</span><span data-size> · {{size}} MB</span> · <a href="{{repo}}/releases/latest">What's new</a></p>
+        <p class="fine notwin" hidden>Vanta runs on Windows PCs. Open this page on your PC to install it.</p>
+      </div>
+      <ol class="steps">
+        <li><h3>Unzip it</h3><p>Open your Downloads, right-click the zip and choose <b>Extract All</b>.</p></li>
+        <li><h3>Install it</h3><p>Open <b>VantaClient-Setup</b>. If Windows warns you, see below.</p></li>
+        <li><h3>Play</h3><p>Add your Microsoft account, make an instance and press <b>Play</b>.</p></li>
+      </ol>
+      <div class="warn">
+        <div>{{icon:shield}}</div>
+        <div>
+          <h3>Windows may warn you first</h3>
+          <p>You may see "Windows protected your PC". Windows shows this for apps without a paid certificate, and Vanta is a free project that doesn't have one. To go on, click <b>More info</b>, then <b>Run anyway</b>. If your browser holds the download back, choose <b>Keep</b>.</p>
+          <p>Only do this for a file you got from this page or from <a href="{{repo}}/releases/latest">Vanta's GitHub page</a>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="partners" class="band">
+    <div class="wrap">
+      <div class="head">
+        <h2>Partners</h2>
+        <p>Servers, mod makers and creators who work with Vanta.</p>
+      </div>
+      {{partners}}
+    </div>
+  </section>
+
+  <section id="faq" class="band ruled">
+    <div class="wrap narrow">
+      <h2>Questions</h2>
+      <details open><summary>Is it really free?</summary><p>Yes. There's no shop, no premium version and there are no ads. You only need your own copy of Minecraft: Java Edition.</p></details>
+      <details><summary>Is my account safe?</summary><p>You sign in on Microsoft's own page, so Vanta never sees your password. The sign-in is stored encrypted on your PC and only goes to Microsoft and Mojang. While you're signed in, Vanta's own online service gets your username, online status, friends and chat messages, but never your sign-in. <a href="/privacy">All details are on the privacy page.</a></p></details>
+      <details><summary>Can I use it on servers?</summary><p>Vanta is a launcher with a HUD and has no cheats. Every server has its own rules about clients and mods though, so check them if you're not sure.</p></details>
+      <details><summary>Does it work with my mods and modpacks?</summary><p>Yes, with mods for Fabric, Forge and NeoForge, and with Modrinth modpacks (.mrpack). If a mod doesn't fit the others, Vanta tells you which one.</p></details>
+      <details><summary>Will I get more FPS?</summary><p>Most likely compared to plain Minecraft, but how much depends on your PC and your mods. So far Vanta has been tested on an NVIDIA card; AMD and Intel cards haven't been tested yet.</p></details>
+      <details><summary>Is there a version for Mac, Linux or phones?</summary><p>No, Vanta is only for Windows 10 and 11.</p></details>
+      <details><summary>How do I update or remove it?</summary><p>To update, run the newer installer over the old one. Your accounts, instances and settings stay. To remove it, open Windows Settings, go to Apps and uninstall Vanta Client.</p></details>
+      <details><summary>Something doesn't work. Where can I get help?</summary><p>Write down what happened on <a href="{{repo}}/issues">Vanta's GitHub page</a>. You need a free GitHub account for that.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="#main" aria-label="Back to the top"><svg><use href="#v"/></svg><b>VANTA</b><span>CLIENT</span></a>
+    <nav aria-label="More"><a href="#download">Download</a><a href="{{repo}}">GitHub</a><a href="{{repo}}/releases">All versions</a><a href="{{repo}}/issues">Report a problem</a><a href="/privacy">Privacy and legal</a></nav>
+    <p>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT. Minecraft is a trademark of Mojang Studios. Vanta Client is free software under the GPL-3.0 licence.</p>
+  </div>
+</footer>
+</body>
+</html>

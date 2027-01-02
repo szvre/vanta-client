@@ -92,7 +92,7 @@ async function boot(loader: Loader, mc: string, ingame = false) {
     librariesDir: paths.libraries(),
     classpath,
     // throwaway offline identity: only for this boot test, never used by the UI
-    auth: { name: process.env['VANTA_SELFTEST_NAME'] ?? 'VantaSelfTest', uuid: '00000000000000000000000000000000', accessToken: '0', userType: 'msa' },
+    auth: { name: process.env['VANTA_SELFTEST_NAME'] ?? 'VantaSelfTest', uuid: process.env['VANTA_SELFTEST_UUID'] ?? '00000000000000000000000000000000', accessToken: '0', userType: 'msa' },
     memoryMb: 3072,
     extraJvm: ingame
       ? [`-Dvanta.selftest=${process.env['VANTA_SELFTEST_MODE'] ?? 'screens'}`, ...(process.env['VANTA_SELFTEST_JVM'] ?? '').split(' ').filter(Boolean), ...(process.env['VANTA_SELFTEST_SERVER'] ? [`-Dvanta.selftest.server=${process.env['VANTA_SELFTEST_SERVER']}`] : []), ...((process.env['VANTA_SELFTEST_JVM'] ?? '').split(' ').filter(Boolean)), `-Dvanta.launcher=${app.getVersion()}`, `-Dvanta.skins=${paths.skins()}`, `-Dvanta.menu=${menuFile()}`, ...(process.env['VANTA_SELFTEST_BRIDGE'] ?? bridge.url ? [`-Dvanta.bridge=${process.env['VANTA_SELFTEST_BRIDGE'] ?? bridge.url}`] : [])]
