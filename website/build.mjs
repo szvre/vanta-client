@@ -15,6 +15,7 @@ const PIECE = 24 * 1024 * 1024 // Cloudflare Pages takes files up to 25 MB; src/
 const values = {
   url, repo, version,
   exe, bytes: setup.length, parts: Math.ceil(setup.length / PIECE),
+  build: createHash('sha256').update(setup).digest('hex').slice(0, 12), // names the pieces, so two builds of one version never mix
   file: `/download/${exe}`,
   size: Math.round(setup.length / 1e6),
   v: createHash('sha1').update(read('src/style.css') + read('src/app.js')).digest('hex').slice(0, 8)
@@ -50,6 +51,6 @@ for (const f of ['index.html', '404.html', 'privacy.html', 'robots.txt', 'sitema
 for (const f of ['style.css', 'app.js']) cpSync(join(here, 'src', f), join(dist, f))
 writeFileSync(join(dist, '_worker.js'), fill(read('src/worker.js')))
 mkdirSync(join(dist, 'dl'))
-for (let i = 0; i < values.parts; i++) writeFileSync(join(dist, 'dl', `${exe}.${i}.bin`), setup.subarray(i * PIECE, (i + 1) * PIECE))
+for (let i = 0; i < values.parts; i++) writeFileSync(join(dist, 'dl', `${values.build}.${i}.bin`), setup.subarray(i * PIECE, (i + 1) * PIECE))
 writeFileSync(join(dist, '_routes.json'), JSON.stringify({ version: 1, include: ['/download/*'], exclude: [] }))
 console.log(`website/dist for ${url}, Vanta ${version}`)

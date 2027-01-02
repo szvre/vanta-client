@@ -1,6 +1,6 @@
 // GET /download/VantaClient-Setup-<version>.exe: the installer. Cloudflare Pages stores files up to 25 MB,
 // so build.mjs cuts it into pieces and they are joined here while they are sent.
-const FILE = '{{exe}}', BYTES = Number('{{bytes}}'), PARTS = Number('{{parts}}')
+const FILE = '{{exe}}', BUILD = '{{build}}', BYTES = Number('{{bytes}}'), PARTS = Number('{{parts}}')
 
 function download(request, env, ctx) {
   const headers = {
@@ -15,7 +15,7 @@ function download(request, env, ctx) {
   const send = async () => {
     try {
       for (let i = 0; i < PARTS; i++) {
-        const part = await env.ASSETS.fetch(new URL(`/dl/${FILE}.${i}.bin`, request.url))
+        const part = await env.ASSETS.fetch(new URL(`/dl/${BUILD}.${i}.bin`, request.url))
         if (!part.ok) throw new Error(`piece ${i}: ${part.status}`)
         await part.body.pipeTo(writable, { preventClose: true })
       }
