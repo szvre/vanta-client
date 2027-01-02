@@ -15,6 +15,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.sounds.SoundSource;
@@ -135,7 +136,95 @@ public final class MenuTest {
 		step(4, () -> com.vantaclient.util.TitleBar.show(6)); // minimised and back: Windows then puts it in front, and only that window gets letters
 		step(10, () -> com.vantaclient.util.TitleBar.show(9));
 		step(20, () -> { log("text input: " + com.vantaclient.compat.TextInput.state(mc)); if (!com.vantaclient.util.TitleBar.type("arm")) log("the window is not in front, nothing typed"); });
-		step(4, () -> { VantaMenuScreen v = (VantaMenuScreen) mc.screen; typed(mc, "HUD search", "arm", v.searchedForTest()); shot("page-hud-search"); v.searchForTest(""); });
+		step(4, () -> { VantaMenuScreen v = (VantaMenuScreen) mc.screen; typed(mc, "HUD search", "arm", v.searchedForTest()); shot("page-hud-search"); v.searchForTest("coords"); });
+		step(4, () -> { VantaMenuScreen v = (VantaMenuScreen) mc.screen; v.searchClickForTest(2); v.keyPressed(new KeyEvent(InputConstants.KEY_BACKSPACE, 0, 0)); typed(mc, "search, Backspace in the middle", "cords", v.searchedForTest()); v.searchForTest(""); });
+		editing(mc);
+	}
+
+	private static com.vantaclient.screen.SettingsPanel fields;
+	private static String coordsText() { return Hud.byId("coords").format; }
+	private static void key(Minecraft mc, int k) { ((VantaMenuScreen) mc.screen).keyPressed(new KeyEvent(k, 0, 0)); }
+
+	/** A click puts the cursor there, and typing and deleting happen there. */
+	private static void editing(Minecraft mc) {
+		step(10, () -> { Hud.byId("coords").format = "{label} {value}"; fields = ((VantaMenuScreen) mc.screen).openForTest(Hud.byId("coords")); });
+		step(4, () -> fields.rowForTest("format")); // scrolls it into view
+		step(4, () -> {
+			int[] at = fields.rowForTest("format");
+			clickAt(mc, at[0] + 40, at[1]);
+			for (int i : new int[]{0, 5, 15, 7}) {
+				clickAt(mc, fields.letterForTest(i), at[1]);
+				if (fields.cursorForTest() != i) bad("a click in front of letter " + i + " puts the cursor at " + fields.cursorForTest());
+			}
+			fields.charTyped("-");
+			typed(mc, "typing in the middle", "{label}- {value}", coordsText());
+			key(mc, InputConstants.KEY_BACKSPACE);
+			key(mc, InputConstants.KEY_DELETE);
+			typed(mc, "Backspace and Delete in the middle", "{label}{value}", coordsText());
+			key(mc, InputConstants.KEY_HOME); key(mc, InputConstants.KEY_RIGHT); key(mc, InputConstants.KEY_DELETE);
+			typed(mc, "Home, Right, Delete", "{abel}{value}", coordsText());
+			key(mc, InputConstants.KEY_END); key(mc, InputConstants.KEY_LEFT); fields.charTyped("!");
+			typed(mc, "End, Left, typing", "{abel}{value!}", coordsText());
+			var left = new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0);
+			double a = fields.letterForTest(1), b = fields.letterForTest(5);
+			((VantaMenuScreen) mc.screen).mouseClicked(new MouseButtonEvent(a, at[1], left), false);
+			((VantaMenuScreen) mc.screen).mouseDragged(new MouseButtonEvent(b, at[1], left), b - a, 0);
+			((VantaMenuScreen) mc.screen).mouseReleased(new MouseButtonEvent(b, at[1], left));
+			fields.charTyped("label");
+			typed(mc, "typing over a selection", "{label}{value!}", coordsText());
+			((VantaMenuScreen) mc.screen).mouseClicked(new MouseButtonEvent(a, at[1], left), false);
+			((VantaMenuScreen) mc.screen).mouseDragged(new MouseButtonEvent(b, at[1], left), b - a, 0);
+			((VantaMenuScreen) mc.screen).mouseReleased(new MouseButtonEvent(b, at[1], left));
+		});
+		step(4, () -> { shot("field-selection"); key(mc, InputConstants.KEY_END); });
+		step(4, () -> { shot("field-cursor"); Hud.byId("coords").format = "{label} {value}"; mc.setScreen(null); });
+	}
+
+	private static void clickAt(Minecraft mc, double x, double y) {
+		var e = new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+		((VantaMenuScreen) mc.screen).mouseClicked(e, false);
+		((VantaMenuScreen) mc.screen).mouseReleased(e);
+	}
+
+	/** Sets a module's option the way its menu row does. */
+	@SuppressWarnings({"unchecked", "rawtypes"})
+	private static void option(String module, String key, Object v) {
+		for (com.vantaclient.hud.Setting s : Hud.byId(module).settings()) if (s.key.equals(key)) { s.set(v); return; }
+		bad(module + " has no option " + key);
+	}
+
+	/** The HUD with its options changed, then saved, loaded and compared. */
+	private static void hudOptions(Minecraft mc) {
+		java.util.Map<String, com.google.gson.JsonObject> before = new java.util.HashMap<>();
+		step(20, () -> {
+			for (HudModule m : Hud.MODULES) { before.put(m.id, m.save()); m.enabled = false; }
+			option("coords", "layout", 1); option("coords", "axisColours", true); option("coords", "nether", true); option("coords", "facing", true); option("coords", "angles", true);
+			option("direction", "letters", true); option("direction", "below", true);
+			option("potions", "layout", 1); option("potions", "under", true); option("potions", "effectColour", true); option("potions", "roman", false);
+			option("keystrokes", "arrows", true); option("keystrokes", "fade", 200f); option("keystrokes", "keySize", 28f); option("keystrokes", "gap", 4f);
+			option("fps", "byValue", true); option("memory", "byValue", true); option("memory", "show", 3); option("memory", "labelPlace", 2);
+			option("clock", "date", 1); option("speed", "unit", 1); option("health", "show", 1); option("light", "sky", false);
+			option("heldcount", "stacks", true); option("heldcount", "name", true); option("angles", "below", true); option("cps", "between", 1); option("daytime", "h24", false);
+			option("fps", "minWidth", 60f); option("fps", "align", 1);
+			on("coords", "direction", "potions", "keystrokes", "fps", "memory", "clock", "speed", "health", "light", "heldcount", "angles", "cps", "daytime");
+		});
+		step(4, () -> {
+			shot("hud-options");
+			for (HudModule m : Hud.MODULES) if (m.enabled) log("at " + m.id + " " + m.width(true) + "x" + m.height(true));
+			if (Hud.byId("coords").boxH(true) < 6 * 10) bad("vertical coordinates are only " + Hud.byId("coords").boxH(true) + " high");
+			for (HudModule m : Hud.MODULES) {
+				var saved = m.save();
+				m.load(before.get(m.id));
+				if (!m.save().equals(before.get(m.id))) bad(m.id + " doesn't go back: " + before.get(m.id) + " / " + m.save());
+				m.load(saved);
+				if (!m.save().equals(saved)) bad(m.id + " doesn't load what it saved: " + saved + " / " + m.save());
+			}
+		});
+		step(10, () -> { option("coords", "layout", 0); option("coords", "letters", true); option("coords", "between", 3); option("coords", "showY", false); });
+		step(4, () -> shot("hud-options-row"));
+		step(10, () -> { var e = new com.vantaclient.screen.HudEditorScreen(null); mc.setScreen(e); });
+		step(4, () -> shot("hud-editor"));
+		step(4, () -> { for (HudModule m : Hud.MODULES) m.load(before.get(m.id)); mc.setScreen(null); });
 	}
 
 	private static void plan(Minecraft mc) {
@@ -413,7 +502,13 @@ public final class MenuTest {
 		step(4, () -> shot("hud-armour-right"));
 		step(20, () -> { for (var s : Hud.byId("inventory").settings()) if (s instanceof com.vantaclient.hud.Setting.Bool b && b.key.equals("panel")) b.set(false); });
 		step(4, () -> shot("hud-inventory-plain"));
-		if ("hud".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { step(4, () -> { log(problems + " problems"); log("DONE"); }); step(0, mc::stop); return; }
+		for (int style = 0; style < 2; style++) {
+			int s = style;
+			step(20, () -> { option("armour", "place", 2); option("armour", "style", s); option("armour", "vertical", true); option("inventory", "panel", true); });
+			step(4, () -> { shot("hud-armour-vertical-" + s); HudModule a = Hud.byId("armour"); if (a.height(true) <= a.width(true)) bad("the vertical armour is " + a.width(true) + "x" + a.height(true)); });
+		}
+		hudOptions(mc);
+		if ("hud".equals(System.getenv("VANTA_SELFTEST_ONLY"))) { typing(mc); step(4, () -> { log(problems + " problems"); log("DONE"); }); step(0, mc::stop); return; }
 		step(20, () -> { armour(0); for (HudModule m : Hud.MODULES) m.enabled = false; on(second); });
 		step(4, () -> shot("hud-second"));
 		step(20, () -> { for (HudModule m : Hud.MODULES) m.enabled = false; Crosshair.enabled = true; Crosshair.look.outline = 1; Crosshair.look.colorMode = Crosshair.WHITE; });
@@ -588,7 +683,7 @@ public final class MenuTest {
 	private static void key(Minecraft mc, int key, int action) { String e = Press.key(mc, key, action); if (e != null) bad(e); }
 	private static void mouse(Minecraft mc, int button) { String e = Press.mouse(mc, button, 1); if (e == null) e = Press.mouse(mc, button, 0); if (e != null) bad(e); }
 
-	private static void on(String[] ids) {
+	private static void on(String... ids) {
 		for (String id : ids) {
 			HudModule m = Hud.byId(id);
 			if (m == null) bad("missing module " + id);

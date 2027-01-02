@@ -3,6 +3,7 @@ package com.vantaclient.screen;
 import com.vantaclient.hud.Setting;
 import com.vantaclient.util.Ui;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.input.KeyEvent;
 
 import java.util.List;
 
@@ -24,6 +25,7 @@ public final class SettingsPanel {
 	private Setting.Num dragging;
 	private int dragX, dragW;
 	private Setting.Text editing;
+	private TextEdit edit;
 	private Setting.Color dragAlpha;
 	private int alphaX, alphaW;
 	private Runnable onChange = () -> {};
@@ -46,6 +48,7 @@ public final class SettingsPanel {
 		if (!s.shownIf.getAsBoolean()) return 0;
 		if (s instanceof Setting.Header) return 18;
 		if (s instanceof Setting.Card) return CARD + 4;
+		if (s instanceof Setting.Text) return ROW + 18; // its name above, the field below it
 		return s.key.equals(expanded) ? ROW + 30 : ROW;
 	}
 
@@ -79,8 +82,8 @@ public final class SettingsPanel {
 	}
 
 	private void renderRow(GuiGraphics g, Setting<?> s, int ry, int mx, int my) {
-		boolean hover = Ui.inside(mx, my, x, ry, w, ROW);
-		if (hover) Ui.round(g, x, ry, w - 4, ROW, 4, 0x0EFFFFFF);
+		boolean hover = Ui.inside(mx, my, x, ry, w, s instanceof Setting.Text ? ROW + 18 : ROW);
+		if (hover) Ui.round(g, x, ry, w - 4, s instanceof Setting.Text ? ROW + 18 : ROW, 4, 0x0EFFFFFF);
 		int cx = x + w - 10; // right edge for controls
 		int ty = ry + (ROW - 8) / 2;
 		if (s instanceof Setting.Action a) {
@@ -125,15 +128,12 @@ public final class SettingsPanel {
 			String v = "‹ " + ch.options[Math.floorMod(ch.get(), ch.options.length)] + " ›";
 			Ui.text(g, v, cx - Ui.width(v), ty, Ui.TEXT, false);
 		} else if (s instanceof Setting.Text t) {
-			int fw = Math.min(140, w / 2);
-			int fx = cx - fw;
+			int fx = x + 5, fy = ry + ROW - 2, fw = cx - fx;
 			boolean focus = editing == t;
-			Ui.round(g, fx, ry + 2, fw, ROW - 4, 3, 0xFF0B0B0E);
-			Ui.outline(g, fx, ry + 2, fw, ROW - 4, 3, focus ? Ui.accent() : Ui.BORDER);
-			String val = t.get();
-			String shown = Ui.font().plainSubstrByWidth(val, fw - 10, true);
-			boolean cursor = focus && (System.currentTimeMillis() / 500) % 2 == 0;
-			Ui.text(g, shown + (cursor ? "_" : ""), fx + 4, ty, Ui.TEXT, false);
+			Ui.round(g, fx, fy, fw, 17, 3, 0xFF0B0B0E);
+			Ui.outline(g, fx, fy, fw, 17, 3, focus ? Ui.accent() : Ui.BORDER);
+			if (focus) edit.render(g, fx + 5, fy + 5, fw - 10, true);
+			else Ui.text(g, Ui.clip(t.get(), fw - 10), fx + 5, fy + 5, Ui.TEXT, false);
 		}
 	}
 
@@ -184,7 +184,6 @@ public final class SettingsPanel {
 		if (s instanceof Setting.Num n) return sliderW(n) + 6 + Ui.width(n.display());
 		if (s instanceof Setting.Color c) return 18 + Ui.width(colorText(c));
 		if (s instanceof Setting.Choice ch) return Ui.width("‹ " + ch.options[Math.floorMod(ch.get(), ch.options.length)] + " ›");
-		if (s instanceof Setting.Text) return Math.min(140, w / 2);
 		return 0;
 	}
 
@@ -247,7 +246,12 @@ public final class SettingsPanel {
 		} else if (s instanceof Setting.Choice ch) {
 			ch.cycle(mx < cx - 30 && button == 0 ? -1 : button == 1 ? -1 : 1);
 		} else if (s instanceof Setting.Text t) {
-			editing = t;
+			if (editing != t) {
+				editing = t;
+				edit = new TextEdit(t::get, t::set, t.maxLength, c -> true);
+				edit.at(x + 10, cx - x - 15);
+			}
+			edit.click(mx);
 		}
 		onChange.run();
 		return true;
@@ -265,12 +269,14 @@ public final class SettingsPanel {
 	}
 
 	public boolean mouseDragged(double mx, double my) {
+		if (editing != null && edit.drag(mx)) return true;
 		if (dragging != null) { dragNum(mx); return true; }
 		if (dragAlpha != null) { dragAlpha(mx); return true; }
 		return false;
 	}
 
 	public boolean mouseReleased() {
+		if (editing != null && edit.release()) return false; // nothing to save
 		boolean was = dragging != null || dragAlpha != null;
 		dragging = null;
 		dragAlpha = null;
@@ -285,18 +291,16 @@ public final class SettingsPanel {
 
 	public boolean charTyped(String chars) {
 		if (editing == null) return false;
-		String v = editing.get() + chars;
-		if (v.length() <= editing.maxLength) editing.set(v);
+		edit.type(chars);
 		onChange.run();
 		return true;
 	}
 
-	/** @return true when the key was used (backspace, enter, escape while typing). */
-	public boolean keyPressed(int key) {
+	/** @return true when the key was used. */
+	public boolean keyPressed(KeyEvent ev) {
 		if (editing == null) return false;
-		if (key == 259) { // backspace
-			String v = editing.get();
-			if (!v.isEmpty()) editing.set(v.substring(0, v.length() - 1));
+		int key = com.vantaclient.util.Keys.of(ev);
+		if (edit.key(ev)) {
 			onChange.run();
 			return true;
 		}
@@ -308,4 +312,19 @@ public final class SettingsPanel {
 	}
 
 	public boolean isTyping() { return editing != null; }
+
+	/** Developer self-test: where a row's control is ({x, y}), scrolled into view. */
+	public int[] rowForTest(String key) {
+		int ry = 0;
+		for (Setting<?> s : settings) {
+			if (s.key.equals(key)) {
+				scroll = Math.max(0, Math.min(ry, contentHeight() - h));
+				return new int[]{x + 10, y + ry - scroll + (s instanceof Setting.Text ? ROW + 6 : ROW / 2)};
+			}
+			ry += rowHeight(s);
+		}
+		return null;
+	}
+	public int letterForTest(int i) { return edit.xOf(i); }
+	public int cursorForTest() { return edit == null ? -1 : edit.cursor(); }
 }

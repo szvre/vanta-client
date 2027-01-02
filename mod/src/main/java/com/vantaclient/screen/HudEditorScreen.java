@@ -512,7 +512,7 @@ public final class HudEditorScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent ev) {
-		if (panel.isTyping()) return panel.keyPressed(Keys.of(ev));
+		if (panel.isTyping()) return panel.keyPressed(ev);
 		int k = Keys.of(ev);
 		if (k == 344) { // Right Shift: close everything
 			minecraft.setScreen(null);

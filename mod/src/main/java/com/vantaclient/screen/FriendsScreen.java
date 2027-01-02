@@ -476,6 +476,18 @@ public final class FriendsScreen extends Screen {
 	}
 
 	@Override
+	public boolean mouseDragged(MouseButtonEvent ev, double dx, double dy) {
+		return add.drag(ev.x()) || message.drag(ev.x()) || super.mouseDragged(ev, dx, dy);
+	}
+
+	@Override
+	public boolean mouseReleased(MouseButtonEvent ev) {
+		add.release();
+		message.release();
+		return super.mouseReleased(ev);
+	}
+
+	@Override
 	public boolean mouseScrolled(double mx, double my, double sx, double sy) {
 		if (mx < px + 12 + listW) listScroll = Math.max(0, listScroll - (int) (sy * 16));
 		else chatScroll = Math.max(0, chatScroll + (int) (sy * 16));
@@ -496,11 +508,7 @@ public final class FriendsScreen extends Screen {
 			if (add.focused) { sendFriendRequest(); return true; }
 			if (message.focused) { sendMessage(); return true; }
 		}
-		if (ev.isPaste() && (add.focused || message.focused)) {
-			minecraft.keyboardHandler.getClipboard().codePoints().limit(500).forEach(c -> { String t = Character.toString(c); if (!add.type(t)) message.type(t); });
-			return true;
-		}
-		if (add.key(k) || message.key(k)) return true;
+		if (add.key(ev) || message.key(ev)) return true;
 		if (k == 344) { onClose(); return true; }
 		return super.keyPressed(ev);
 	}

@@ -27,6 +27,7 @@ public final class MoreModules {
 	public static final class PingGraph extends HudModule {
 		private int seconds = 60, barW = 1, good = 0xCC6CE3A0, bad = 0xFFFF5A5A;
 		private float top = 200;
+		private boolean numbers = true;
 		public PingGraph() {
 			super("pinggraph", "Ping graph", "Your ping every second. Tall red bars are ping spikes.", Category.INFO, false, 0.01f, 0.75f);
 			ownSettings.add(new Setting.Num("seconds", "Seconds shown", 20, 120, 10, " s", () -> (float) seconds, v -> seconds = Math.round(v)));
@@ -34,10 +35,11 @@ public final class MoreModules {
 			ownSettings.add(new Setting.Num("top", "Graph top", 50, 1000, 50, " ms", () -> top, v -> top = v));
 			ownSettings.add(new Setting.Color("good", "Bar colour", () -> good, v -> good = v));
 			ownSettings.add(new Setting.Color("bad", "Spike colour", () -> bad, v -> bad = v));
+			ownSettings.add(new Setting.Bool("numbers", "Average and worst as numbers", () -> numbers, v -> numbers = v));
 		}
 		@Override public boolean visible() { return mc().getConnection() != null && !mc().hasSingleplayerServer(); }
 		@Override public int contentWidth(boolean p) { return Math.max(60, seconds * barW); }
-		@Override public int contentHeight(boolean p) { return 38; }
+		@Override public int contentHeight(boolean p) { return numbers ? 38 : 27; }
 		@Override
 		protected void renderContent(GuiGraphics g, int w, int h, boolean preview) {
 			Stats.wantPing = true;
@@ -47,14 +49,14 @@ public final class MoreModules {
 				int ms = v[i] = preview && Stats.pingAgo(0) < 0 ? 32 + (i * 7) % 11 + (i % 23 == 4 ? 140 : 0) : Stats.pingAgo(i);
 				if (ms >= 0) { n++; sum += ms; worst = Math.max(worst, ms); }
 			}
-			int avg = n == 0 ? 0 : sum / n, gh = h - 11;
+			int avg = n == 0 ? 0 : sum / n, gh = numbers ? h - 11 : h;
 			for (int i = 0; i < seconds; i++) {
 				if (v[i] < 0) continue;
 				int bh = Math.max(1, Math.min(gh, Math.round(v[i] / top * gh)));
 				int x = w - (i + 1) * barW;
 				g.fill(x, h - bh, x + barW, h, v[i] > Math.max(avg * 2, avg + 40) ? bad : good);
 			}
-			Ui.text(g, n == 0 ? "Measuring…" : avg + " ms · worst " + worst, 0, 0, textColor, shadow);
+			if (numbers) Ui.text(g, n == 0 ? "Measuring…" : avg + " ms · worst " + worst, 0, 0, textColor, shadow);
 		}
 	}
 
@@ -101,7 +103,7 @@ public final class MoreModules {
 		public Inventory() {
 			super("inventory", "Inventory", "Your inventory on screen without opening it.", Category.PLAYER, false, 0.99f, 0.99f);
 			background = false;
-			ownSettings.add(new Setting.Bool("panel", "Inventory background", () -> panel, v -> panel = v));
+			ownSettings.add(new Setting.Bool("panel", "Slot boxes", () -> panel, v -> panel = v));
 			ownSettings.add(new Setting.Bool("hideEmpty", "Hide when empty", () -> hideEmpty, v -> hideEmpty = v));
 		}
 		@Override protected boolean framed() { return !panel; }
@@ -111,17 +113,13 @@ public final class MoreModules {
 			for (int i = 0; i < 27; i++) if (!at(i).isEmpty()) return true;
 			return false;
 		}
-		@Override public int contentWidth(boolean p) { return panel ? 176 : 9 * STEP - 2; }
-		@Override public int contentHeight(boolean p) { return panel ? 68 : 3 * STEP - 2; }
+		@Override public int contentWidth(boolean p) { return panel ? 162 : 9 * STEP - 2; }
+		@Override public int contentHeight(boolean p) { return panel ? 54 : 3 * STEP - 2; }
 		@Override
 		protected void renderContent(GuiGraphics g, int w, int h, boolean preview) {
-			if (panel) { // the game's own inventory picture (also a resource pack's): top edge, the three rows, bottom edge
-				var t = AbstractContainerScreen.INVENTORY_LOCATION;
-				g.blit(RenderPipelines.GUI_TEXTURED, t, 0, 0, 0f, 0f, 176, 7, 256, 256);
-				g.blit(RenderPipelines.GUI_TEXTURED, t, 0, 7, 0f, 83f, 176, 54, 256, 256);
-				g.blit(RenderPipelines.GUI_TEXTURED, t, 0, 61, 0f, 159f, 176, 7, 256, 256);
-			}
-			int o = panel ? 8 : 0;
+			// the three rows of boxes cut out of the game's own inventory picture (also a resource pack's), without the frame around them
+			if (panel) g.blit(RenderPipelines.GUI_TEXTURED, AbstractContainerScreen.INVENTORY_LOCATION, 0, 0, 7f, 83f, 162, 54, 256, 256);
+			int o = panel ? 1 : 0;
 			for (int i = 0; i < 27; i++) {
 				ItemStack s = at(i);
 				if (s.isEmpty()) continue;
@@ -133,7 +131,13 @@ public final class MoreModules {
 	}
 
 	public static final class HeldCount extends HudModule {
-		public HeldCount() { super("heldcount", "Item counter", "How many of the item in your hand you have in total.", Category.PVP, false, 0.62f, 0.90f); }
+		private boolean icon = true, stacks = false, name = false;
+		public HeldCount() {
+			super("heldcount", "Item counter", "How many of the item in your hand you have in total.", Category.PVP, false, 0.62f, 0.90f);
+			ownSettings.add(new Setting.Bool("icon", "Show the item", () -> icon, v -> icon = v));
+			ownSettings.add(new Setting.Bool("name", "Show its name", () -> name, v -> name = v));
+			ownSettings.add(new Setting.Bool("stacks", "In stacks (2x64 + 10)", () -> stacks, v -> stacks = v));
+		}
 		private int count() {
 			ItemStack h = mc().player.getMainHandItem();
 			int n = 0;
@@ -141,15 +145,21 @@ public final class MoreModules {
 			for (int i = 0; i < inv.getContainerSize(); i++) if (inv.getItem(i).is(h.getItem())) n += inv.getItem(i).getCount();
 			return n;
 		}
-		private String text(boolean p) { return mc().player == null || mc().player.getMainHandItem().isEmpty() ? "64" : String.valueOf(count()); }
+		private String text(boolean p) {
+			if (mc().player == null || mc().player.getMainHandItem().isEmpty()) return (name ? "Ender Pearl " : "") + "64";
+			ItemStack s = mc().player.getMainHandItem();
+			int n = count(), max = s.getMaxStackSize();
+			String t = stacks && max > 1 && n >= max ? n / max + "x" + max + (n % max > 0 ? " + " + n % max : "") : String.valueOf(n);
+			return name ? s.getHoverName().getString() + " " + t : t;
+		}
 		@Override public boolean visible() { return mc().player != null && !mc().player.getMainHandItem().isEmpty() && !mc().player.getMainHandItem().isDamageableItem(); }
-		@Override public int contentWidth(boolean p) { return 19 + Ui.width(text(p)); }
-		@Override public int contentHeight(boolean p) { return 16; }
+		@Override public int contentWidth(boolean p) { return (icon ? 19 : 0) + Ui.width(text(p)); }
+		@Override public int contentHeight(boolean p) { return icon ? 16 : 8; }
 		@Override
 		protected void renderContent(GuiGraphics g, int w, int h, boolean preview) {
 			ItemStack s = mc().player == null || mc().player.getMainHandItem().isEmpty() ? new ItemStack(Items.ENDER_PEARL) : mc().player.getMainHandItem();
-			g.renderItem(s, 0, 0);
-			Ui.text(g, text(preview), 19, 5, textColor, shadow);
+			if (icon) g.renderItem(s, 0, 0);
+			Ui.text(g, text(preview), icon ? 19 : 0, icon ? 5 : 0, textColor, shadow);
 		}
 	}
 
@@ -191,11 +201,12 @@ public final class MoreModules {
 
 	/** Fills up while your next hit charges. */
 	public static final class AttackBar extends HudModule {
-		private int width = 60, bar = 0xFF7C8CFF, full = 0xFF4ADE80;
+		private int width = 60, thick = 3, bar = 0xFF7C8CFF, full = 0xFF4ADE80;
 		private boolean hide = true;
 		public AttackBar() {
 			super("attackbar", "Attack charge", "Fills up until your next hit does full damage.", Category.PVP, false, 0.5f, 0.57f);
 			ownSettings.add(new Setting.Num("width", "Width", 20, 180, 5, "px", () -> (float) width, v -> width = Math.round(v)));
+			ownSettings.add(new Setting.Num("thick", "Height", 1, 12, 1, "px", () -> (float) thick, v -> thick = Math.round(v)));
 			ownSettings.add(new Setting.Color("bar", "Charging colour", () -> bar, v -> bar = v));
 			ownSettings.add(new Setting.Color("full", "Ready colour", () -> full, v -> full = v));
 			ownSettings.add(new Setting.Bool("hide", "Hide when ready", () -> hide, v -> hide = v));
@@ -204,7 +215,7 @@ public final class MoreModules {
 		private float charge() { return mc().player == null ? 1 : mc().player.getAttackStrengthScale(0); }
 		@Override public boolean visible() { return !hide || charge() < 1; }
 		@Override public int contentWidth(boolean p) { return width; }
-		@Override public int contentHeight(boolean p) { return 3; }
+		@Override public int contentHeight(boolean p) { return thick; }
 		@Override
 		protected void renderContent(GuiGraphics g, int w, int h, boolean preview) {
 			float c = preview && charge() >= 1 ? 0.7f : charge();
@@ -271,22 +282,32 @@ public final class MoreModules {
 	}
 
 	public static final class Experience extends TextModule {
-		public Experience() { super("experience", "Experience", "Your level and how far you are to the next one.", Category.PLAYER, false, 0.5f, 0.84f); }
+		private boolean percent = true;
+		public Experience() {
+			super("experience", "Experience", "Your level and how far you are to the next one.", Category.PLAYER, false, 0.5f, 0.84f);
+			ownSettings.add(new Setting.Bool("percent", "Show the percent", () -> percent, v -> percent = v));
+		}
 		@Override protected String label() { return "Level"; }
 		@Override protected String sample() { return "30 (75%)"; }
 		@Override protected String value() {
 			var p = mc().player;
-			return p == null ? null : String.format(Locale.ROOT, "%d (%.0f%%)", p.experienceLevel, p.experienceProgress * 100);
+			return p == null ? null : !percent ? String.valueOf(p.experienceLevel) : String.format(Locale.ROOT, "%d (%.0f%%)", p.experienceLevel, p.experienceProgress * 100);
 		}
 	}
 
 	public static final class Angles extends TextModule {
-		public Angles() { super("angles", "Look angles", "Your exact yaw and pitch.", Category.WORLD, false, 0.99f, 0.25f); }
-		@Override protected String label() { return "Yaw / pitch"; }
+		private int decimals = 1;
+		private boolean below = false;
+		public Angles() {
+			super("angles", "Look angles", "Your exact yaw and pitch.", Category.WORLD, false, 0.99f, 0.25f);
+			ownSettings.add(new Setting.Num("decimals", "Decimals", 0, 3, 1, "", () -> (float) decimals, v -> decimals = Math.round(v)));
+			ownSettings.add(new Setting.Bool("below", "Below each other", () -> below, v -> below = v));
+		}
+		@Override protected String label() { return below && !format.contains("{line}") ? "" : "Yaw / pitch"; }
 		@Override protected String sample() { return "-90.0 / 12.5"; }
 		@Override protected String value() {
 			var p = mc().player;
-			return p == null ? null : String.format(Locale.ROOT, "%.1f / %.1f", net.minecraft.util.Mth.wrapDegrees(p.getYRot()), p.getXRot());
+			return p == null ? null : String.format(Locale.ROOT, below ? LABEL + "Yaw " + VALUE + "%." + decimals + "f\n" + LABEL + "Pitch " + VALUE + "%." + decimals + "f" : "%." + decimals + "f / %." + decimals + "f", net.minecraft.util.Mth.wrapDegrees(p.getYRot()), p.getXRot());
 		}
 	}
 

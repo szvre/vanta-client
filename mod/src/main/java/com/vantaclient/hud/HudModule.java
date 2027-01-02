@@ -23,6 +23,7 @@ public abstract class HudModule {
 
 	public boolean enabled;
 	public float x, y;
+	private final float firstX, firstY;
 	public float scale = 1f;
 	public int textColor = 0xFFFFFFFF;
 	public int labelColor = 0xFFA9B4FF;
@@ -41,6 +42,8 @@ public abstract class HudModule {
 	public int align = 0; // 0 left, 1 centre, 2 right
 	public int radius = 3;
 	public int padding = 4;
+	/** A text box at least this wide, so it doesn't change its size with every number. */
+	public int minWidth = 0;
 	/** Text runs through the colours of the rainbow. */
 	public boolean rainbow = false;
 
@@ -53,8 +56,8 @@ public abstract class HudModule {
 		this.description = description;
 		this.category = category;
 		this.enabled = false; // nothing is on until the player turns it on
-		this.x = x;
-		this.y = y;
+		this.x = firstX = x;
+		this.y = firstY = y;
 	}
 
 	/** Module-specific options first, then the shared style options. */
@@ -66,9 +69,11 @@ public abstract class HudModule {
 			}
 			settings.add(new Setting.Header("Text"));
 			if (hasLabel()) {
-				settings.add(new Setting.Text("format", "Text ({label} and {value} are filled in)", 48, () -> format, v -> format = v));
-				settings.add(new Setting.Action("formatValue", "Show only the value", () -> format = "{value}").when(() -> !format.equals("{value}")));
-				settings.add(new Setting.Action("formatReset", "Back to label + value", () -> format = "{label} {value}").when(() -> !format.equals("{label} {value}")));
+				settings.add(new Setting.Choice("labelPlace", "Label", LABELS, this::labelPlace, this::labelPlace) { // only another way to set the text below
+					@Override public com.google.gson.JsonElement write() { return null; }
+					@Override public void read(com.google.gson.JsonElement e) {}
+				});
+				settings.add(new Setting.Text("format", "Text: {label}, {value}, {line} = new line", 96, () -> format, v -> format = v));
 			}
 			settings.add(new Setting.Choice("vantaFont", "Font", new String[]{"Vanta", "Minecraft / resource pack"}, () -> vantaFont ? 0 : 1, v -> vantaFont = v == 0) {
 				@Override public com.google.gson.JsonElement write() { return new com.google.gson.JsonPrimitive(vantaFont); }
@@ -90,9 +95,21 @@ public abstract class HudModule {
 			settings.add(new Setting.Color("borderColor", "Border colour", () -> borderColor, v -> borderColor = v).when(() -> border && framed()));
 			settings.add(new Setting.Num("radius", "Corner radius", 0, 8, 1, "px", () -> (float) radius, v -> radius = Math.round(v)).when(() -> (background || border) && framed()));
 			settings.add(new Setting.Num("padding", "Padding", 0, 10, 1, "px", () -> (float) padding, v -> padding = Math.round(v)).when(this::framed));
+			if (this instanceof TextModule) settings.add(new Setting.Num("minWidth", "Smallest width", 0, 200, 5, "px", () -> (float) minWidth, v -> minWidth = Math.round(v)));
+			settings.add(new Setting.Action("firstPlace", "Back to its first place", () -> { detach(); this.x = firstX; this.y = firstY; }));
 			settings.add(new Setting.Action("copyStyle", "Use this text and box style on every HUD", this::copyStyleToAll));
 		}
 		return settings;
+	}
+
+	private static final String[] LABELS = {"Before", "After", "Above", "Below", "Hidden", "Own text"};
+	private static final List<String> FORMATS = List.of("{label} {value}", "{value} {label}", "{label}{line}{value}", "{value}{line}{label}", "{value}");
+	private int labelPlace() {
+		int i = FORMATS.indexOf(format);
+		return i < 0 ? FORMATS.size() : i;
+	}
+	private void labelPlace(int i) { // "own text" comes from typing one, so going through the list skips it
+		format = FORMATS.get(i < FORMATS.size() ? i : labelPlace() == 0 ? FORMATS.size() - 1 : 0);
 	}
 
 	protected boolean hasLabel() { return false; }
@@ -138,7 +155,11 @@ public abstract class HudModule {
 		Ui.minecraftFont = !vantaFont;
 		try { return contentWidth(preview) + pad() * 2; } finally { Ui.minecraftFont = old; }
 	}
-	public int boxH(boolean preview) { return contentHeight(preview) + pad() * 2; }
+	public int boxH(boolean preview) {
+		boolean old = Ui.minecraftFont;
+		Ui.minecraftFont = !vantaFont;
+		try { return contentHeight(preview) + pad() * 2; } finally { Ui.minecraftFont = old; }
+	}
 	public int width(boolean preview) { return Math.round(boxW(preview) * scale); }
 	public int height(boolean preview) { return Math.round(boxH(preview) * scale); }
 

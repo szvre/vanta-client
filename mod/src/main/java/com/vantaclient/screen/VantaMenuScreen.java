@@ -41,8 +41,7 @@ public final class VantaMenuScreen extends Screen {
 	private final SettingsPanel panel = new SettingsPanel();
 	private final CrosshairPage crosshair = new CrosshairPage();
 	private int scroll;
-	private String query = "";
-	private boolean searchFocused;
+	private final TextBox search = new TextBox("Search modules…", 32, c -> true);
 	private final long openedAt = System.currentTimeMillis();
 
 	private int px, py, pw, ph;
@@ -157,7 +156,7 @@ public final class VantaMenuScreen extends Screen {
 	private static final int CARD_H = 40;
 
 	private List<HudModule> shownModules() {
-		String q = query.trim().toLowerCase(Locale.ROOT);
+		String q = search.text.trim().toLowerCase(Locale.ROOT);
 		List<HudModule> out = new ArrayList<>();
 		for (HudModule m : Hud.MODULES) {
 			if (q.isEmpty() || m.name.toLowerCase(Locale.ROOT).contains(q) || m.description.toLowerCase(Locale.ROOT).contains(q)
@@ -171,10 +170,8 @@ public final class VantaMenuScreen extends Screen {
 	private void renderModules(GuiGraphics g, int mx, int my, int x, int y, int w, int h) {
 		// search
 		int sw = w - 74;
-		Ui.round(g, x, y, sw, 20, 6, 0xFF15151A);
-		Ui.outline(g, x, y, sw, 20, 6, searchFocused ? Ui.alpha(Ui.accent(), 0xC0) : 0xFF26262E);
-		String shown = query.isEmpty() && !searchFocused ? "Search modules…" : query + (searchFocused && (System.currentTimeMillis() / 500) % 2 == 0 ? "|" : "");
-		Ui.text(g, shown, x + 8, y + 6, query.isEmpty() && !searchFocused ? Ui.MUTED : Ui.TEXT);
+		search.bounds(x, y, sw);
+		search.render(g);
 		int on = 0;
 		for (HudModule m : Hud.MODULES) if (m.enabled) on++;
 		boolean rh = Ui.inside(mx, my, x + w - 68, y, 68, 20);
@@ -199,7 +196,7 @@ public final class VantaMenuScreen extends Screen {
 			Ui.text(g, Ui.clip(m.description, cw - 20), cx + 10, cy + 23, Ui.MUTED);
 			Ui.toggle(g, cx + cw - 32, cy + 8, m.enabled, hv ? 1 : 0);
 		}
-		if (list.isEmpty()) Ui.text(g, "No module matches \"" + query + "\"", x, top + 6, Ui.MUTED);
+		if (list.isEmpty()) Ui.text(g, "No module matches \"" + search.text + "\"", x, top + 6, Ui.MUTED);
 		g.disableScissor();
 		String count = on + " on";
 		Ui.text(g, count, x + sw - Ui.width(count) - 8, y + 6, Ui.MUTED);
@@ -362,7 +359,7 @@ public final class VantaMenuScreen extends Screen {
 				section = s;
 				open = null;
 				scroll = 0;
-				searchFocused = false;
+				search.focused = false;
 				return true;
 			}
 			sy += 25;
@@ -384,8 +381,7 @@ public final class VantaMenuScreen extends Screen {
 			return panel.mouseClicked(mx, my, b);
 		}
 		if (section == Page.HUD) {
-			searchFocused = Ui.inside(mx, my, cx, cy, cw - 74, 20);
-			if (searchFocused) return true;
+			if (search.click(mx, my)) return true;
 			if (Ui.inside(mx, my, cx + cw - 68, cy, 68, 20)) { resetLayout(); return true; }
 			int top = cy + 28;
 			if (my < top) return true;
@@ -410,6 +406,7 @@ public final class VantaMenuScreen extends Screen {
 	@Override
 	public boolean mouseDragged(MouseButtonEvent ev, double dx, double dy) {
 		if (section == Page.CROSSHAIR && open == null) return crosshair.dragged(ev.x(), ev.y());
+		if (section == Page.HUD && open == null && search.drag(ev.x())) return true;
 		if (panel.mouseDragged(ev.x(), ev.y())) return true;
 		return super.mouseDragged(ev, dx, dy);
 	}
@@ -417,6 +414,7 @@ public final class VantaMenuScreen extends Screen {
 	@Override
 	public boolean mouseReleased(MouseButtonEvent ev) {
 		if (section == Page.CROSSHAIR && open == null) return crosshair.released();
+		search.release();
 		if (panel.mouseReleased()) {
 			if (section == Page.PERFORMANCE) minecraft.options.save();
 			return true;
@@ -437,9 +435,9 @@ public final class VantaMenuScreen extends Screen {
 		if (panel.isTyping() && panel.charTyped(ev.codepointAsString())) return true;
 		if (section == Page.HUD && open == null) {
 			String c = ev.codepointAsString();
-			if (query.length() < 32 && !c.isBlank() || (c.equals(" ") && !query.isEmpty())) {
-				query += c;
-				searchFocused = true;
+			if (!c.isBlank() || !search.text.isEmpty()) {
+				search.focused = true;
+				search.type(c);
 				scroll = 0;
 			}
 			return true;
@@ -449,15 +447,15 @@ public final class VantaMenuScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent ev) {
-		if (panel.isTyping()) return panel.keyPressed(Keys.of(ev));
+		if (panel.isTyping()) return panel.keyPressed(ev);
 		int k = Keys.of(ev);
 		if (k == 344) { onClose(); return true; } // Right Shift closes
-		if (section == Page.HUD && open == null && k == 259 && !query.isEmpty()) { // backspace
-			query = query.substring(0, query.length() - 1);
-			return true;
+		if (section == Page.HUD && open == null && (search.focused || k == 259 && !search.text.isEmpty())) { // Backspace also without a click into it
+			search.focused = true;
+			if (search.key(ev)) { scroll = 0; return true; }
 		}
 		if (k == 256 && open != null) { open = null; return true; }
-		if (k == 256 && !query.isEmpty()) { query = ""; searchFocused = false; return true; }
+		if (k == 256 && (search.focused || !search.text.isEmpty())) { search.text = ""; search.focused = false; return true; }
 		return super.keyPressed(ev);
 	}
 
@@ -466,13 +464,19 @@ public final class VantaMenuScreen extends Screen {
 		minecraft.setScreen(parent);
 	}
 
+	/** Developer self-test: a module's settings. */
+	public SettingsPanel openForTest(HudModule m) { section = Page.HUD; open = m; return panel; }
+
+	/** Developer self-test: clicks into the search in front of a character. */
+	public void searchClickForTest(int i) { search.click(search.edit.xOf(i), search.y + 5); search.release(); }
+
 	/** Developer self-test: what the module search holds. */
-	public String searchedForTest() { return query; }
+	public String searchedForTest() { return search.text; }
 
 	/** Developer self-test: type into the module search. */
 	public void searchForTest(String q) {
-		query = q;
-		searchFocused = true;
+		search.text = q;
+		search.focused = true;
 	}
 
 	@Override

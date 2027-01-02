@@ -11,7 +11,7 @@ import net.minecraft.client.input.KeyEvent;
 public final class Keys {
 	private Keys() {}
 
-	public static final int ESCAPE = 256, ENTER = 257, BACKSPACE = 259, DELETE = 261, RIGHT = 262, LEFT = 263, DOWN = 264, UP = 265, RIGHT_SHIFT = 344;
+	public static final int ESCAPE = 256, ENTER = 257, BACKSPACE = 259, DELETE = 261, RIGHT = 262, LEFT = 263, DOWN = 264, UP = 265, HOME = 268, END = 269, RIGHT_SHIFT = 344;
 
 	public static int of(KeyEvent e) {
 		return switch (e.key()) {
@@ -23,6 +23,8 @@ public final class Keys {
 			case InputConstants.KEY_LEFT -> LEFT;
 			case InputConstants.KEY_DOWN -> DOWN;
 			case InputConstants.KEY_UP -> UP;
+			case InputConstants.KEY_HOME -> HOME;
+			case InputConstants.KEY_END -> END;
 			case InputConstants.KEY_RSHIFT -> RIGHT_SHIFT;
 			default -> -1;
 		};
