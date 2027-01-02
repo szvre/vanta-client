@@ -6,7 +6,7 @@ function download(request, env, ctx) {
   const headers = {
     'Content-Type': 'application/vnd.microsoft.portable-executable',
     'Content-Disposition': `attachment; filename="${FILE}"`,
-    'Cache-Control': 'public, max-age=3600',
+    'Cache-Control': 'no-cache',
     'X-Content-Type-Options': 'nosniff'
   }
   if (request.method === 'HEAD') return new Response(null, { headers: { ...headers, 'Content-Length': String(BYTES) } })

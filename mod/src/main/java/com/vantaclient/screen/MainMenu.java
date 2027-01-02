@@ -473,7 +473,7 @@ public final class MainMenu {
 	// ---------------- B: centred (the default) ----------------
 	/** @param rail the small buttons stand in a column on the right, opposite your player, instead of at the bottom */
 	private void centred(boolean rail) {
-		int cx = W / 2, down = (rail ? 74 : 38) - up; // with nothing at the bottom the middle sits lower
+		int cx = W / 2, down = (rail ? 44 : 38) - up; // with nothing at the bottom the middle sits a little lower
 		back = g -> {
 			g.fill(0, -top, W + 2, H + top + 2, 0x59050610);
 			spot(g, cx - 620, 60, 1240, 1000, 0x9905060C);

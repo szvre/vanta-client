@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'fs'
 import { join } from 'path'
 import type { Instance, Loader } from '@shared/types'
 import { resourcePath } from '../core/paths'
@@ -52,7 +52,7 @@ export function ensureVantaMod(inst: Instance, gdir: string): { installed: boole
     if (/^vanta-[\d.]+\+.+\.jar(\.disabled)?$/.test(f) && f !== name) unlinkSync(join(mods, f))
   }
   const dest = join(mods, name)
-  if (!existsSync(dest) || statSync(dest).size !== statSync(build.file).size) copyFileSync(build.file, dest)
+  if (!existsSync(dest) || !readFileSync(dest).equals(readFileSync(build.file))) copyFileSync(build.file, dest) // two builds can have the same size
   return { installed: true, message: `Vanta in-game client ${name} ready (press Right Shift in game)` }
 }
 
