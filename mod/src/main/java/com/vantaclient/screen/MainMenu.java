@@ -306,6 +306,30 @@ public final class MainMenu {
 		while (n > 1 && width(s.substring(0, n) + "…", size, bold) > max) n--;
 		return s.substring(0, n).stripTrailing() + "…";
 	}
+	// ---- player names: Minecraft's own font, as above a player's head ----
+	/** Screen pixels per canvas pixel. */
+	private static float real() {
+		var w = Minecraft.getInstance().getWindow();
+		return unit(w.getGuiScaledWidth(), w.getGuiScaledHeight()) * (float) w.getGuiScale();
+	}
+	/** Canvas pixels per font pixel: always whole screen pixels, so the letters stay square. */
+	private static float nameScale(float size) { float r = real(); return Math.max(1, Math.round(size / 9f * r)) / r; }
+	static float nameWidth(String s, float size) { return (Ui.font().width(s) - 1) * nameScale(size); }
+	static String fitName(String s, float size, float max) {
+		if (nameWidth(s, size) <= max) return s;
+		int n = s.length();
+		while (n > 1 && nameWidth(s.substring(0, n) + "…", size) > max) n--;
+		return s.substring(0, n) + "…";
+	}
+	/** A player's name with its capitals centred on cy. */
+	static void name(GuiGraphics g, String s, float x, float cy, float size, int c) {
+		float f = nameScale(size), r = real();
+		g.pose().pushMatrix();
+		g.pose().translate(Math.round(x * r) / r, Math.round((cy - 3.5f * f) * r) / r);
+		g.pose().scale(f, f);
+		g.drawString(Ui.font(), s, 0, 0, c, false);
+		g.pose().popMatrix();
+	}
 	private static void logo(GuiGraphics g, float x, float y, int size) { logo(g, VantaBadge.LOGO, x, y, size); }
 	private static void logo(GuiGraphics g, Identifier tex, float x, float y, int size) {
 		g.pose().pushMatrix();
@@ -396,13 +420,13 @@ public final class MainMenu {
 	}
 
 	private void accountChip(int right, int y) {
-		String n = fit(name(), 18, false, 260);
-		int w = 74 + Math.round(width(n, 18, false)) + 40;
+		String n = fitName(name(), 18, 260);
+		int w = 74 + Math.round(nameWidth(n, 18)) + 40;
 		tip(add(right - w, y, w, 58, "Switch account", (g, x, yy, ww, hh, hv) -> {
 			round(g, x, yy, ww, hh, 16, Ui.mix(0xC20B0D16, 0xE01A1D2C, hv));
 			ring(g, x, yy, ww, hh, 16, Ui.mix(0x1FFFFFFF, 0x55FFFFFF, hv));
 			face(g, x + 9, yy + 9, 40);
-			text(g, n, x + 62, yy + hh / 2f, 18, 0xFFF2F3F8, false);
+			name(g, n, x + 62, yy + hh / 2f, 18, 0xFFF2F3F8);
 			icon(g, "chevron-down", x + ww - 24, yy + hh / 2f + 1, 18, 0xFF8D91A6);
 		}, this::account));
 	}
@@ -765,11 +789,11 @@ public final class MainMenu {
 		if (last != null && up == 0) lastCard(last, x0 + 32, 634, w0 - 64);
 		// your account, and the small buttons, at the bottom of the card
 		int ay = H - 172;
-		String n = fit(name(), 18, true, 170);
+		String n = fitName(name(), 18, 170);
 		add(x0 + 32, ay, 250, 68, "Switch account", (g, x, y, w, h, hv) -> {
 			round(g, x, y, w, h, 16, Ui.alpha(0xFFFFFFFF, Math.round(12 + 18 * hv)));
 			face(g, x + 12, y + 12, 44);
-			text(g, n, x + 70, y + 26, 18, 0xFFFFFFFF, true);
+			name(g, n, x + 70, y + 26, 18, 0xFFFFFFFF);
 			text(g, "Switch account", x + 70, y + 48, 14, 0xFFA0A4B8, false);
 		}, this::account);
 		String[][] s = {{"palette", "Resource packs"}, {"person-standing", "Accessibility"}, {"power", "Quit game"}};
@@ -839,11 +863,11 @@ public final class MainMenu {
 			icon(g, "vanta", xx + 18, yy + 22, 21, Ui.mix(0xFFC8C8C8, 0xFFFFFFFF, hv));
 			text(g, "Vanta menu", xx + 40, yy + 22, 17, Ui.mix(0xFFC8C8C8, 0xFFFFFFFF, hv), false);
 		}, this::vanta);
-		String me = fit(name(), 18, false, 260);
-		int mw = Math.round(width(me, 18, false)) + 66;
+		String me = fitName(name(), 18, 260);
+		int mw = Math.round(nameWidth(me, 18)) + 66;
 		tip(add(W - 48 - mw, 44, mw, 52, "Switch account", (g, xx, yy, w, h, hv) -> {
 			face(g, xx + 4, yy + 6, 40);
-			text(g, me, xx + 58, yy + 26, 18, Ui.mix(0xFFD8D8D8, 0xFFFFFFFF, hv), false);
+			name(g, me, xx + 58, yy + 26, 18, Ui.mix(0xFFD8D8D8, 0xFFFFFFFF, hv));
 		}, this::account));
 		corner(60, H - 60);
 	}

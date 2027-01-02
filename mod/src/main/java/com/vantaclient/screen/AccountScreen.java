@@ -30,7 +30,7 @@ import java.util.function.Supplier;
 public final class AccountScreen extends Screen {
 	private record Acc(String id, String name, String skinUrl, boolean needsReauth) {}
 
-	private static final int W = 384, HEAD = 80, ROW = 56, ADD = 52, PAD = 8, MAX_ROWS = 6;
+	private static final int W = 440, HEAD = 80, ROW = 56, ADD = 52, PAD = 8, MAX_ROWS = 6;
 
 	private final Screen parent;
 	private final AbstractWidget from;
@@ -209,7 +209,7 @@ public final class AccountScreen extends Screen {
 
 		// you
 		PlayerFaceRenderer.draw(g, skin.get(), x + 18, y + 17, 46);
-		MainMenu.text(g, MainMenu.fit(minecraft.getUser().getName(), 19, true, W - 130), x + 80, y + 30, 19, 0xFFECECF1, true);
+		MainMenu.name(g, MainMenu.fitName(minecraft.getUser().getName(), 19, W - 130), x + 80, y + 30, 19, 0xFFECECF1);
 		MainMenu.text(g, "Minecraft account", x + 80, y + 53, 15, 0xFF6E6E7A, false);
 		MainMenu.icon(g, "chevron-up", x + W - 30, y + 40, 20, in(mx, my, x, y, W, HEAD) ? 0xFFECECF1 : 0xFF8D91A6);
 		g.fill(x + 1, y + HEAD - 1, x + W - 1, y + HEAD, 0xFF26262E);
@@ -244,7 +244,12 @@ public final class AccountScreen extends Screen {
 		boolean hv = in(mx, my, x + PAD, y, W - 2 * PAD, h);
 		if (a.id.equals(removing)) {
 			MainMenu.round(g, x + PAD, y, W - 2 * PAD, h, 12, 0x24F87171);
-			MainMenu.text(g, MainMenu.fit("Sign out " + a.name + "?", 17, true, W - 206), x + 24, mid, 17, 0xFFECECF1, true);
+			float end = MainMenu.width("?", 17, true) + 3, ask = MainMenu.width("Sign out ", 17, true);
+			if (ask + MainMenu.nameWidth(a.name, 17) + end > W - 206) ask = 0; // the button says it too; the whole name matters more
+			String who = MainMenu.fitName(a.name, 17, W - 206 - ask - end);
+			if (ask > 0) MainMenu.text(g, "Sign out ", x + 24, mid, 17, 0xFFECECF1, true);
+			MainMenu.name(g, who, x + 24 + ask, mid, 17, 0xFFECECF1);
+			MainMenu.text(g, "?", x + 27 + ask + MainMenu.nameWidth(who, 17), mid, 17, 0xFFECECF1, true);
 			boolean yes = in(mx, my, x + W - 172, y + 8, 84, h - 16), no = in(mx, my, x + W - 82, y + 8, 64, h - 16);
 			MainMenu.round(g, x + W - 172, y + 8, 84, h - 16, 12, yes ? 0xFFF87171 : 0xFFDC5555);
 			MainMenu.centre(g, "Sign out", x + W - 130, mid, 15, 0xFFFFFFFF, true);
@@ -258,9 +263,9 @@ public final class AccountScreen extends Screen {
 		Heads.draw(g, a.skinUrl, x + 56, mid - 17, 34);
 		String state = a.id.equals(busy) ? "Switching…" : a.needsReauth ? "expired" : null;
 		float room = W - 170 - (state == null ? 0 : MainMenu.width(state, 14, false) + 8);
-		String n = MainMenu.fit(a.name, 18, true, room);
-		MainMenu.text(g, n, x + 102, mid, 18, cur || minecraft.level == null ? 0xFFECECF1 : 0xFF9A9AA6, true);
-		if (state != null) MainMenu.text(g, state, x + 110 + MainMenu.width(n, 18, true), mid, 14, a.needsReauth ? 0xFFF5B84B : 0xFFA0A4B8, false);
+		String n = MainMenu.fitName(a.name, 18, room);
+		MainMenu.name(g, n, x + 102, mid, 18, cur || minecraft.level == null ? 0xFFECECF1 : 0xFF9A9AA6);
+		if (state != null) MainMenu.text(g, state, x + 112 + MainMenu.nameWidth(n, 18), mid, 14, a.needsReauth ? 0xFFF5B84B : 0xFFA0A4B8, false);
 		if (out) MainMenu.round(g, x + W - 56, y + 6, 40, h - 12, 12, 0x18FFFFFF);
 		MainMenu.icon(g, "log-out", x + W - 36, mid, 20, out ? 0xFFECECF1 : 0xFF8D91A6);
 	}

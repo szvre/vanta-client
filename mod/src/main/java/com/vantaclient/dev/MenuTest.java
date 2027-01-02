@@ -242,7 +242,7 @@ public final class MenuTest {
 		step(20, () -> { c.menuStyle = "centred"; title(); });
 		step(20, () -> { for (var w : mc.screen.children()) if (w instanceof AbstractWidget b && b.getMessage().getString().equals("Switch account")) { b.mouseClicked(new MouseButtonEvent(b.getX() + 3, b.getY() + 3, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false); break; } });
 		// after the launcher's own answer, which would replace the made-up list
-		step(10, () -> { if (mc.screen instanceof com.vantaclient.screen.AccountScreen a) a.showForTest(com.google.gson.JsonParser.parseString(("{'accounts':[{'id':'1','name':'Flamefrags03942'},{'id':'2','name':'ullc','needsReauth':true},{'id':'" + mc.getUser().getProfileId() + "','name':'VantaSelfTest'},{'id':'4','name':'SixteenLetters16'}]}").replace('\'', '"')).getAsJsonObject(), "4"); else bad("no account menu"); });
+		step(10, () -> { if (mc.screen instanceof com.vantaclient.screen.AccountScreen a) a.showForTest(com.google.gson.JsonParser.parseString(("{'accounts':[{'id':'1','name':'Flamefrags03942'},{'id':'2','name':'ullc','needsReauth':true},{'id':'5','name':'ExpiredLongName1','needsReauth':true},{'id':'" + mc.getUser().getProfileId() + "','name':'VantaSelfTest'},{'id':'4','name':'SixteenLetters16'}]}").replace('\'', '"')).getAsJsonObject(), "4"); else bad("no account menu"); });
 		step(4, () -> shot("account-list"));
 	}
 
