@@ -1,32 +1,40 @@
-// GET /latest: version, size and address of the newest release. The page asks here and not GitHub, so
-// visitors' browsers contact nobody else until they click Download.
-const REPO = 'https://github.com/szvre/vanta-client/releases'
+// GET /download/VantaClient-Setup-<version>.exe: the installer. Cloudflare Pages stores files up to 25 MB,
+// so build.mjs cuts it into pieces and they are joined here while they are sent.
+const FILE = '{{exe}}', BYTES = Number('{{bytes}}'), PARTS = Number('{{parts}}')
 
-async function latest(request, ctx) {
-  const key = new Request(new URL('/latest', request.url)) // never the caller's own query
-  const known = await caches.default.match(key)
-  if (known) return known
-  let found = {}
-  try {
-    const r = await fetch(`${REPO}/latest`, { redirect: 'manual', signal: AbortSignal.timeout(5000) })
-    const version = /\/releases\/tag\/v(\d+\.\d+\.\d+)$/.exec(r.headers.get('location') ?? '')?.[1]
-    if (version) {
-      const url = `${REPO}/download/v${version}/VantaClient-Setup-${version}.zip`
-      const zip = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(5000) })
-      if (zip.ok) found = { version, url, size: Number(zip.headers.get('content-length')) || 0 }
-    }
-  } catch {
-    // the page keeps the version it was built with
+function download(request, env, ctx) {
+  const headers = {
+    'Content-Type': 'application/vnd.microsoft.portable-executable',
+    'Content-Disposition': `attachment; filename="${FILE}"`,
+    'Cache-Control': 'public, max-age=3600',
+    'X-Content-Type-Options': 'nosniff'
   }
-  const res = Response.json(found, { headers: { 'Cache-Control': `public, max-age=${found.version ? 600 : 60}`, 'X-Content-Type-Options': 'nosniff' } })
-  ctx.waitUntil(caches.default.put(key, res.clone()))
-  return res
+  if (request.method === 'HEAD') return new Response(null, { headers: { ...headers, 'Content-Length': String(BYTES) } })
+  // a fixed length: the browser shows the progress, and a download that stops early counts as failed
+  const { readable, writable } = new FixedLengthStream(BYTES)
+  const send = async () => {
+    try {
+      for (let i = 0; i < PARTS; i++) {
+        const part = await env.ASSETS.fetch(new URL(`/dl/${FILE}.${i}.bin`, request.url))
+        if (!part.ok) throw new Error(`piece ${i}: ${part.status}`)
+        await part.body.pipeTo(writable, { preventClose: true })
+      }
+      await writable.close()
+    } catch (e) {
+      await writable.abort(e).catch(() => {})
+    }
+  }
+  ctx.waitUntil(send())
+  return new Response(readable, { headers })
 }
 
-// _routes.json sends only /latest here; everything else is a plain file
+// _routes.json sends only /download/* here; everything else is a plain file
 export default {
   fetch(request, env, ctx) {
-    if (new URL(request.url).pathname !== '/latest') return env.ASSETS.fetch(request)
-    return request.method === 'GET' ? latest(request, ctx) : new Response(null, { status: 405 })
+    const { pathname } = new URL(request.url)
+    if (!pathname.startsWith('/download/')) return env.ASSETS.fetch(request)
+    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405 })
+    // an older link leads to the current version
+    return pathname === `/download/${FILE}` ? download(request, env, ctx) : Response.redirect(new URL('/#download', request.url), 302)
   }
 }

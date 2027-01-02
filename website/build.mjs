@@ -1,5 +1,5 @@
 // node website/build.mjs: src/ + public/ -> dist/. SITE_VERSION: a release other than package.json's. Version, size and file name of the download come from release/.
-import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { createHash } from 'crypto'
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
@@ -9,11 +9,14 @@ const read = (f) => readFileSync(join(here, f), 'utf8')
 const url = process.env.SITE_URL ?? 'https://vanta-client.pages.dev'
 const repo = 'https://github.com/szvre/vanta-client'
 const version = process.env.SITE_VERSION ?? JSON.parse(read('../package.json')).version
-const zip = `VantaClient-Setup-${version}.zip`
+const exe = `VantaClient-Setup-${version}.exe`
+const setup = readFileSync(join(here, '../release', exe))
+const PIECE = 24 * 1024 * 1024 // Cloudflare Pages takes files up to 25 MB; src/worker.js joins the pieces
 const values = {
   url, repo, version,
-  file: `${repo}/releases/download/v${version}/${zip}`,
-  size: Math.round(statSync(join(here, '../release', zip)).size / 1e6),
+  exe, bytes: setup.length, parts: Math.ceil(setup.length / PIECE),
+  file: `/download/${exe}`,
+  size: Math.round(setup.length / 1e6),
   v: createHash('sha1').update(read('src/style.css') + read('src/app.js')).digest('hex').slice(0, 8)
 }
 const names = new Set([...read('src/index.html').matchAll(/\{\{icon:([\w-]+)\}\}/g)].map((m) => m[1]))
@@ -45,6 +48,8 @@ mkdirSync(dist)
 cpSync(join(here, 'public'), dist, { recursive: true })
 for (const f of ['index.html', '404.html', 'privacy.html', 'robots.txt', 'sitemap.xml', '_headers']) writeFileSync(join(dist, f), pictures(fill(read(`src/${f}`))))
 for (const f of ['style.css', 'app.js']) cpSync(join(here, 'src', f), join(dist, f))
-cpSync(join(here, 'src/worker.js'), join(dist, '_worker.js'))
-writeFileSync(join(dist, '_routes.json'), JSON.stringify({ version: 1, include: ['/latest'], exclude: [] }))
+writeFileSync(join(dist, '_worker.js'), fill(read('src/worker.js')))
+mkdirSync(join(dist, 'dl'))
+for (let i = 0; i < values.parts; i++) writeFileSync(join(dist, 'dl', `${exe}.${i}.bin`), setup.subarray(i * PIECE, (i + 1) * PIECE))
+writeFileSync(join(dist, '_routes.json'), JSON.stringify({ version: 1, include: ['/download/*'], exclude: [] }))
 console.log(`website/dist for ${url}, Vanta ${version}`)

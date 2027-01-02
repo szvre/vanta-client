@@ -2,22 +2,8 @@
 const $ = (s, e = document) => e.querySelector(s)
 const $$ = (s, e = document) => [...e.querySelectorAll(s)]
 
-// ---- download: the page is right as it is; a newer release is picked up by itself
+// ---- download
 if (!/Windows/.test(navigator.userAgent)) for (const e of $$('.notwin')) e.hidden = false
-fetch('/latest')
-  .then((r) => (r.ok ? r.json() : {}))
-  .then((r) => {
-    if (!/^\d+\.\d+\.\d+$/.test(r.version) || r.url !== `https://github.com/szvre/vanta-client/releases/download/v${r.version}/VantaClient-Setup-${r.version}.zip`) return
-    // right after a release the remembered answer can be older than this page: never go back
-    const built = /\/v(\d+)\.(\d+)\.(\d+)\//.exec($$('[data-dl]')[0].href).slice(1).map(Number)
-    const now = r.version.split('.').map(Number)
-    const i = now.findIndex((n, k) => n !== built[k])
-    if (i >= 0 && now[i] < built[i]) return
-    for (const e of $$('[data-dl]')) e.href = r.url
-    for (const e of $$('[data-ver]')) e.textContent = `Version ${r.version}`
-    if (r.size) for (const e of $$('[data-size]')) e.textContent = ` · ${Math.round(r.size / 1e6)} MB`
-  })
-  .catch(() => {})
 
 // ---- pixel letters for the HUD, drawn for this page: seven rows a letter, # is a pixel
 const GLYPHS = {
